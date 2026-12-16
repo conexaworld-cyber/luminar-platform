@@ -124,11 +124,12 @@ export function getShopeeAffiliateSignalReadiness(
     available.push("affiliate_competition");
   }
 
-  const missing: OpportunitySignalGroup[] = [
+  const allSignalGroups: OpportunitySignalGroup[] = [
     "recent_sales",
     "commission",
     "affiliate_competition"
-  ].filter((signal) => !available.includes(signal as OpportunitySignalGroup));
+  ];
+  const missing = allSignalGroups.filter((signal) => !available.includes(signal));
 
   return {
     status:
