@@ -44,15 +44,48 @@ export function HubOverview({ hub }: { hub: HubId }) {
           </div>
           <p className="mt-1 text-sm text-neutral-500">As ferramentas disponíveis variam de acordo com cada plataforma.</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {marketplaces.map((marketplace) => (
-              <article key={marketplace.id} className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white p-5">
-                <div>
-                  <p className="font-semibold">{marketplace.name}</p>
-                  <p className="mt-1 text-xs text-neutral-500">Disponibilidade em validação</p>
+            {marketplaces.map((marketplace) => {
+              const opensGarimpo = hub === "affiliate" && marketplace.id === "shopee";
+              const cardContent = (
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-semibold">{marketplace.name}</p>
+                    <p className="mt-1 text-xs text-neutral-500">
+                      {opensGarimpo ? "Garimpo de produtos" : "Disponibilidade em validação"}
+                    </p>
+                  </div>
+                  {opensGarimpo ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700">
+                      Abrir Garimpo <ArrowUpRight size={14} aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: marketplace.accent }}
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
-                <span className="size-2.5 rounded-full" style={{ backgroundColor: marketplace.accent }} aria-hidden="true" />
-              </article>
-            ))}
+              );
+
+              return opensGarimpo ? (
+                <Link
+                  key={marketplace.id}
+                  href="/affiliate/shopee/garimpo"
+                  aria-label="Abrir Garimpo da Shopee"
+                  className="rounded-xl border border-violet-200 bg-white p-5 transition-colors hover:border-violet-400 hover:bg-violet-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                >
+                  {cardContent}
+                </Link>
+              ) : (
+                <article
+                  key={marketplace.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-5"
+                >
+                  {cardContent}
+                </article>
+              );
+            })}
           </div>
         </section>
 
