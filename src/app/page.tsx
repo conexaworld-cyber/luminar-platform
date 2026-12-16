@@ -31,7 +31,7 @@ export default function HomePage() {
           <Link href="/" aria-label="Luminar, página inicial" className="text-[25px] font-semibold tracking-[-0.07em]">
             luminar<span className="text-violet-600">.</span>
           </Link>
-          <span className="rounded-full border border-neutral-200 px-3 py-1.5 text-xs text-neutral-500">Plataforma em construção</span>
+          <nav aria-label="Acesso à conta" className="flex items-center gap-3"><Link href="/login" className="text-sm font-medium text-neutral-600 hover:text-neutral-950">Entrar</Link><Link href="/register" className="inline-flex min-h-10 items-center rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700">Criar conta</Link></nav>
         </div>
       </header>
 
