@@ -94,19 +94,23 @@ select extensions.is(
 select extensions.ok(public.provision_personal_workspace('seller', 'Teste B') is not null, 'user B can provision their own personal workspace');
 select extensions.is((select count(*)::integer from public.workspaces), 1, 'user B sees only one personal workspace');
 
-select extensions.throws_ok(
-  $$
+do $
+begin
+  begin
     insert into public.workspace_members (workspace_id, user_id, role, status)
     values (
       current_setting('luminar.test.workspace_a')::uuid,
       'b2000000-0000-4000-8000-000000000002',
       'admin',
       'active'
-    )
-  $$,
-  '42501',
-  'cross-workspace membership insert is rejected'
-);
+    );
+    raise exception 'cross-workspace membership insert unexpectedly succeeded';
+  exception
+    when insufficient_privilege then
+      perform extensions.ok(true, 'cross-workspace membership insert is rejected');
+  end;
+end;
+$;
 
 select * from extensions.finish();
 rollback;
