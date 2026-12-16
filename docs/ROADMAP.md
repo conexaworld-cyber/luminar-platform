@@ -13,8 +13,9 @@
 - [x] Definir jornadas de cadastro, login, recuperação, confirmação e onboarding.
 - [x] Projetar e implementar prévias interativas dos fluxos.
 - [x] Validar responsividade desktop/mobile com Playwright e capturas.
-- [x] Definir a arquitetura de informação e os estados do Garimpo Shopee para Afiliados.
-- [ ] Aplicar fielmente a referência visual Vallmax à jornada do Garimpo.
+- [x] Definir arquitetura de informação e estados do Garimpo Shopee para Afiliados.
+- [x] Definir direção visual própria da Luminar e implementar a primeira tela responsiva do Garimpo.
+- [x] Criar navegação contextual do hub Afiliado para o Garimpo Shopee.
 
 ## Fase 3 — Identidade e dados
 
@@ -24,9 +25,10 @@
 - [x] Atualizar threat model e matriz RLS.
 - [x] Registrar provisionamento idempotente do workspace pessoal.
 - [x] Registrar proteção de credenciais de marketplace.
+- [x] Criar o projeto Supabase novo e independente na região sa-east-1.
 - [ ] Definir retenção/exclusão de dados.
 - [ ] Selecionar KMS/secret manager.
-- [ ] Criar projeto Supabase novo e independente, com autorização e orçamento confirmados.
+- [ ] Criar migrações locais, grants e RLS para o modelo de identidade.
 
 ## Fase 4 — Backend de identidade
 

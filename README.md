@@ -15,6 +15,7 @@ Marketplaces previstos: Shopee, Mercado Livre, Amazon, SHEIN e AliExpress Brasil
 
 - Muita capacidade por trás. Pouca complexidade na frente.
 - Interface clean, objetiva, responsiva e progressiva.
+- Luminar tem direção visual própria: branco, neutros, hierarquia tipográfica clara e acento violeta.
 - Monólito modular TypeScript no início.
 - Segredos, autorização, créditos e regras financeiras somente no backend.
 - Tarefas longas processadas por filas e workers.
@@ -50,9 +51,9 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 
 - Home e entradas para Seller/Afiliado implementadas.
 - Prévia frontend de cadastro, login, recuperação, confirmação e onboarding implementada.
-- Contrato de domínio do Garimpo define evidências, origem, período de vendas, moeda e prontidão dos sinais, sem score ou ranking.
-- Testes unitários e CI aprovados no incremento mais recente.
-- Supabase Auth, banco, políticas RLS e integrações reais ainda não conectados.
+- Primeira tela responsiva do Garimpo Shopee criada, sem dados fictícios.
+- Contrato de domínio define origem, período, moeda e prontidão das evidências, sem score ou ranking.
+- Projeto Supabase novo em São Paulo foi criado; integração Auth e banco de aplicação ainda não foram conectados.
 - Nenhum deploy foi realizado nesta etapa.
 
 **Deploy exige autorização expressa. O projeto legado permanece intocado.**
