@@ -60,3 +60,16 @@
 ## Regra de entrega
 
 Nenhuma funcionalidade será considerada concluída sem testes e evidências. Deploy e alterações em projetos hospedados exigem autorização expressa do usuário.
+
+
+## Marco de aceite legal
+
+- [x] Duas ações separadas no cadastro: aceite dos Termos e ciência da Política.
+- [x] Catálogo versionado com texto integral, hash e estado de publicação.
+- [x] Histórico append-only protegido por RLS e escrita exclusivamente server-side.
+- [x] Comprovante HMAC vinculado ao e-mail e às versões exatas, validado no callback PKCE.
+- [x] Guard de login/onboarding para exigir versões current.
+- [x] Minutas não vigentes explicitamente identificadas nas rotas legais.
+- [ ] Completar e obter aprovação jurídica dos textos.
+- [ ] Publicar versões finais e configurar SMTP/redirects no Supabase.
+- [ ] Provisionar segredos server-only e testar signup real com mailbox.

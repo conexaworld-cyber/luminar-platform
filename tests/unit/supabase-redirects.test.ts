@@ -9,6 +9,7 @@ describe("Supabase Auth redirect allowlist", () => {
   it("accepts only known internal destinations", () => {
     expect(getSafeInternalPath("/onboarding")).toBe("/onboarding");
     expect(getSafeInternalPath("/update-password")).toBe("/update-password");
+    expect(getSafeInternalPath("/legal/review")).toBe("/legal/review");
     expect(getSafeInternalPath("/affiliate")).toBe("/affiliate");
   });
 

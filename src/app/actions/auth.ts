@@ -1,6 +1,9 @@
 "use server";
 
 import { z } from "zod";
+import { createLegalAcceptanceToken } from "@/lib/legal/consent-token";
+import { getCurrentLegalDocuments, hasCurrentLegalAcceptances } from "@/lib/legal/legal-documents";
+import { recordLegalAcceptancesForUser } from "@/lib/legal/record-acceptances";
 import { getAuthCallbackUrl, isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -14,7 +17,8 @@ const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
   password: z.string().min(8).max(128),
-  termsAccepted: z.literal(true)
+  termsAccepted: z.literal(true),
+  privacyAcknowledged: z.literal(true)
 });
 
 const loginSchema = z.object({
@@ -28,6 +32,11 @@ const recoverySchema = z.object({
 
 const onboardingSchema = z.object({
   startingHub: z.enum(["seller", "affiliate", "both"])
+});
+
+const legalAcceptanceSchema = z.object({
+  termsAccepted: z.literal(true),
+  privacyAcknowledged: z.literal(true)
 });
 
 const passwordSchema = z.object({
@@ -51,10 +60,11 @@ export async function registerAccount(input: {
   email: string;
   password: string;
   termsAccepted: boolean;
+  privacyAcknowledged: boolean;
 }): Promise<AuthActionResult> {
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) {
-    return { status: "error", message: "Revise os dados do cadastro e tente novamente." };
+    return { status: "error", message: "Revise os dados do cadastro e as confirmações dos documentos." };
   }
 
   if (!isAuthFeatureEnabled()) {
@@ -62,11 +72,28 @@ export async function registerAccount(input: {
   }
 
   const supabase = await createSupabaseServerClient();
-  const emailRedirectTo = getAuthCallbackUrl("/onboarding");
+  const signingSecret = process.env.LEGAL_CONSENT_SIGNING_SECRET;
 
-  if (!supabase || !emailRedirectTo) return authUnavailableResult();
+  if (!supabase || !signingSecret) return authUnavailableResult();
 
   try {
+    const documents = await getCurrentLegalDocuments(supabase);
+    if (!documents) {
+      return {
+        status: "error",
+        message: "O cadastro real ainda não está disponível. Os documentos legais vigentes não foram publicados ou não passaram pela verificação de integridade."
+      };
+    }
+
+    const acceptanceToken = createLegalAcceptanceToken(
+      parsed.data.email,
+      documents,
+      signingSecret
+    );
+    const emailRedirectTo = getAuthCallbackUrl("/onboarding", acceptanceToken);
+
+    if (!emailRedirectTo) return authUnavailableResult();
+
     const { data, error } = await supabase.auth.signUp({
       email: parsed.data.email,
       password: parsed.data.password,
@@ -83,19 +110,13 @@ export async function registerAccount(input: {
       };
     }
 
-    if (data.session && !data.user?.email_confirmed_at) {
+    // Email confirmation is required for the real flow. Autoconfirm must not
+    // silently bypass the signed consent callback.
+    if (data.session) {
       await supabase.auth.signOut();
       return {
         status: "error",
         message: "A confirmação de e-mail obrigatória não está ativa no provedor. O acesso foi interrompido por segurança."
-      };
-    }
-
-    if (data.session && data.user?.email_confirmed_at) {
-      return {
-        status: "success",
-        message: "Conta criada e e-mail confirmado. Vamos configurar seu ambiente.",
-        redirectTo: "/onboarding"
       };
     }
 
@@ -142,6 +163,14 @@ export async function loginAccount(input: {
       return { status: "error", message: "Confirme seu endereço de e-mail antes de entrar." };
     }
 
+    if (!(await hasCurrentLegalAcceptances(supabase))) {
+      return {
+        status: "success",
+        message: "Antes de continuar, revise os documentos legais vigentes.",
+        redirectTo: "/legal/review"
+      };
+    }
+
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("starting_hub")
@@ -182,7 +211,6 @@ export async function requestPasswordRecovery(input: {
   if (!supabase || !redirectTo) return authUnavailableResult();
 
   try {
-    // Deliberately return the same response whether the user exists or not.
     await supabase.auth.resetPasswordForEmail(parsed.data.email, { redirectTo });
   } catch {
     // Keep the same public response to avoid account enumeration.
@@ -192,6 +220,53 @@ export async function requestPasswordRecovery(input: {
     status: "success",
     message: "Se existir uma conta associada a esse endereço, enviaremos instruções para recuperar o acesso."
   };
+}
+
+export async function acceptCurrentLegalDocuments(input: {
+  termsAccepted: boolean;
+  privacyAcknowledged: boolean;
+}): Promise<AuthActionResult> {
+  const parsed = legalAcceptanceSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "error", message: "Confirme os Termos de Uso e a ciência da Política de Privacidade." };
+  }
+
+  if (!isAuthFeatureEnabled()) {
+    return previewResult("Prévia validada. Nenhum aceite foi gravado.");
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return authUnavailableResult();
+
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    const user = userData.user;
+
+    if (userError || !user || !user.email_confirmed_at) {
+      return { status: "error", message: "Entre com uma conta confirmada para continuar." };
+    }
+
+    const documents = await getCurrentLegalDocuments(supabase);
+    if (!documents) {
+      return {
+        status: "error",
+        message: "Não há versões legais vigentes disponíveis para confirmação."
+      };
+    }
+
+    const recorded = await recordLegalAcceptancesForUser(user.id, documents, new Date().toISOString());
+    if (!recorded) {
+      return { status: "error", message: "Não foi possível registrar a confirmação dos documentos." };
+    }
+
+    return {
+      status: "success",
+      message: "Confirmações registradas. Vamos continuar a configuração do seu ambiente.",
+      redirectTo: "/onboarding"
+    };
+  } catch {
+    return { status: "error", message: "Não foi possível registrar a confirmação agora. Tente novamente." };
+  }
 }
 
 export async function completeOnboarding(input: {
@@ -220,6 +295,14 @@ export async function completeOnboarding(input: {
 
     if (userError || !user || !user.email_confirmed_at) {
       return { status: "error", message: "Confirme seu e-mail e entre novamente para continuar." };
+    }
+
+    if (!(await hasCurrentLegalAcceptances(supabase))) {
+      return {
+        status: "error",
+        message: "Revise e confirme as versões atuais dos Termos de Uso e da Política de Privacidade antes de continuar.",
+        redirectTo: "/legal/review"
+      };
     }
 
     const rawName = user.user_metadata?.full_name;

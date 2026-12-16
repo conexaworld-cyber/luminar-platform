@@ -47,3 +47,21 @@ No production email, Auth provider setting, SMTP domain, runtime secret or Verce
 - Execute real signup/confirmation/login/recovery/password-update tests using a dedicated test mailbox after SMTP and redirects are configured.
 - Verify sign-out/session expiry behavior and add authenticated navigation/account entry.
 - Configure runtime environment values when the deployment target is approved; do not deploy automatically.
+
+
+## Legal documents and proof of acknowledgement
+
+The signup form now requires two separate actions: acceptance of the Terms of Use and acknowledgement of the Privacy Notice. The latter is not a blanket consent to all processing.
+
+- The legal document catalogue stores the exact text, version, SHA-256 digest, document path and publication status.
+- Only published/current versions are visible through the Data API.
+- Signup fetches the two current documents, validates each digest and creates a short-lived HMAC proof tied to the normalized email plus exact document IDs/types/versions/hashes.
+- After PKCE exchange and email confirmation, the callback verifies the HMAC and confirms the document versions are still current before writing the ledger.
+- The HMAC token is valid for up to 24 hours; the PKCE authorization code remains one-time.
+- Signup acceptance timestamp is derived from signed issued_at. Later re-acknowledgement uses a server-generated timestamp.
+- The application ledger is append-only for application roles: authenticated can read their own rows, but cannot write; service_role can SELECT/INSERT and is used only by a server-only helper. No public RPC exists to forge a record.
+- No IP, device fingerprint or extra tracking data is collected for this event.
+
+Two internal drafts currently exist at docs/legal/TERMS_OF_USE_DRAFT.txt and docs/legal/PRIVACY_NOTICE_DRAFT.txt. Neither is published or current in Supabase. Their pages explicitly identify them as drafts. The absence of published/current documents blocks signup even if a runtime flag is mistakenly enabled.
+
+The admin client requires a server-only SUPABASE_SECRET_KEY and the signer requires LEGAL_CONSENT_SIGNING_SECRET (32+ bytes). Neither key is committed to Git or configured in this repository. Both LUMINAR_AUTH_ENABLED and LUMINAR_LEGAL_CONSENT_READY remain false.

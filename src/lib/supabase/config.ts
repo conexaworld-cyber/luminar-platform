@@ -1,6 +1,7 @@
 const ALLOWED_AUTH_PATHS = new Set([
   "/",
   "/onboarding",
+  "/legal/review",
   "/email-confirmation",
   "/update-password",
   "/login",
@@ -51,13 +52,20 @@ export function getSupabasePublicConfig(): SupabasePublicConfig | null {
 }
 
 /**
- * Auth remains disabled until the provider, email delivery, redirects and legal
- * consent persistence have all been explicitly configured and verified.
+ * Real Auth stays disabled until legal documents are published, SMTP and exact
+ * redirects are configured, and server-only signing/admin keys are present.
  */
 export function isAuthFeatureEnabled(): boolean {
+  const signingSecret = process.env.LEGAL_CONSENT_SIGNING_SECRET;
+  const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
+
   return (
     process.env.LUMINAR_AUTH_ENABLED === "true" &&
     process.env.LUMINAR_LEGAL_CONSENT_READY === "true" &&
+    typeof signingSecret === "string" &&
+    signingSecret.length >= 32 &&
+    typeof supabaseSecretKey === "string" &&
+    supabaseSecretKey.startsWith("sb_secret_") &&
     getSupabasePublicConfig() !== null
   );
 }
@@ -88,11 +96,17 @@ export function getSafeInternalPath(
   }
 }
 
-export function getAuthCallbackUrl(nextPath: string): string | null {
+export function getAuthCallbackUrl(
+  nextPath: string,
+  legalAcceptanceToken?: string
+): string | null {
   const config = getSupabasePublicConfig();
   if (!config) return null;
 
   const callback = new URL("/auth/callback", config.siteUrl);
   callback.searchParams.set("next", getSafeInternalPath(nextPath));
+  if (legalAcceptanceToken) {
+    callback.searchParams.set("legal_acceptance", legalAcceptanceToken);
+  }
   return callback.toString();
 }

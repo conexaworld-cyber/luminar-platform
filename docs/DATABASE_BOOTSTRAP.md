@@ -91,3 +91,22 @@ A tentativa equivalente para supabase_admin foi recusada pelo PostgreSQL com per
 - Nunca commitar publishable key ou SUPABASE_SECRET_KEY.
 - Toda nova tabela exposta exige GRANT explícito, RLS e teste positivo/negativo.
 - Não realizar deploy sem autorização expressa.
+
+
+## Legal documents and append-only acknowledgement ledger (subsequent migrations)
+
+The project now has ten live migration versions, including four legal-document migrations:
+- 20261216234439 — create_versioned_legal_acceptance_registry
+- 20261216234457 — index_legal_acceptance_document_fk
+- 20261216234546 — store_versioned_legal_document_content
+- 20261216234939 — restrict_legal_acceptance_writes_to_server
+
+Additional live tables:
+- public.legal_document_versions — two draft records (Terms and Privacy), with full content and SHA-256 hashes. No document is published/current.
+- public.user_legal_acceptances — append-only history keyed by user and document version.
+
+The catalogue exposes only published/current rows to anon/authenticated. The ledger exposes SELECT of the caller's own records to authenticated, but no client INSERT, UPDATE, DELETE or TRUNCATE. service_role has SELECT/INSERT only and is invoked only by a server-only callback/action after checking a signed HMAC proof, a confirmed email and the exact current document versions. The old RPC record_signup_legal_acceptances(uuid[]) was dropped; no client-callable write function remains.
+
+The signup timestamp is taken from the signed proof. The post-login legal review flow uses a server-generated timestamp. The privacy acknowledgement is a distinct event and is not a universal processing consent.
+
+Advisors report complete security/performance/health checks; remaining index warnings are informational for an empty database. A rollback-only legal ledger test was executed; checks included the publication filter, least-privilege grants, action mapping, cross-user isolation and denial of direct authenticated writes. After rollback, there were zero test users, zero ledger rows, zero published versions and two draft versions.

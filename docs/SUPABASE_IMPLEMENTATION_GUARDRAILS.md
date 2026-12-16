@@ -61,3 +61,14 @@ Status: requisitos técnicos verificados em 2026-12-16. Projeto Supabase novo co
 - Data API: https://supabase.com/docs/guides/api/securing-your-api
 - CLI v3: https://supabase.com/changelog/supabase-cli-v3
 - Changelog geral: https://supabase.com/changelog.md
+
+
+## Legal acknowledgement ledger
+
+- legal_document_versions stores version, exact text, SHA-256 and publication state. RLS exposes only published/current rows.
+- user_legal_acceptances records accepted_terms and acknowledged_privacy separately.
+- authenticated can SELECT own rows only; no client write grant or insert policy. service_role SELECT/INSERT is confined to server-only helper code.
+- No public RPC writes legal records.
+- Callback validates signed intent, email confirmation and current document hashes before using the privileged server client.
+- Do not expose SUPABASE_SECRET_KEY or LEGAL_CONSENT_SIGNING_SECRET through NEXT_PUBLIC_ or commit them.
+- Drafts are not current and must not be published without legal approval.

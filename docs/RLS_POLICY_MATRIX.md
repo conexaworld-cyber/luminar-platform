@@ -90,3 +90,15 @@ For future team-owned resources, access requires an active membership in the row
 ## Implementation gate
 
 Every new table needs explicit grants, RLS and positive/negative pgTAP tests. Future team membership logic must be designed before expanding first-release policies.
+
+
+## Legal document and acknowledgement tables
+
+| Table | RLS | anon | authenticated | service_role |
+|---|---:|---|---|---|
+| public.legal_document_versions | Enabled | SELECT current published only | SELECT current published only | administrative |
+| public.user_legal_acceptances | Enabled | None | SELECT own rows only | SELECT/INSERT only |
+
+The ledger's authenticated INSERT policy and GRANT were removed. The earlier user-callable recording RPC was dropped. The only write path is a server-only helper after PKCE/email verification and HMAC validation. The helper verifies the existing rows after an idempotent insert. authenticated has no UPDATE/DELETE/TRUNCATE; service_role has no UPDATE/DELETE/TRUNCATE. The HMAC proof contains no email in clear text and is limited to 24 hours.
+
+The two current rows in legal_document_versions are drafts; therefore they are not visible through the Data API and cannot be accepted as current documents. Do not change a draft to published until the legal text is completed and approved.

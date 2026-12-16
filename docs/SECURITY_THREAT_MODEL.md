@@ -84,3 +84,16 @@ Status: design baseline updated on 2026-12-16; release controls must be implemen
 - docs/ADR-0003-MARKETPLACE-CREDENTIALS.md
 - docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md
 - docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md
+
+
+## Registros de aceite e ciência legal
+
+- O navegador não é autoridade para user_id, versão documental, timestamp nem evento final de aceite.
+- Cadastro coleta duas ações separadas: aceite dos Termos e ciência da Política de Privacidade.
+- O servidor valida documentos current/published e SHA-256 do texto exato.
+- Um HMAC temporário vincula e-mail normalizado e IDs/tipos/versões/hashes. O callback exige PKCE e e-mail confirmado.
+- O registro final é gravado por módulo server-only com SUPABASE_SECRET_KEY, nunca por RPC aberta ao usuário.
+- O ledger é append-only para papéis de aplicação. authenticated tem apenas SELECT próprio; service_role tem SELECT/INSERT.
+- Ciência da Política não é consentimento genérico para todos os tratamentos opcionais.
+- Não armazenamos IP, fingerprint ou dados de dispositivo para este evento. Retenção/anonymização precisa de revisão jurídica.
+- Comprovante expirado, e-mail diferente, documento alterado ou falha de gravação não deve provisionar workspace.

@@ -75,3 +75,16 @@ Atualizado em 2026-12-16.
 - Nenhum deploy foi realizado.
 - O workflow de CI não realiza deploy.
 - Nenhum dado demonstrativo é apresentado como dado real.
+
+
+## Etapa legal concluída tecnicamente (Auth ainda bloqueado)
+
+- Catálogo legal versionado com texto e SHA-256; duas minutas draft armazenadas, nenhuma publicada.
+- Ledger legal append-only por usuário e versão.
+- RLS e GRANTs verificados: authenticated apenas SELECT próprio; service_role SELECT/INSERT no servidor.
+- Checkbox independente para aceitar Termos e reconhecer a Política; páginas de documento identificam as minutas como não vigentes.
+- Comprovante HMAC ligado ao e-mail e às versões exatas; callback valida PKCE, confirmação e versões atuais antes do registro.
+- Timestamp do signup deriva do comprovante assinado; revisão posterior usa horário de servidor.
+- Testes unitários de assinatura, adulteração, email binding e expiração; E2E dos controles separados e páginas draft adicionados.
+- Os textos ainda precisam de revisão jurídica e preenchimento de dados da entidade controladora. Flags de Auth continuam false; nenhum e-mail real foi enviado.
+- SUPABASE_SECRET_KEY e LEGAL_CONSENT_SIGNING_SECRET não estão configuradas no repositório/runtime.

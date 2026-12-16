@@ -35,6 +35,10 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
 - [Integração Supabase Auth](docs/AUTH_INTEGRATION.md)
+- [Open Design — aceite legal](docs/OPEN_DESIGN_LEGAL-CONSENT.md)
+- [Plano ECC — aceite legal](docs/PLANS/FEATURE-LEGAL-CONSENT.md)
+- [Minuta interna dos Termos](docs/legal/TERMS_OF_USE_DRAFT.txt)
+- [Minuta interna da Política de Privacidade](docs/legal/PRIVACY_NOTICE_DRAFT.txt)
 - [Open Design — Garimpo Afiliado/Shopee](docs/OPEN_DESIGN_SHOPEE-GARIMPO.md)
 - [Plano ECC — Garimpo Afiliado/Shopee](docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md)
 
@@ -53,10 +57,12 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 
 - Home e entradas para Seller/Afiliado implementadas.
 - Fluxos de cadastro, login, recuperação e onboarding conectados a server actions Supabase atrás de flags desligadas por padrão.
+- Catálogo legal versionado e histórico append-only de aceite/ciência implementados; os documentos atuais são minutas draft, não vigentes.
 - Primeira tela responsiva do Garimpo Shopee criada, sem dados fictícios.
 - Contrato de domínio define origem, período, moeda e prontidão das evidências, sem score ou ranking.
 - Projeto Supabase novo em São Paulo foi criado; profiles, workspaces e memberships iniciais estão implantados com RLS e grants mínimos.
 - SSR/Auth implementados atrás de LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false; SMTP e redirects ainda não foram configurados.
+- Cadastro exige duas confirmações independentes (Termos e ciência da Política); o registro é server-side e o Auth real segue bloqueado até revisão jurídica, SMTP e redirects.
 - Nenhum e-mail real foi enviado ou testado.
 - Nenhum deploy foi realizado nesta etapa.
 

@@ -10,6 +10,7 @@ import {
   registerAccount,
   requestPasswordRecovery
 } from "@/app/actions/auth";
+import { LegalAcknowledgements } from "@/components/auth/legal-acknowledgements";
 import styles from "./auth-shell.module.css";
 
 type FieldProps = {
@@ -107,7 +108,7 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
-type RegisterErrors = Partial<Record<"name" | "email" | "password" | "confirmPassword" | "terms", string>>;
+type RegisterErrors = Partial<Record<"name" | "email" | "password" | "confirmPassword" | "terms" | "privacy", string>>;
 
 export function RegisterForm() {
   const router = useRouter();
@@ -116,6 +117,7 @@ export function RegisterForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [status, setStatus] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -128,7 +130,8 @@ export function RegisterForm() {
     if (!isValidEmail(email)) nextErrors.email = "Informe um e-mail válido.";
     if (password.length < 8) nextErrors.password = "A senha precisa ter pelo menos 8 caracteres.";
     if (confirmPassword !== password || !confirmPassword) nextErrors.confirmPassword = "As senhas não coincidem.";
-    if (!acceptedTerms) nextErrors.terms = "Você precisa aceitar os termos para continuar.";
+    if (!acceptedTerms) nextErrors.terms = "Você precisa aceitar os Termos de Uso.";
+    if (!acknowledgedPrivacy) nextErrors.privacy = "Você precisa reconhecer a Política de Privacidade.";
 
     setErrors(nextErrors);
     setStatus("");
@@ -139,7 +142,8 @@ export function RegisterForm() {
           name,
           email,
           password,
-          termsAccepted: acceptedTerms
+          termsAccepted: acceptedTerms,
+          privacyAcknowledged: acknowledgedPrivacy
         }).then((result) => {
           setStatus(result.message);
           if (result.redirectTo) router.push(result.redirectTo);
@@ -201,24 +205,23 @@ export function RegisterForm() {
           autoComplete="new-password"
           error={errors.confirmPassword}
         />
-        <div className={styles.field}>
-          <label className={styles.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={acceptedTerms}
-              disabled={isPending}
-              onChange={(event) => {
-                setAcceptedTerms(event.target.checked);
-                setErrors((current) => ({ ...current, terms: undefined }));
-                setStatus("");
-              }}
-              aria-invalid={Boolean(errors.terms)}
-              aria-describedby={errors.terms ? "terms-error" : undefined}
-            />
-            <span>Li e aceito os Termos de Uso e a Política de Privacidade.</span>
-          </label>
-          {errors.terms ? <p className={styles.fieldError} id="terms-error" role="alert">{errors.terms}</p> : null}
-        </div>
+        <LegalAcknowledgements
+          termsAccepted={acceptedTerms}
+          privacyAcknowledged={acknowledgedPrivacy}
+          onTermsChange={(checked) => {
+            setAcceptedTerms(checked);
+            setErrors((current) => ({ ...current, terms: undefined }));
+            setStatus("");
+          }}
+          onPrivacyChange={(checked) => {
+            setAcknowledgedPrivacy(checked);
+            setErrors((current) => ({ ...current, privacy: undefined }));
+            setStatus("");
+          }}
+          disabled={isPending}
+          termsError={errors.terms}
+          privacyError={errors.privacy}
+        />
         <button className={styles.primaryButton} type="submit" disabled={isPending}>
           {isPending ? "Enviando..." : "Criar conta"}
         </button>

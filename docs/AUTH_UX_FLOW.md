@@ -62,3 +62,24 @@ The presence of Supabase URL/key alone never enables signup, login or email requ
 - User ID, workspace ID, role and ownership are not accepted from the browser.
 - User metadata full_name is display text only, never an authorization claim.
 - Do not enable feature flags until SMTP, redirect and consent gates are complete.
+
+
+## Legal acknowledgements
+
+Registration has two separate controls:
+- Accept the Terms of Use.
+- Acknowledge having read the Privacy Notice.
+
+Each control links to its own document route. The server requires one published/current version of each type and verifies the exact text hash. A short-lived HMAC proof ties the normalized email to those precise versions. After email confirmation, the PKCE callback verifies the proof and confirms that the versions are still current before recording the two distinct events.
+
+If a document changes between signup and confirmation, the callback does not record the outdated version and does not provision a workspace. The user must review the current text and restart the signup flow.
+
+The Privacy Notice acknowledgement is not a blanket consent. Optional processing consents must be separate, purpose-specific and revocable where required.
+
+## Legal document routes
+
+- /legal/terms — current published document or explicit non-current draft state.
+- /legal/privacy — current published notice or explicit non-current draft state.
+- /legal/review — authenticated review of newly current versions.
+
+Current database records are drafts only. Real signup remains blocked.

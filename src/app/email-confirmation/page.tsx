@@ -12,6 +12,28 @@ export default async function EmailConfirmationPage({ searchParams }: EmailConfi
   const authEnabled = isAuthFeatureEnabled();
   const requestWasMade = authEnabled && params.requested === "1";
   const linkExpired = params.status === "expired";
+  const legalUpdated = params.status === "legal-updated";
+  const legalUnavailable = params.status === "legal-unavailable";
+
+  const title = legalUpdated
+    ? "Os documentos foram atualizados."
+    : legalUnavailable
+      ? "Não foi possível registrar as confirmações."
+      : linkExpired
+        ? "Este link não está mais válido"
+        : requestWasMade
+          ? "Confira sua caixa de entrada"
+          : "Prévia da etapa de confirmação";
+
+  const message = legalUpdated
+    ? "As versões legais mudaram desde o início do cadastro. Volte ao cadastro e revise os documentos atuais antes de solicitar um novo link."
+    : legalUnavailable
+      ? "A confirmação do e-mail foi recebida, mas não conseguimos registrar as versões legais. Não foi criado nenhum ambiente. Tente novamente."
+      : linkExpired
+        ? "O link pode ter expirado ou já ter sido usado. Volte ao cadastro ou solicite novas instruções."
+        : requestWasMade
+          ? "Se o cadastro foi aceito, enviamos as instruções de confirmação para o endereço informado. Confira também a pasta de spam."
+          : "Quando a autenticação estiver habilitada, esta etapa confirmará seu e-mail antes da criação do ambiente.";
 
   return (
     <AuthShell
@@ -24,16 +46,8 @@ export default async function EmailConfirmationPage({ searchParams }: EmailConfi
       isAuthEnabled={authEnabled}
     >
       <div className={styles.confirmationPanel}>
-        <strong>
-          {linkExpired ? "Este link não está mais válido" :
-            requestWasMade ? "Confira sua caixa de entrada" :
-            "Prévia da etapa de confirmação"}
-        </strong>
-        {linkExpired
-          ? "O link pode ter expirado ou já ter sido usado. Volte ao cadastro ou solicite novas instruções."
-          : requestWasMade
-            ? "Se o cadastro foi aceito, enviamos as instruções de confirmação para o endereço informado. Confira também a pasta de spam."
-            : "Quando a autenticação estiver habilitada, esta etapa confirmará seu e-mail antes da criação do ambiente."}
+        <strong>{title}</strong>
+        <p>{message}</p>
         {!authEnabled ? (
           <p><strong>Nenhum e-mail foi enviado nesta versão.</strong> Esta tela permanece em modo de prévia.</p>
         ) : null}

@@ -19,7 +19,8 @@ test("registration validates fields and never claims to create an account", asyn
   await page.getByLabel("E-mail").fill("pessoa@example.com");
   await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
   await page.getByLabel("Confirme sua senha").fill("senha-segura-123");
-  await page.getByLabel("Li e aceito os Termos de Uso e a Política de Privacidade.").check();
+  await page.getByLabel("Li e aceito os Termos de Uso.").check();
+  await page.getByLabel("Li a Política de Privacidade e estou ciente sobre o tratamento de dados descrito.").check();
   await page.getByRole("button", { name: "Criar conta" }).click();
 
   await expect(page.getByRole("status")).toContainText("Prévia validada");
@@ -35,7 +36,8 @@ test("registration catches password mismatch and missing terms acceptance", asyn
   await page.getByRole("button", { name: "Criar conta" }).click();
 
   await expect(page.getByText("As senhas não coincidem.")).toBeVisible();
-  await expect(page.getByText("Você precisa aceitar os termos para continuar.")).toBeVisible();
+  await expect(page.getByText("Você precisa aceitar os Termos de Uso.")).toBeVisible();
+  await expect(page.getByText("Você precisa reconhecer a Política de Privacidade.")).toBeVisible();
 });
 
 test("login and recovery screens explain that requests are not connected", async ({ page }) => {
@@ -82,4 +84,14 @@ test("registration desktop layout saves visual evidence", async ({ page }, testI
   await page.goto("/register");
   await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("auth-register-desktop.png"), fullPage: true });
+});
+
+test("legal document links explain that draft documents are not in force", async ({ page }) => {
+  await page.goto("/legal/terms");
+  await expect(page.getByRole("heading", { name: "Termos de Uso" })).toBeVisible();
+  await expect(page.getByText("Documento em elaboração — ainda não vigente.")).toBeVisible();
+
+  await page.goto("/legal/privacy");
+  await expect(page.getByRole("heading", { name: "Política de Privacidade" })).toBeVisible();
+  await expect(page.getByText("Documento em elaboração — ainda não vigente.")).toBeVisible();
 });
