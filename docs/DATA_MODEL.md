@@ -1,6 +1,6 @@
 # Modelo de Dados — Luminar
 
-Status: desenho arquitetural proposto para revisão. Nenhuma tabela, função, política RLS ou migração foi criada em um projeto Supabase.
+Status: modelo-alvo parcialmente implantado. Em 2026-12-16 foram criadas public.profiles, public.workspaces e public.workspace_members com RLS/grants mínimos. As demais entidades deste documento permanecem no desenho, ainda não implantadas. O estado live está descrito em docs/DATABASE_BOOTSTRAP.md.
 
 ## Objetivos
 
@@ -11,6 +11,16 @@ Status: desenho arquitetural proposto para revisão. Nenhuma tabela, função, p
 - Conexões de marketplace com escopos e capacidades explícitos.
 - Segredos OAuth fora das tabelas consultáveis pelo cliente.
 - Segurança aplicada em camadas: autenticação, autorização no servidor, grants, RLS e proteção de segredos.
+
+## Baseline implantada — primeira versão
+
+A primeira migração live contém somente:
+- profiles(id, full_name, starting_hub, created_at, updated_at);
+- workspaces(id, name, workspace_type, created_by, created_at, updated_at), com workspace_type limitado a personal;
+- workspace_members(workspace_id, user_id, role, status, created_at), com PK composta;
+- public.provision_personal_workspace(text,text), que deriva a identidade de auth.uid().
+
+Esse baseline é deliberadamente menor que o modelo-alvo abaixo. Os nomes/campos propostos nas próximas seções (por exemplo display_name e personal_owner_user_id) ainda não existem como colunas live. Não gerar tipos ou código de aplicação a partir do ERD futuro antes de confirmar a migração correspondente.
 
 ## Fronteiras de schema e API
 
@@ -175,7 +185,8 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 
 ## Implementação e testes
 
-- Criar migrações somente após selecionar um projeto Supabase novo e independente.
+- As primeiras migrações live estão versionadas em supabase/migrations; ver docs/DATABASE_BOOTSTRAP.md.
+- Criar futuras migrações somente após revisão do esquema e teste local.
 - Ativar RLS em todas as tabelas de schemas expostos; configurar grants explicitamente.
 - Manter private fora dos schemas expostos pelo Data API.
 - Escrever teste pgTAP de grants e RLS para cada tabela exposta.

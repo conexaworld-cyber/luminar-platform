@@ -1,6 +1,6 @@
 # Guardrails para implementação Supabase
 
-Status: requisitos técnicos verificados em 2026-12-16. Ainda não foi configurado nenhum projeto Supabase para a nova Luminar.
+Status: requisitos técnicos verificados em 2026-12-16. Projeto Supabase novo configurado e baseline de identidade aplicada. Ver docs/DATABASE_BOOTSTRAP.md.
 
 ## Estado da plataforma a considerar
 
@@ -10,6 +10,14 @@ Status: requisitos técnicos verificados em 2026-12-16. Ainda não foi configura
 - Preferir chaves publishable (sb_publishable_) nos contextos públicos autorizados por RLS. Chaves secret (sb_secret_) e service_role são somente server-side; nenhuma variável NEXT_PUBLIC_ pode conter credenciais privilegiadas.
 - A plataforma passou a tratar exposição de tabelas do Data API como opt-in por padrão; novos objetos não devem ser considerados automaticamente consultáveis. Revisar schema exposto e grants explicitamente.
 - CLI Supabase v3 executa comandos de banco localmente por padrão. Para qualquer comando remoto, indicar explicitamente --remote; alterações hospedadas exigem consentimento explícito e confirmação apropriada. Fixar a versão CLI em CI.
+
+## Default privileges e migrações live
+
+- As default privileges do role postgres para objetos em public foram alteradas para revogar anon/authenticated em tabelas, funções e sequences futuras.
+- A tentativa equivalente para supabase_admin foi negada pelo PostgreSQL com permission denied. Não afirmar que esses defaults foram alterados.
+- Migrações futuras devem usar o fluxo que cria objetos como postgres ou conter REVOKE/GRANT explícitos no mesmo arquivo; validar privilégios efetivos com has_table_privilege/has_function_privilege.
+- A função live provision_personal_workspace é SECURITY INVOKER, search_path vazio e EXECUTE apenas para authenticated.
+- A primeira versão restringe workspace a personal. A política de SELECT não consulta workspace_members para evitar recursão; team workspace aguarda novo desenho.
 
 ## SSR e sessão
 

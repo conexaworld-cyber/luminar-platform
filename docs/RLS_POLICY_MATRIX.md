@@ -1,6 +1,6 @@
 # Tenant Row-Level Security Policy Matrix
 
-Status: policy design only. No SQL policies or grants have been created or applied.
+Status: aplicado parcialmente em 2026-12-16. As tabelas profiles, workspaces e workspace_members têm RLS e grants efetivos; billing, hubs e integrações permanecem no desenho, ainda não criados.
 
 ## Two independent controls
 
@@ -11,24 +11,33 @@ PostgreSQL grants decide whether a role can reach a table/function. RLS decides 
 - private schema: do not expose through Data API and do not grant to anon/authenticated.
 - Never treat TO authenticated alone as authorization.
 
-## Canonical predicates
+## Implemented first-release policies
 
-For tenant-owned data, access requires an active membership in the row's workspace. Hub-specific operations additionally require the matching effective entitlement.
+| Table | RLS | authenticated grants | Effective row policy |
+|---|---:|---|---|
+| public.profiles | Enabled | SELECT, INSERT, UPDATE | Own user row only |
+| public.workspaces | Enabled | SELECT, INSERT | Own personal workspace; creator must equal auth.uid() |
+| public.workspace_members | Enabled | SELECT, INSERT | Own membership row; owner insertion only into own personal workspace |
 
-Preferred membership check:
+Additional verified restrictions:
+- anon has no SELECT/INSERT on these three tables.
+- authenticated has no DELETE/TRUNCATE on these tables.
+- authenticated has no UPDATE on workspaces or workspace_members.
+- provision_personal_workspace(text,text) is SECURITY INVOKER; EXECUTE only for authenticated.
+- Function resolves identity using auth.uid(); caller cannot supply user_id/workspace_id/role.
+- starting_hub is a preference only and never creates a hub entitlement.
 
-- A narrowly scoped helper in private, such as private.is_workspace_member(workspace_id), may be used if needed to avoid recursive RLS checks.
-- Default to SECURITY INVOKER.
-- If a SECURITY DEFINER helper is unavoidable, it is a documented exception: keep it outside exposed schemas, use an empty/fixed search_path, qualify every object, check auth.uid() explicitly, revoke EXECUTE from PUBLIC, grant only to the needed role and review with advisors.
-- Do not place role or entitlement decisions in user-editable JWT metadata.
+### First-release limitation
+
+The workspace SELECT policy intentionally checks created_by + workspace_type = personal and does not consult workspace_members. The original membership-based SELECT predicate and membership INSERT policy formed recursive RLS evaluation. This was corrected before accepting the migration set. Team-workspace reads require a new reviewed policy/helper design; do not broaden the current predicate informally.
 
 ## Per-table policy matrix
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| profiles | Own user row | Own row through onboarding/profile flow | Own editable profile fields only; never protected fields | No direct client delete |
-| workspaces | Active members | Personal workspace creation through idempotent onboarding transaction only | Owner/admin through server-validated flow; protect workspace type and owner | No direct client delete |
-| workspace_members | Own membership row initially | Provisioning function only; team invitations later | No direct client role/owner changes | No direct client deletion during initial release |
+| profiles | Own user row (implemented) | Own row (implemented) | Own editable profile fields only (implemented) | No direct client delete |
+| workspaces | Own personal workspace (implemented) | Personal workspace created by auth.uid() (implemented) | None in first release | None in first release |
+| workspace_members | Own membership row (implemented) | Own active owner membership for own personal workspace (implemented) | None in first release | None in first release |
 | hub_subscriptions | Workspace owner/admin under billing visibility policy | Backend/billing only | Backend/billing only | Backend lifecycle only |
 | hub_entitlements | Workspace members; expose only safe plan/access fields | Backend only | Backend only | Backend only |
 | marketplace_connections | Workspace members or designated integration managers; only safe metadata | Validated OAuth callback/backend only | Backend only for status and connection metadata | Server disconnect workflow only |
@@ -38,37 +47,46 @@ Preferred membership check:
 | usage_ledger | Workspace members with permitted hub/usage visibility | Backend only | Never update | Never delete ledger entries |
 | audit_events | Owner/admin with audit permission; minimize fields | Backend only | Never update | Retention process only |
 
+## Canonical predicates
+
+For current personal workspaces:
+- profile ownership: auth.uid() = profiles.id.
+- workspace ownership: auth.uid() = workspaces.created_by and workspace_type = personal.
+- membership visibility: auth.uid() = workspace_members.user_id.
+- initial owner insertion: auth.uid() = workspace_members.user_id, role = owner, status = active, and workspace belongs to auth.uid().
+
+For future team-owned resources, access requires an active membership in the row's workspace. A SECURITY INVOKER subquery may recurse when policy dependencies form a cycle. Map the policy dependency graph before querying another table from USING/WITH CHECK.
+
 ## Required policies and constraints
 
-- INSERT: use WITH CHECK to bind rows to auth.uid() or an authorized workspace; the personal workspace bootstrap may create only a personal workspace owned by auth.uid().
+- INSERT: use WITH CHECK to bind rows to auth.uid() or an authorized workspace; personal workspace bootstrap may create only a personal workspace owned by auth.uid().
 - UPDATE: require both USING and WITH CHECK; UPDATE also requires a corresponding SELECT policy.
 - DELETE: avoid direct client delete for financial, audit, membership and connection records.
 - Hub resources: membership alone is insufficient; every protected action checks its own hub entitlement server-side.
 - Marketplace resources: connection active + exact connection grant + valid workspace membership are required.
 - Views: use security_invoker where supported or keep them in an unexposed schema with grants revoked.
-- Functions: explicitly control EXECUTE; newly created functions may have EXECUTE granted to PUBLIC by PostgreSQL defaults.
-- No broad service_role use in application request paths. Secret/service role access is reserved for trusted workers and administrative tasks.
+- Functions: explicitly control EXECUTE; PostgreSQL may grant EXECUTE to PUBLIC by default.
+- No broad service_role use in application request paths.
 
 ## Negative test matrix
 
-For every tenant-owned table:
-- User A can read permitted rows in Workspace A.
-- User A cannot read rows in Workspace B.
-- User A cannot insert into Workspace B.
-- User A cannot update workspace_id, owner or related ownership to Workspace B.
-- User A cannot delete rows outside Workspace A.
-- Authenticated user without membership has no access.
-- Anonymous user has no tenant access.
-- Seller-only cannot access Affiliate resources and vice versa.
-- Hub preference both grants neither entitlement.
-- Marketplace connection without a grant cannot execute that capability.
-- Browser roles cannot read credentials or execute privileged functions.
-- No user can create a second personal workspace or promote themselves to admin/owner.
+- [x] User A can read their own profile and personal workspace.
+- [x] User B cannot read User A profile or workspace.
+- [x] Repeated provisioning returns the same personal workspace and one owner membership.
+- [x] User B cannot insert a membership into User A workspace.
+- [x] Anonymous grant absence verified for initial identity tables.
+- [ ] Cross-workspace SELECT/INSERT/UPDATE/DELETE tests for every future tenant table.
+- [ ] Seller-only/Affiliate-only/both entitlement isolation.
+- [ ] Workspace owner/admin/member team operations.
+- [ ] Browser roles cannot read credentials or execute privileged functions.
 
 ## Test tooling
 
-Use pgTAP tests per table for grants and policy behavior, plus application-level integration/E2E tests for entitlement and marketplace capability checks. A successful empty result is not enough for a negative test: assert the expected row count or a permission error and verify no mutation occurred.
+- A rollback-only two-user SQL transaction passed against the new database; no test rows remained.
+- A pgTAP file is versioned at supabase/tests/identity_workspace.test.sql.
+- CLI pgTAP execution has not yet been run. Pin the CLI and validate locally before adding it as a CI gate.
+- See docs/DATABASE_BOOTSTRAP.md for the applied migration history and verified grants.
 
 ## Implementation gate
 
-Do not write or apply hosted policies until the ERD, exact columns, helper-function privileges, indexes and negative tests have been reviewed together. See docs/DATA_MODEL.md and docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md.
+Every new table needs explicit grants, RLS and positive/negative pgTAP tests. Future team membership logic must be designed before expanding first-release policies.

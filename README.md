@@ -46,6 +46,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [ADR-0003 — proteção de credenciais marketplace](docs/ADR-0003-MARKETPLACE-CREDENTIALS.md)
 - [ADR-0004 — provisionamento do workspace pessoal](docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md)
 - [Guardrails atuais de Supabase](docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md)
+- [Bootstrap do banco de dados](docs/DATABASE_BOOTSTRAP.md)
 
 ## Estado atual
 
@@ -53,7 +54,8 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - Prévia frontend de cadastro, login, recuperação, confirmação e onboarding implementada.
 - Primeira tela responsiva do Garimpo Shopee criada, sem dados fictícios.
 - Contrato de domínio define origem, período, moeda e prontidão das evidências, sem score ou ranking.
-- Projeto Supabase novo em São Paulo foi criado; integração Auth e banco de aplicação ainda não foram conectados.
+- Projeto Supabase novo em São Paulo foi criado; profiles, workspaces e memberships iniciais estão implantados com RLS e grants mínimos.
+- Autenticação ainda não está ligada à interface.
 - Nenhum deploy foi realizado nesta etapa.
 
 **Deploy exige autorização expressa. O projeto legado permanece intocado.**
