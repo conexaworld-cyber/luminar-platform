@@ -1,6 +1,6 @@
 # ADR-0004 — Provisionamento idempotente do workspace pessoal
 
-- Status: accepted as design baseline; implementation pending new Supabase project.
+- Status: proposed; awaiting product and security review. Implementation remains pending a new, independent Supabase project.
 - Date: 2026-12-16.
 - Scope: first verified login and onboarding for an individual account.
 
