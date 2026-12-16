@@ -25,16 +25,32 @@ Marketplaces previstos: Shopee, Mercado Livre, Amazon, SHEIN e AliExpress Brasil
 
 Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supabase/PostgreSQL, Supabase Queues, workers, n8n, Cloudflare, Sentry, PostHog, Vitest e Playwright. Rust será adotado somente quando medições justificarem.
 
-## Desenvolvimento
-
-Consulte:
+## Documentação principal
 
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Estado do desenvolvimento](docs/DEVELOPMENT_STATUS.md)
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
 
-## Estado
+### Identidade, dados e segurança
 
-Fundação documental inicial. Integrações, autenticação, banco, filas e funcionalidades ainda precisam ser implementadas e testadas.
+- [Modelo de dados e ERD](docs/DATA_MODEL.md)
+- [Identidade, workspaces e acesso](docs/IDENTITY_AND_ACCESS.md)
+- [Matriz de grants e RLS](docs/RLS_POLICY_MATRIX.md)
+- [Threat model](docs/SECURITY_THREAT_MODEL.md)
+- [ADR-0003 — proteção de credenciais marketplace](docs/ADR-0003-MARKETPLACE-CREDENTIALS.md)
+- [ADR-0004 — provisionamento do workspace pessoal](docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md)
+- [Guardrails atuais de Supabase](docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md)
 
-**Deploys não fazem parte desta etapa.**
+## Estado atual
+
+- Home e entradas para Seller/Afiliado implementadas.
+- Prévia frontend de cadastro, login, recuperação, confirmação e onboarding implementada.
+- Testes E2E executados contra o servidor de produção local no CI.
+- Modelo de identidade, tenant, entitlements, RLS e proteção de credenciais documentado.
+- Supabase Auth, banco, políticas RLS e integrações reais ainda não conectados.
+- Nenhum deploy foi realizado nesta etapa.
+
+**Deploy exige autorização expressa. O projeto legado permanece intocado.**
