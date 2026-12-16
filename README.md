@@ -33,6 +33,8 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
+- [Open Design — Garimpo Afiliado/Shopee](docs/OPEN_DESIGN_SHOPEE-GARIMPO.md)
+- [Plano ECC — Garimpo Afiliado/Shopee](docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md)
 
 ### Identidade, dados e segurança
 
@@ -48,8 +50,8 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 
 - Home e entradas para Seller/Afiliado implementadas.
 - Prévia frontend de cadastro, login, recuperação, confirmação e onboarding implementada.
-- Testes E2E executados contra o servidor de produção local no CI.
-- Modelo de identidade, tenant, entitlements, RLS e proteção de credenciais documentado.
+- Contrato de domínio do Garimpo define evidências, origem, período de vendas, moeda e prontidão dos sinais, sem score ou ranking.
+- Testes unitários e CI aprovados no incremento mais recente.
 - Supabase Auth, banco, políticas RLS e integrações reais ainda não conectados.
 - Nenhum deploy foi realizado nesta etapa.
 

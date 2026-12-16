@@ -23,22 +23,25 @@ Atualizado em 2026-12-16.
 - Guardrails atuais de Supabase SSR, Data API, grants, RLS e CLI em docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md.
 - Threat model e matriz de RLS atualizados para o modelo lógico.
 - Plano ECC e contrato Open Design do Garimpo Shopee registrados em docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md e docs/OPEN_DESIGN_SHOPEE-GARIMPO.md.
-- Contrato TypeScript de evidências do Garimpo com origem, horário de observação e verificação de prontidão dos sinais; testes unitários adicionados.
+- Contrato TypeScript de evidências do Garimpo com origem verificável, horário de observação, período de vendas, moeda de comissão e checagem de prontidão dos sinais.
+- Testes unitários para sinais completos, parciais, ausentes, moeda sem código e evidência inválida.
 
 ## Validação confirmada
 
-- GitHub Actions run 49915065250 passou instalação, TypeScript, ESLint, testes unitários, build de produção, instalação do Chromium, 12 testes E2E e upload das evidências.
-- As capturas da execução aprovada foram inspecionadas em desktop e mobile.
+- GitHub Actions run 49923831190 passou instalação, TypeScript, ESLint, testes unitários, build de produção, instalação do Chromium, 12 testes E2E e upload das evidências.
+- Artefato da execução: [luminar-browser-evidence](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/49923831190/artifacts/17058235676).
+- As capturas desktop/mobile da prévia de autenticação foram inspecionadas em execução anterior aprovada.
 - O PR continua draft e não foi mesclado.
 - O código de autenticação continua sendo uma prévia local; nenhum usuário, sessão, e-mail ou workspace real é criado.
 
 ## Próxima etapa
 
-- Validar a nova mudança pela CI do GitHub antes de considerar o contrato do Garimpo como aprovado.
-- Revisar o desenho final de retenção/exclusão e selecionar o serviço KMS/secret manager.
+- Validar este commit documental pela CI antes de atualizar o estado de desenvolvimento novamente.
 - Confirmar o mapeamento real dos campos Shopee somente após acesso/documentação autorizados.
-- Implementar a interface visual do Garimpo aplicando a referência Vallmax aprovada, sem redesenho.
-- Criar um projeto Supabase novo e independente quando o usuário autorizar a organização e aceitar os custos aplicáveis.
+- Definir a semântica da concorrência de afiliados, janela temporal, frescor, pesos e regra de ranking do Garimpo.
+- Aplicar a referência visual Vallmax aprovada à jornada do Garimpo, sem redesign. A fonte visual ainda não está disponível no repositório novo nem na biblioteca de arquivos desta conversa.
+- Finalizar regras de retenção/exclusão e selecionar KMS/secret manager.
+- Criar um projeto Supabase novo e independente somente após autorização explícita de criação; a cotação atual para a organização conexaworld foi de US$ 0/mês.
 - Implementar migrações e políticas RLS em ambiente local/dev, com testes pgTAP negativos.
 - Implementar Supabase Auth com SSR/PKCE, confirmação de e-mail, recuperação, sessão e provisionamento idempotente.
 
