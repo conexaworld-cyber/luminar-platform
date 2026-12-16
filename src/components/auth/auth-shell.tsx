@@ -11,6 +11,7 @@ type AuthShellProps = {
   eyebrow: string;
   title: string;
   description: string;
+  isAuthEnabled?: boolean;
   children: ReactNode;
 };
 
@@ -27,6 +28,7 @@ export function AuthShell({
   eyebrow,
   title,
   description,
+  isAuthEnabled = false,
   children
 }: AuthShellProps) {
   return (
@@ -83,7 +85,7 @@ export function AuthShell({
           <div className={styles.contentInner}>
             <div className={styles.previewNotice}>
               <span className={styles.previewDot} aria-hidden="true" />
-              Prévia interativa — autenticação ainda não conectada.
+              {isAuthEnabled ? "Autenticação Supabase habilitada neste ambiente." : "Prévia interativa — autenticação protegida até a configuração do ambiente."}
             </div>
             <p className={styles.eyebrow}>{eyebrow}</p>
             <h1 className={styles.title} id="auth-title">{title}</h1>

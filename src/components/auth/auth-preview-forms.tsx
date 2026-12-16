@@ -1,8 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
+import {
+  completeOnboarding,
+  loginAccount,
+  registerAccount,
+  requestPasswordRecovery
+} from "@/app/actions/auth";
 import styles from "./auth-shell.module.css";
 
 type FieldProps = {
@@ -103,6 +110,7 @@ function isValidEmail(email: string): boolean {
 type RegisterErrors = Partial<Record<"name" | "email" | "password" | "confirmPassword" | "terms", string>>;
 
 export function RegisterForm() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -110,6 +118,7 @@ export function RegisterForm() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [status, setStatus] = useState("");
+  const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -125,7 +134,19 @@ export function RegisterForm() {
     setStatus("");
 
     if (Object.keys(nextErrors).length === 0) {
-      setStatus("Prévia validada. Nenhuma conta foi criada e nenhum e-mail foi enviado.");
+      startTransition(() => {
+        void registerAccount({
+          name,
+          email,
+          password,
+          termsAccepted: acceptedTerms
+        }).then((result) => {
+          setStatus(result.message);
+          if (result.redirectTo) router.push(result.redirectTo);
+        }).catch(() => {
+          setStatus("Não foi possível concluir o cadastro agora. Tente novamente.");
+        });
+      });
     }
   }
 
@@ -185,6 +206,7 @@ export function RegisterForm() {
             <input
               type="checkbox"
               checked={acceptedTerms}
+              disabled={isPending}
               onChange={(event) => {
                 setAcceptedTerms(event.target.checked);
                 setErrors((current) => ({ ...current, terms: undefined }));
@@ -197,7 +219,9 @@ export function RegisterForm() {
           </label>
           {errors.terms ? <p className={styles.fieldError} id="terms-error" role="alert">{errors.terms}</p> : null}
         </div>
-        <button className={styles.primaryButton} type="submit">Criar conta</button>
+        <button className={styles.primaryButton} type="submit" disabled={isPending}>
+          {isPending ? "Enviando..." : "Criar conta"}
+        </button>
         {status ? <StatusMessage>{status}</StatusMessage> : null}
       </form>
       <p className={styles.formFootnote}>
@@ -214,10 +238,12 @@ export function RegisterForm() {
 type LoginErrors = Partial<Record<"email" | "password", string>>;
 
 export function LoginForm() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<LoginErrors>({});
   const [status, setStatus] = useState("");
+  const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -225,7 +251,18 @@ export function LoginForm() {
     if (!isValidEmail(email)) nextErrors.email = "Informe um e-mail válido.";
     if (!password) nextErrors.password = "Informe sua senha.";
     setErrors(nextErrors);
-    setStatus(nextErrors.email || nextErrors.password ? "" : "Prévia validada. Nenhuma sessão foi iniciada; o login ainda não está conectado.");
+    setStatus("");
+
+    if (Object.keys(nextErrors).length === 0) {
+      startTransition(() => {
+        void loginAccount({ email, password }).then((result) => {
+          setStatus(result.message);
+          if (result.redirectTo) router.replace(result.redirectTo);
+        }).catch(() => {
+          setStatus("Não foi possível entrar agora. Tente novamente.");
+        });
+      });
+    }
   }
 
   return (
@@ -261,7 +298,9 @@ export function LoginForm() {
           <span>Acesse sua conta Luminar</span>
           <Link className={styles.textLink} href="/forgot-password">Esqueceu sua senha?</Link>
         </div>
-        <button className={styles.primaryButton} type="submit">Entrar</button>
+        <button className={styles.primaryButton} type="submit" disabled={isPending}>
+          {isPending ? "Entrando..." : "Entrar"}
+        </button>
         {status ? <StatusMessage>{status}</StatusMessage> : null}
       </form>
     </>
@@ -272,6 +311,7 @@ export function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -282,7 +322,14 @@ export function ForgotPasswordForm() {
     }
 
     setError("");
-    setStatus("Prévia: Nenhum e-mail foi enviado. Quando conectado, enviaremos instruções sem revelar se o endereço está cadastrado.");
+    setStatus("");
+    startTransition(() => {
+      void requestPasswordRecovery({ email }).then((result) => {
+        setStatus(result.message);
+      }).catch(() => {
+        setStatus("Se existir uma conta associada a esse endereço, enviaremos instruções para recuperar o acesso.");
+      });
+    });
   }
 
   return (
@@ -302,7 +349,9 @@ export function ForgotPasswordForm() {
           placeholder="voce@exemplo.com"
           error={error}
         />
-        <button className={styles.primaryButton} type="submit">Enviar instruções</button>
+        <button className={styles.primaryButton} type="submit" disabled={isPending}>
+          {isPending ? "Enviando..." : "Enviar instruções"}
+        </button>
         {status ? <StatusMessage>{status}</StatusMessage> : null}
       </form>
       <div className={styles.formMeta}>
@@ -321,9 +370,11 @@ const hubChoices: Array<{ value: HubChoice; label: string; description: string }
 ];
 
 export function OnboardingForm() {
+  const router = useRouter();
   const [choice, setChoice] = useState<HubChoice | "">("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -333,10 +384,16 @@ export function OnboardingForm() {
       return;
     }
 
-    const selected = hubChoices.find((item) => item.value === choice);
-    const selectedLabel = selected?.value === "both" ? "Seller e Afiliado" : selected?.label ?? "seu ambiente";
     setError("");
-    setStatus(`Prévia concluída: ${selectedLabel}. Essa escolha não ativa nenhuma assinatura; nenhuma assinatura foi ativada.`);
+    setStatus("");
+    startTransition(() => {
+      void completeOnboarding({ startingHub: choice }).then((result) => {
+        setStatus(result.message);
+        if (result.redirectTo) router.replace(result.redirectTo);
+      }).catch(() => {
+        setStatus("Não foi possível preparar seu ambiente agora. Tente novamente.");
+      });
+    });
   }
 
   return (
@@ -355,6 +412,7 @@ export function OnboardingForm() {
                 name="startingHub"
                 value={item.value}
                 checked={choice === item.value}
+                disabled={isPending}
                 onChange={() => {
                   setChoice(item.value);
                   setError("");
@@ -370,7 +428,9 @@ export function OnboardingForm() {
           ))}
         </fieldset>
         {error ? <p className={styles.fieldError} role="alert">{error}</p> : null}
-        <button className={styles.primaryButton} type="submit">Continuar</button>
+        <button className={styles.primaryButton} type="submit" disabled={isPending}>
+          {isPending ? "Preparando..." : "Continuar"}
+        </button>
         {status ? <StatusMessage>{status}</StatusMessage> : null}
       </form>
       <p className={styles.formFootnote}>

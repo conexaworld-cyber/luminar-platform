@@ -34,6 +34,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
+- [Integração Supabase Auth](docs/AUTH_INTEGRATION.md)
 - [Open Design — Garimpo Afiliado/Shopee](docs/OPEN_DESIGN_SHOPEE-GARIMPO.md)
 - [Plano ECC — Garimpo Afiliado/Shopee](docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md)
 
@@ -51,11 +52,12 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 ## Estado atual
 
 - Home e entradas para Seller/Afiliado implementadas.
-- Prévia frontend de cadastro, login, recuperação, confirmação e onboarding implementada.
+- Fluxos de cadastro, login, recuperação e onboarding conectados a server actions Supabase atrás de flags desligadas por padrão.
 - Primeira tela responsiva do Garimpo Shopee criada, sem dados fictícios.
 - Contrato de domínio define origem, período, moeda e prontidão das evidências, sem score ou ranking.
 - Projeto Supabase novo em São Paulo foi criado; profiles, workspaces e memberships iniciais estão implantados com RLS e grants mínimos.
-- Autenticação ainda não está ligada à interface.
+- SSR/Auth implementados atrás de LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false; SMTP e redirects ainda não foram configurados.
+- Nenhum e-mail real foi enviado ou testado.
 - Nenhum deploy foi realizado nesta etapa.
 
 **Deploy exige autorização expressa. O projeto legado permanece intocado.**
