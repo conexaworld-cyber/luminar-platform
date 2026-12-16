@@ -1,0 +1,83 @@
+import { expect, test } from "@playwright/test";
+
+test("landing page exposes account entry points", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Criar conta" })).toBeVisible();
+});
+
+test("registration validates fields and never claims to create an account", async ({ page }) => {
+  await page.goto("/register");
+  await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
+  await page.getByRole("button", { name: "Criar conta" }).click();
+
+  await expect(page.getByText("Informe seu nome.")).toBeVisible();
+  await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
+  await expect(page.getByText("A senha precisa ter pelo menos 8 caracteres.")).toBeVisible();
+
+  await page.getByLabel("Nome").fill("Pessoa de teste");
+  await page.getByLabel("E-mail").fill("pessoa@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
+  await page.getByLabel("Confirme sua senha").fill("senha-segura-123");
+  await page.getByLabel("Li e aceito os Termos de Uso e a Política de Privacidade.").check();
+  await page.getByRole("button", { name: "Criar conta" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Prévia validada");
+  await expect(page.getByRole("status")).toContainText("Nenhuma conta foi criada");
+});
+
+test("registration catches password mismatch and missing terms acceptance", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Nome").fill("Pessoa de teste");
+  await page.getByLabel("E-mail").fill("pessoa@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
+  await page.getByLabel("Confirme sua senha").fill("senha-diferente");
+  await page.getByRole("button", { name: "Criar conta" }).click();
+
+  await expect(page.getByText("As senhas não coincidem.")).toBeVisible();
+  await expect(page.getByText("Você precisa aceitar os termos para continuar.")).toBeVisible();
+});
+
+test("login and recovery screens explain that requests are not connected", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Entre na sua conta." })).toBeVisible();
+  await page.getByRole("link", { name: "Esqueceu sua senha?" }).click();
+  await expect(page).toHaveURL(/forgot-password/);
+  await page.getByLabel("E-mail").fill("pessoa@example.com");
+  await page.getByRole("button", { name: "Enviar instruções" }).click();
+  await expect(page.getByRole("status")).toContainText("Nenhum e-mail foi enviado");
+  await expect(page.getByRole("status")).toContainText("sem revelar se o endereço está cadastrado");
+});
+
+test("email confirmation is clearly presented as a preview", async ({ page }) => {
+  await page.goto("/email-confirmation");
+  await expect(page.getByRole("heading", { name: "Confirme seu endereço de e-mail." })).toBeVisible();
+  await expect(page.getByText("Prévia da etapa de confirmação")).toBeVisible();
+  await expect(page.getByText("Nenhum e-mail foi enviado nesta versão.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver prévia do onboarding" })).toBeVisible();
+});
+
+test("onboarding lets a person choose either hub or both without granting a subscription", async ({ page }) => {
+  await page.goto("/onboarding");
+  await expect(page.getByRole("heading", { name: "Por onde você quer começar?" })).toBeVisible();
+  await page.getByLabel("Quero usar os dois ambientes").check();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("status")).toContainText("Seller e Afiliado");
+  await expect(page.getByRole("status")).toContainText("nenhuma assinatura foi ativada");
+});
+
+test("registration layout fits a narrow mobile viewport and saves visual evidence", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/register");
+  await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("auth-register-mobile.png"), fullPage: true });
+  const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(hasHorizontalOverflow).toBe(false);
+});
+
+test("registration desktop layout saves visual evidence", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/register");
+  await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("auth-register-desktop.png"), fullPage: true });
+});
