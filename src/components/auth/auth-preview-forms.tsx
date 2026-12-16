@@ -282,7 +282,7 @@ export function ForgotPasswordForm() {
     }
 
     setError("");
-    setStatus("Prévia: nenhum e-mail foi enviado. Quando conectado, enviaremos instruções sem revelar se o endereço está cadastrado.");
+    setStatus("Prévia: Nenhum e-mail foi enviado. Quando conectado, enviaremos instruções sem revelar se o endereço está cadastrado.");
   }
 
   return (
