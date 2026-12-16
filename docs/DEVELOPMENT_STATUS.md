@@ -12,22 +12,24 @@ Atualizado em 2026-12-16.
 - Home responsiva com entrada para os dois hubs.
 - Páginas iniciais de Seller e Afiliado com seleção de marketplace e estados honestos de integração em validação.
 - Testes unitários do catálogo e testes E2E da navegação principal.
-- GitHub Actions para typecheck, lint, testes unitários e build de produção.
-- Especificação de identidade única, workspaces, memberships, entitlements, conexões e ledger em docs/IDENTITY_AND_ACCESS.md.
+- GitHub Actions para TypeScript, ESLint, testes unitários e build de produção.
+- Modelo de identidade única, workspaces, memberships, entitlements, conexões e ledger em docs/IDENTITY_AND_ACCESS.md.
 - Fluxo de autenticação e onboarding especificado em docs/AUTH_UX_FLOW.md.
 - ADR 0002 registra a decisão de identidade e isolamento multi-tenant.
+- Threat model inicial em docs/SECURITY_THREAT_MODEL.md.
+- Matriz de desenho RLS por tabela e operação em docs/RLS_POLICY_MATRIX.md.
 
 ## Validação conhecida
 
-- GitHub Actions run 49898668691 concluiu com sucesso.
-- Instalação de dependências, TypeScript, ESLint, testes unitários e build de produção passaram nessa execução.
-- Os testes E2E estão configurados no projeto, mas não fazem parte do workflow de CI atual e ainda precisam de execução dedicada.
-- A especificação de identidade e UX é documentação de arquitetura; não representa autenticação ou banco já implementados.
+- GitHub Actions run 49898668691 passou instalação, TypeScript, ESLint, testes unitários e build de produção.
+- Uma nova execução foi disparada após os documentos de identidade; o resultado deve ser confirmado antes de considerar o head atual validado.
+- Testes E2E estão configurados, mas ainda precisam de execução dedicada e não fazem parte do workflow de CI atual.
+- Os documentos de identidade, segurança e RLS são especificações; não representam autenticação ou banco implementados.
 
 ## Próxima etapa
 
-- Revisar threat model, ERD, matriz RLS e estratégia de armazenamento/rotação de tokens.
-- Projetar visualmente as telas de cadastro, login, recuperação e onboarding seguindo Open Design.
+- Revisar ERD, estratégia de armazenamento/rotação de tokens e política de retenção.
+- Projetar visualmente cadastro, login, recuperação e onboarding seguindo Open Design.
 - Só então implementar autenticação e persistência em um projeto Supabase novo e independente, após validar documentação e plano de migração.
 - Adicionar testes negativos de isolamento entre workspaces e entre hubs.
 
