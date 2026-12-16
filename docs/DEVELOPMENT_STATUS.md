@@ -22,21 +22,25 @@ Atualizado em 2026-12-16.
 - Decisão de provisionamento idempotente de workspace em docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md.
 - Guardrails atuais de Supabase SSR, Data API, grants, RLS e CLI em docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md.
 - Threat model e matriz de RLS atualizados para o modelo lógico.
+- Plano ECC e contrato Open Design do Garimpo Shopee registrados em docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md e docs/OPEN_DESIGN_SHOPEE-GARIMPO.md.
+- Contrato TypeScript de evidências do Garimpo com origem, horário de observação e verificação de prontidão dos sinais; testes unitários adicionados.
 
 ## Validação confirmada
 
-- GitHub Actions run 49913315667 passou instalação, TypeScript, ESLint, testes unitários, build de produção, instalação do Chromium, 12 testes E2E e upload das evidências.
+- GitHub Actions run 49915065250 passou instalação, TypeScript, ESLint, testes unitários, build de produção, instalação do Chromium, 12 testes E2E e upload das evidências.
 - As capturas da execução aprovada foram inspecionadas em desktop e mobile.
 - O PR continua draft e não foi mesclado.
 - O código de autenticação continua sendo uma prévia local; nenhum usuário, sessão, e-mail ou workspace real é criado.
 
 ## Próxima etapa
 
+- Validar a nova mudança pela CI do GitHub antes de considerar o contrato do Garimpo como aprovado.
 - Revisar o desenho final de retenção/exclusão e selecionar o serviço KMS/secret manager.
-- Criar um projeto Supabase novo e independente quando o usuário autorizar a criação e aceitar os custos aplicáveis.
+- Confirmar o mapeamento real dos campos Shopee somente após acesso/documentação autorizados.
+- Implementar a interface visual do Garimpo aplicando a referência Vallmax aprovada, sem redesenho.
+- Criar um projeto Supabase novo e independente quando o usuário autorizar a organização e aceitar os custos aplicáveis.
 - Implementar migrações e políticas RLS em ambiente local/dev, com testes pgTAP negativos.
 - Implementar Supabase Auth com SSR/PKCE, confirmação de e-mail, recuperação, sessão e provisionamento idempotente.
-- Só depois conectar o fluxo de interface às operações reais e validar e-mails em ambiente de teste.
 
 ## Ainda não implementado
 
@@ -44,6 +48,9 @@ Atualizado em 2026-12-16.
 - Banco de dados, tabelas, grants e políticas RLS.
 - KMS/secret manager e credenciais cifradas de marketplaces.
 - Conexões oficiais com marketplaces.
+- Mapeamento e disponibilidade dos campos reais de vendas, comissão e concorrência da Shopee.
+- Score, pesos e ranking do Garimpo.
+- Interface visual do Garimpo e filtros operacionais.
 - Assinaturas, pagamentos, créditos, filas e workers.
 - Dados reais de vendas, comissões, anúncios ou produtos.
 - Componentes shadcn/ui formalizados.

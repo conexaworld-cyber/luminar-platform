@@ -13,6 +13,8 @@
 - [x] Definir jornadas de cadastro, login, recuperação, confirmação e onboarding.
 - [x] Projetar e implementar prévias interativas dos fluxos.
 - [x] Validar responsividade desktop/mobile com Playwright e capturas.
+- [x] Definir a arquitetura de informação e os estados do Garimpo Shopee para Afiliados.
+- [ ] Aplicar fielmente a referência visual Vallmax à jornada do Garimpo.
 
 ## Fase 3 — Identidade e dados
 
@@ -35,12 +37,15 @@
 - [ ] Criar testes pgTAP positivos e negativos entre usuários/workspaces.
 - [ ] Implementar provisionamento idempotente e autorização por hub.
 
-## Fase 5 — Billing e conexões
+## Fase 5 — Billing, conexões e Garimpo
 
 - [ ] Definir provedor de cobrança, webhooks e idempotência.
 - [ ] Implementar entitlements, carteiras e ledger com concorrência segura.
 - [ ] Implementar camada de credenciais cifradas e OAuth por conector.
-- [ ] Mapear APIs oficiais, escopos e elegibilidade de cada marketplace.
+- [ ] Confirmar o mapeamento dos sinais do Garimpo nos campos oficialmente autorizados da Shopee.
+- [ ] Aprovar janela de vendas, frescor, pesos e critérios do ranking.
+- [ ] Implementar conector Shopee com testes de contrato após autorização.
+- [ ] Mapear APIs oficiais, escopos e elegibilidade dos demais marketplaces.
 - [ ] Implementar conectores individualmente e com testes de contrato.
 
 ## Fase 6 — Operação
