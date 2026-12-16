@@ -204,10 +204,6 @@ export function RegisterForm() {
         Ao criar sua conta, você poderá acessar os dois ambientes. As assinaturas e permissões continuam independentes.
       </p>
       <div className={styles.formMeta}>
-        <span>Já tem uma conta?</span>
-        <Link className={styles.textLink} href="/login">Entrar</Link>
-      </div>
-      <div className={styles.formMeta}>
         <span>Próxima etapa do fluxo</span>
         <Link className={styles.textLink} href="/email-confirmation">Ver confirmação de e-mail</Link>
       </div>
@@ -268,10 +264,6 @@ export function LoginForm() {
         <button className={styles.primaryButton} type="submit">Entrar</button>
         {status ? <StatusMessage>{status}</StatusMessage> : null}
       </form>
-      <div className={styles.formMeta}>
-        <span>Ainda não tem uma conta?</span>
-        <Link className={styles.textLink} href="/register">Criar conta</Link>
-      </div>
     </>
   );
 }
