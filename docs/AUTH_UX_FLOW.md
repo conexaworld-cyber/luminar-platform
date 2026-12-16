@@ -1,6 +1,6 @@
 # Account and Authentication UX Flow
 
-Status: UX specification — not implemented.
+Status: interactive frontend preview implemented; authentication/backend integration remains out of scope for this increment.
 
 ## Product principle
 One login opens one Luminar account. Seller and Affiliate remain independent environments inside that account. The interface should not ask users to create separate accounts for each hub.
@@ -64,3 +64,14 @@ The UI must use server-confirmed entitlement state. Never infer access from a hi
 - Are loading, empty, error and success states designed?
 - Is the mobile experience as complete as desktop?
 - Does the design avoid implying a marketplace is connected before server confirmation?
+
+ 
+## Implemented preview routes
+
+- /register — local validation for name, email, password, confirmation and terms.
+- /login — local required-field validation only.
+- /forgot-password — local e-mail validation and privacy-safe response copy.
+- /email-confirmation — explicit preview state; no e-mail is sent.
+- /onboarding — choose Seller, Affiliate or both; no workspace or subscription is created.
+ 
+Every form and status message is local to the browser. No credentials are sent, stored or logged. These routes must not be described as working authentication until a Supabase-backed implementation and its security tests are complete.
