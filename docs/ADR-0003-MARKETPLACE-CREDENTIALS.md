@@ -1,6 +1,6 @@
 # ADR-0003 — Proteção de credenciais de marketplaces
 
-- Status: accepted as design baseline; implementation blocked until the encryption/KMS provider is selected.
+- Status: proposed; awaiting product and security review. Implementation remains blocked until the encryption/KMS provider is selected.
 - Date: 2026-12-16.
 - Scope: OAuth access/refresh tokens and marketplace API credentials.
 
