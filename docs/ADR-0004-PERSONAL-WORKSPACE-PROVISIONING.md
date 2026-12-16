@@ -23,7 +23,7 @@ A Luminar tem uma identidade única, mas os dados comerciais precisam de uma fro
 7. A primeira versão cria somente personal workspace. Workspaces team, convites e troca de owner ficam para uma fase posterior.
 8. starting_hub é preferência de navegação; não cria subscription, entitlement, crédito ou acesso pago.
 9. O código de Auth chama a função somente após getUser() confirmar um usuário com email_confirmed_at. A função SQL continua derivando a identidade de auth.uid().
-10. A interface de Auth permanece bloqueada por LUMINAR_AUTH_ENABLED=false até o provedor de e-mail, Site URL, Redirect URLs, SMTP customizado e persistência de consentimento legal estarem prontos.
+10. A a interface de Auth permanece bloqueada por LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false até provedor de e-mail, Site URL, Redirect URLs, SMTP customizado e persistência de consentimento legal estarem prontos.
 
 ## Authorization and transaction boundary
 

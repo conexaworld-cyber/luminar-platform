@@ -1,6 +1,6 @@
 # Account and Authentication UX Flow
 
-Status: interactive frontend preview implemented; authentication/backend integration remains out of scope for this increment.
+Status: Supabase SSR/Auth server actions, PKCE callback and protected onboarding code are implemented. Live Auth remains disabled until email, redirect and legal-consent configuration are complete.
 
 ## Product principle
 
@@ -8,95 +8,57 @@ One login opens one Luminar account. Seller and Affiliate remain independent env
 
 ## Primary journey
 
-1. Visitor opens registration and enters name, email and password, accepting the applicable terms/privacy notices.
-2. Supabase Auth creates an unverified account and sends the confirmation email.
-3. A confirmation page explains that an email was requested, offers resend with cooldown and never exposes raw provider errors.
-4. The user opens the one-time verification link. A server route validates the PKCE/OTP transaction, exchanges it for a cookie-backed session and removes the token parameters from the next redirect.
-5. The user enters onboarding with a validated server-side session and a confirmed email.
-6. The onboarding preference is Seller, Affiliate or both. It is a navigation preference only.
-7. A single idempotent server/database transaction creates the profile, one personal workspace and the user's owner membership.
-8. The user enters the selected hub. Paid features remain gated until the corresponding hub entitlement is confirmed by the backend.
-9. When both hubs are entitled, the user can switch between them without signing out.
+1. Visitor opens registration and enters name, email and password, accepting the applicable Terms of Use and Privacy Policy.
+2. When both Auth feature flags are enabled, the server action validates the input and calls Supabase Auth. The user remains unverified while confirmation is required.
+3. Supabase redirects to /auth/callback with a PKCE code. The server exchanges the code for a cookie-backed session, checks the user through getUser() and accepts only allowlisted internal destinations.
+4. The user enters /onboarding with a verified server-side session.
+5. Onboarding validates Seller, Affiliate or both and calls provision_personal_workspace. The database derives identity from auth.uid(); the client cannot select user_id, role or workspace_id.
+6. The user enters the selected hub. Paid features remain gated until the backend confirms the appropriate hub entitlement.
+7. Password recovery uses a privacy-preserving response, a PKCE callback and a protected /update-password route.
 
-## Workspace provisioning
+## Session architecture
 
-- Provision only after email confirmation and a validated server session.
-- Derive the user ID from auth.uid(); never accept a user_id or owner ID from the browser.
-- Create profile, personal workspace and owner membership atomically.
-- Enforce one personal workspace per user with a unique constraint and make provisioning idempotent.
-- A failed onboarding call can be retried without duplicate profile/workspace/membership rows.
-- Choosing both does not create two accounts, two personal workspaces, subscriptions or entitlements.
-- See docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md.
+- Browser/server responsibilities are separated; the server client is request-scoped and reads/writes cookies.
+- Next.js 16 uses src/proxy.ts. The Proxy calls auth.getClaims() to validate/refresh JWT claims and forwards cache headers returned during refresh.
+- Sensitive server actions call auth.getUser() to validate the live user.
+- The public client uses only NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Secret/service role keys are not used by the browser or first-release auth actions.
+- Callback redirects are allowlisted to known internal destinations. Arbitrary external URLs are rejected.
+- Starting hub is a navigation preference, never an entitlement or subscription.
 
-## Login and recovery
+## Feature gates
 
-- Login: email + password, with invalid-credential and unverified-email states.
-- Forgot password: request a recovery email without revealing whether an account exists.
-- Recovery: validate the one-time recovery session, set a new password, confirm success, then require or safely continue a fresh sign-in.
-- Expired or reused links: explain the issue and offer a safe way to request a new link.
-- Sign out: revoke the server session and return to a public page.
-- Session expiry: preserve the intended destination only when it is a safe internal path, then redirect through authentication.
+Both LUMINAR_AUTH_ENABLED and LUMINAR_LEGAL_CONSENT_READY default to false. The code stays in preview mode until:
+- email/password provider and email confirmations are enabled;
+- Site URL and exact Redirect URLs are configured;
+- custom SMTP sender/domain is verified;
+- Terms/Privacy documents are published and acceptance is persistently recorded with document versions;
+- local and hosted end-to-end auth tests pass.
 
-## Hub access states
+The presence of Supabase URL/key alone never enables signup, login or email requests. No real email has been sent in this increment.
 
-Each hub is evaluated independently:
-- not_subscribed: show a concise overview and plan entry point.
-- trialing / active: allow entitled features.
-- past_due: follow the documented grace/restriction policy; do not silently erase data.
-- canceled / expired: retain data according to retention policy and explain how to reactivate.
-- incomplete: explain that checkout or payment confirmation is unfinished.
+## Implemented routes and actions
 
-The UI uses server-confirmed entitlement state. Never infer access from a hidden menu, local storage, a JWT user-editable metadata claim or a client-side plan label.
+- /register — client validation plus gated server action.
+- /login — gated email/password sign-in and profile-based internal routing.
+- /forgot-password — generic response; does not reveal whether an account exists.
+- /email-confirmation — preview/request/expired states.
+- /auth/callback — PKCE exchange, confirmed-user check and redirect allowlist.
+- /onboarding — verified-session guard when Auth is enabled; calls idempotent workspace provisioning.
+- /update-password — recovery-session guard and password update action.
 
-## Visual hierarchy
+## Still pending
 
-- Public navigation: Luminar logo, concise sign-in and create-account actions.
-- Auth screens: one focused form per screen, minimal distractions, visible labels, keyboard support and clear error copy.
-- Onboarding: one decision at a time. Do not show a large configuration questionnaire.
-- Hub switcher: contextual and compact, with the current hub clearly identified.
-- Subscription details and advanced account settings live deeper in account settings, not in the primary navigation.
-
-## Required states to design and test
-
-- Loading and submission-in-progress, with no duplicate submission.
-- Email requested, verification success, verification expired and resend cooldown.
-- Invalid credentials, unverified email, rate limiting and generic recovery response.
-- Password policy feedback and mismatch.
-- No workspace / workspace provisioning pending / provisioning failure / idempotent retry.
-- Seller only, Affiliate only, both hubs and neither hub entitled.
-- Session expired, sign-out and access denied.
-- Mobile viewport, keyboard navigation, focus visibility and reduced motion.
+- Persisted, versioned Terms/Privacy acceptance before enabling signup.
+- Supabase dashboard URL/redirect configuration and custom SMTP.
+- Real signup, confirmation, login, recovery and password-update tests using a dedicated test mailbox.
+- Sign-out and authenticated account navigation.
+- Team workspace access and hub entitlement checks in the actual product routes.
 
 ## Privacy and security copy
 
-- Never reveal whether an email is registered in password-recovery responses.
-- Do not preserve one-time tokens in URLs after server exchange.
-- Never display raw provider errors, stack traces, tokens or session data.
-- Validate internal redirect destinations; reject open redirects.
-- Explain why a permission is needed before marketplace authorization.
-- Clearly distinguish Luminar account login from connecting an external marketplace account.
-
-## Open Design review checklist
-
-- Is the next action obvious without reading a manual?
-- Does each screen have one primary action?
-- Are advanced options progressive rather than permanently visible?
-- Are loading, empty, error and success states designed?
-- Is the mobile experience as complete as desktop?
-- Does the design avoid implying a marketplace is connected before server confirmation?
-
-## Implemented preview routes
-
-- /register — local validation for name, email, password, confirmation and terms.
-- /login — local required-field validation only.
-- /forgot-password — local e-mail validation and privacy-safe response copy.
-- /email-confirmation — explicit preview state; no e-mail is sent.
-- /onboarding — choose Seller, Affiliate or both; no workspace or subscription is created.
-
-Every form and status message is local to the browser. No credentials are sent, stored or logged. These routes must not be described as working authentication until a Supabase-backed implementation and its security tests are complete.
-
-## Related decisions
-
-- docs/DATA_MODEL.md
-- docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md
-- docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md
+- Recovery never reveals whether the email is registered.
+- One-time tokens are exchanged server-side and callback destinations are restricted.
+- Provider errors, stack traces, tokens and session data are not rendered.
+- User ID, workspace ID, role and ownership are not accepted from the browser.
+- User metadata full_name is display text only, never an authorization claim.
+- Do not enable feature flags until SMTP, redirect and consent gates are complete.

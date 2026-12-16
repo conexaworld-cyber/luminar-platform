@@ -38,9 +38,11 @@ Atualizado em 2026-12-16.
 - CI 49929318804 passou a tela do Garimpo e seus E2E.
 - CI 49931508559 passou instalação, typecheck, lint, unit, build, Chromium, E2E e evidências.
 - CI 49932317632 passou com npm ci, typecheck, lint, unit, build, Chromium, E2E e evidências.
+- CI 49933340999 passou com SSR/Auth server actions, Proxy Next.js 16, callback PKCE e redirect allowlist; npm ci, typecheck, lint, unit, build, Chromium, E2E e artefato browser.
 - Testes transacionais PostgreSQL confirmaram idempotência e isolamento de dois usuários, com ROLLBACK.
 - O teste pgTAP foi executado dentro de transação reversível via SQL tool; CLI local ainda não foi configurado.
-- A autenticação hospedada permanece desabilitada; nenhum e-mail real foi enviado ou testado.
+- A autenticação hospedada permanece desabilitada pelas flags LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false; nenhum e-mail real foi enviado ou testado.
+- Artefato de browser da CI 49933340999: https://github.com/conexaworld-cyber/luminar-platform/actions/runs/49933340999/artifacts/17061002310.
 - PR continua draft e não foi mesclado.
 
 ## Próxima etapa
