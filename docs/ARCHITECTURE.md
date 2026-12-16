@@ -6,21 +6,32 @@ Começar com um monólito modular em Next.js/TypeScript. Extrair serviços somen
 
 ## Domínios
 
-- Identity & Access: usuários, organizações, sessões e permissões.
-- Billing & Entitlements: assinaturas, planos, limites e créditos.
+- Identity & Access: uma identidade Auth, perfis, workspaces, memberships e autorização.
+- Billing & Entitlements: assinaturas independentes por hub, planos, limites e créditos.
 - Seller: lojas autorizadas, catálogo, anúncios, estoque e inteligência.
 - Affiliate: oportunidades, campanhas, links e desempenho.
-- Marketplace Connectors: adaptadores independentes por plataforma.
+- Marketplace Connectors: adaptadores independentes por plataforma e grants por capacidade.
 - Creative: geração e biblioteca de conteúdo, habilitada conforme regras de cada marketplace.
 - Intelligence: análises, recomendações e explicabilidade dos scores.
 
-## Limites de confiança
+## Identidade e multi-tenancy
+
+- Supabase Auth é a fonte de verdade para credenciais, verificação de e-mail e sessões.
+- Um workspace é a fronteira de tenant; a primeira versão provisiona um workspace pessoal por usuário.
+- Seller e Afiliado são hubs distintos: assinatura, entitlement, carteira e consumo separados.
+- A escolha de hub no onboarding é preferência de navegação, nunca concessão de plano.
+- Membership válida é necessária, mas não suficiente: operações hub-specific exigem entitlement correspondente.
+- ERD e constraints: docs/DATA_MODEL.md.
+
+## Limites de confiança e credenciais
 
 - Tokens e segredos nunca chegam ao browser.
+- Metadados das conexões ficam separados das credenciais cifradas em schema privado.
+- Criptografia de envelope e seleção do KMS/secret manager: docs/ADR-0003-MARKETPLACE-CREDENTIALS.md.
 - RLS no PostgreSQL é camada de isolamento, não substitui autorização no servidor.
+- Grants e RLS são controles independentes.
 - Operações financeiras e saldo de créditos são validados no backend.
 - Jobs devem ser idempotentes, rastreáveis e possuir política de retry.
-- Separar dados públicos, dados privados autorizados e dados derivados pela Luminar.
 
 ## Conectores
 
@@ -32,11 +43,13 @@ Supabase Queues e workers para tarefas demoradas. n8n para automações internas
 
 ## Observabilidade e qualidade
 
-Sentry para erros, PostHog para análise de produto com privacidade, Vitest para testes unitários e Playwright para jornadas E2E.
+Sentry para erros, PostHog para análise de produto com privacidade, Vitest para testes unitários e Playwright para jornadas E2E. Sanitizar PII, tokens e identificadores sensíveis.
 
 ## Decisões pendentes
 
-- Projeto Supabase novo e isolado.
+- Projeto Supabase novo e independente, sem reaproveitar o projeto legado.
+- KMS/secret manager para credenciais de marketplace.
 - Provedor e estratégia de hospedagem.
-- Modelo de organização/conta e assinatura combinada dos dois hubs.
+- Provedor de cobrança e contratos de webhook.
+- Modelo de retenção, exportação e exclusão.
 - Estratégia de cache e ingestão de dados por marketplace.
