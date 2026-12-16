@@ -45,8 +45,9 @@ test("login and recovery screens explain that requests are not connected", async
   await expect(page).toHaveURL(/forgot-password/);
   await page.getByLabel("E-mail").fill("pessoa@example.com");
   await page.getByRole("button", { name: "Enviar instruções" }).click();
-  await expect(page.getByRole("status")).toContainText("Nenhum e-mail foi enviado");
-  await expect(page.getByRole("status")).toContainText("sem revelar se o endereço está cadastrado");
+  const recoveryStatus = page.getByRole("status").filter({ hasText: "Nenhum e-mail foi enviado" });
+  await expect(recoveryStatus).toContainText("Nenhum e-mail foi enviado");
+  await expect(recoveryStatus).toContainText("sem revelar se o endereço está cadastrado");
 });
 
 test("email confirmation is clearly presented as a preview", async ({ page }) => {
@@ -60,10 +61,11 @@ test("email confirmation is clearly presented as a preview", async ({ page }) =>
 test("onboarding lets a person choose either hub or both without granting a subscription", async ({ page }) => {
   await page.goto("/onboarding");
   await expect(page.getByRole("heading", { name: "Por onde você quer começar?" })).toBeVisible();
-  await page.getByLabel("Quero usar os dois ambientes").check();
+  await page.getByText("Quero usar os dois ambientes", { exact: true }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("status")).toContainText("Seller e Afiliado");
-  await expect(page.getByRole("status")).toContainText("nenhuma assinatura foi ativada");
+  const onboardingStatus = page.getByRole("status").filter({ hasText: "Seller e Afiliado" });
+  await expect(onboardingStatus).toContainText("Seller e Afiliado");
+  await expect(onboardingStatus).toContainText("nenhuma assinatura foi ativada");
 });
 
 test("registration layout fits a narrow mobile viewport and saves visual evidence", async ({ page }, testInfo) => {
