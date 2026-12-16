@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, BarChart3, Compass, Layers3, Sparkles, Store, Users } from "lucide-react";
+import { MARKETPLACES } from "@/lib/marketplaces";
 
 const hubs = [
   {
@@ -20,14 +21,6 @@ const hubs = [
     icon: Users,
     features: ["Oportunidades multimarketplace", "Links e campanhas", "Criação de conteúdo com IA"]
   }
-];
-
-const marketplaces = [
-  { name: "Shopee", accent: "#EE4D2D", mark: "S" },
-  { name: "Mercado Livre", accent: "#D5B800", mark: "M" },
-  { name: "Amazon", accent: "#FF9900", mark: "a" },
-  { name: "SHEIN", accent: "#171717", mark: "SH" },
-  { name: "AliExpress", accent: "#E43225", mark: "A" }
 ];
 
 export default function HomePage() {
@@ -96,10 +89,10 @@ export default function HomePage() {
             <p className="max-w-md text-sm leading-6 text-neutral-500">A disponibilidade de cada recurso depende das integrações e permissões de cada plataforma.</p>
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
-            {marketplaces.map((marketplace) => (
+            {MARKETPLACES.map((marketplace) => (
               <div key={marketplace.name} className="inline-flex items-center gap-2.5 rounded-xl border border-neutral-200 px-3.5 py-2.5">
-                <span className="flex size-7 items-center justify-center rounded-lg text-xs font-bold" style={{ backgroundColor: marketplace.accent, color: marketplace.name === "Mercado Livre" ? "#171717" : "#ffffff" }}>
-                  {marketplace.mark}
+                <span className="flex size-7 items-center justify-center rounded-lg text-xs font-bold" style={{ backgroundColor: marketplace.accent, color: marketplace.id === "mercado-livre" || marketplace.id === "shein" ? "#171717" : "#ffffff" }}>
+                  {marketplace.id === "shein" ? "SH" : marketplace.name.charAt(0)}
                 </span>
                 <span className="text-sm font-medium text-neutral-700">{marketplace.name}</span>
               </div>
