@@ -25,3 +25,11 @@ test("visitor can enter the Affiliate hub", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
   await expect(page.getByText("Disponibilidade em validação").first()).toBeVisible();
 });
+
+test("visitor can access the account entry screens", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Criar conta" }).click();
+  await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
+  await page.getByRole("link", { name: "Entrar" }).click();
+  await expect(page.getByRole("heading", { name: "Entre na sua conta." })).toBeVisible();
+});
