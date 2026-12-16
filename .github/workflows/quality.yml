@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Static checks, browser tests and production build
+    name: Static checks, production build and browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,9 +33,11 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Production build
+        run: npm run build
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: End-to-end tests
+      - name: End-to-end tests against production server
         run: npm run test:e2e
       - name: Upload browser test evidence
         if: always()
@@ -45,5 +47,3 @@ jobs:
           path: test-results/**/*.png
           if-no-files-found: ignore
           retention-days: 7
-      - name: Production build
-        run: npm run build
