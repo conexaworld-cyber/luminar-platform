@@ -7,9 +7,9 @@
 
 ## 1. Problem and outcome
 
-Afilados precisam encontrar produtos com potencial de divulgação, priorizando três dimensões que vieram da definição do produto Luminar:
+Afiliados precisam encontrar produtos com potencial de divulgação, priorizando três dimensões que vieram da definição do produto Luminar:
 
-1. volume recente de vendas;
+1. volume de vendas no período informado pela fonte;
 2. qualidade da comissão;
 3. concorrência entre afiliados que divulgam o produto.
 
@@ -27,6 +27,7 @@ O Garimpo deve tornar essas dimensões comparáveis e explicáveis. Não deve tr
 
 ### Incluído
 - Definir o contrato interno de evidências numéricas com origem e horário de observação.
+- Exigir que vendas tenham o período de medição explícito e que comissão fixa tenha moeda explícita.
 - Definir a prontidão dos três grupos de sinais do Garimpo.
 - Considerar comissão disponível quando ao menos a taxa percentual ou o valor por venda estiver validado.
 - Testar valores inválidos, ausência de dados e origem sem proveniência.
@@ -36,25 +37,27 @@ O Garimpo deve tornar essas dimensões comparáveis e explicáveis. Não deve tr
 - OAuth, conexão de conta ou chamadas à Shopee Open API.
 - Coleta de produtos, vendas, comissão ou volume de afiliados.
 - Algoritmo de score, pesos, ranking ou recomendação automática.
-- Dados demonstrativos, mock de catálogo ou métricas fictícias.
+- Dados demonstrativos em interfaces ou métricas fictícias.
 - Geração de imagens/vídeos, billing, créditos ou publicação de conteúdo.
 - Implementação visual que substitua ou redesenhe a referência Vallmax aprovada.
 
 ## 4. Regras de domínio
 
-- Sinais obrigatórios: vendas recentes, comissão e concorrência de afiliados.
-- Comissão é evidência suficiente quando existe taxa percentual **ou** valor por venda.
+- Sinais obrigatórios: vendas no período explicitamente informado, comissão e concorrência de afiliados.
+- O período de vendas não é fixado como mês-calendário nem últimos 30 dias até que a fonte e o produto confirmem a semântica.
+- Comissão é evidência suficiente quando existe taxa percentual **ou** valor por venda com código de moeda explícito.
 - Cada valor válido precisa de horário de observação e origem verificável.
 - Origem derivada precisa declarar a regra de derivação.
 - Origem de API precisa apontar a referência do endpoint/campo mapeado.
 - Valores ausentes, inválidos ou sem proveniência são tratados como indisponíveis.
 - Prontidão dos sinais não equivale a potencial alto e não produz score.
+- A definição semântica de "concorrência de afiliados" ainda depende do campo que a fonte autorizada realmente disponibilizar.
 - Um ranking só poderá ser definido após validar os campos reais disponíveis e aprovar pesos, janela temporal e critérios de desempate.
 
 ## 5. Critérios de aceite
 
 - [x] Contrato tipado não confunde valor ausente com zero.
-- [x] O contrato valida origem, observação e domínio básico dos números.
+- [x] O contrato valida origem, observação, período de vendas, moeda e domínio básico dos números.
 - [x] A prontidão informa quais dimensões estão ausentes.
 - [x] Testes unitários cobrem dados completos, parciais e inválidos.
 - [ ] Confirmar com a documentação/acesso aprovado da Shopee o mapeamento campo a campo.

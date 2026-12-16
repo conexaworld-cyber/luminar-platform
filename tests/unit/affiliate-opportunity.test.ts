@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   getShopeeAffiliateSignalReadiness,
+  type MonetaryEvidence,
   type NumericEvidence,
+  type PeriodNumericEvidence,
   type ShopeeAffiliateOpportunitySignals
 } from "../../src/lib/affiliate-opportunity";
 
@@ -11,17 +13,33 @@ const apiEvidence = (value: number): NumericEvidence => ({
   origin: { type: "marketplace_api", reference: "approved-endpoint.field" }
 });
 
+const apiMoneyEvidence = (value: number, currency = "BRL"): MonetaryEvidence => ({
+  ...apiEvidence(value),
+  currency
+});
+
 const unavailableEvidence = (): NumericEvidence => ({
   value: null,
   observedAt: null,
   origin: { type: "unavailable", reason: "Provider field not confirmed" }
 });
 
+const unavailableMoneyEvidence = (): MonetaryEvidence => ({
+  ...unavailableEvidence(),
+  currency: null
+});
+
+const monthlySalesEvidence = (value: number): PeriodNumericEvidence => ({
+  ...apiEvidence(value),
+  periodStart: "2026-11-16T00:00:00.000Z",
+  periodEnd: "2026-12-16T00:00:00.000Z"
+});
+
 const completeSignals: ShopeeAffiliateOpportunitySignals = {
-  salesLast30Days: apiEvidence(240),
+  monthlySales: monthlySalesEvidence(240),
   commissionRatePercent: apiEvidence(8.5),
-  commissionPerSale: unavailableEvidence(),
-  activeAffiliatePublisherCount: apiEvidence(12)
+  commissionPerSale: unavailableMoneyEvidence(),
+  affiliatePublisherCount: apiEvidence(12)
 };
 
 describe("Shopee affiliate opportunity signal readiness", () => {
@@ -33,20 +51,34 @@ describe("Shopee affiliate opportunity signal readiness", () => {
     });
   });
 
-  it("accepts commission amount when rate is unavailable", () => {
+  it("accepts commission amount when rate is unavailable and currency is explicit", () => {
     const signals = {
       ...completeSignals,
       commissionRatePercent: unavailableEvidence(),
-      commissionPerSale: apiEvidence(3.4)
+      commissionPerSale: apiMoneyEvidence(3.4, "BRL")
     };
 
     expect(getShopeeAffiliateSignalReadiness(signals).available).toContain("commission");
   });
 
+  it("rejects a fixed commission amount without a currency", () => {
+    const signals = {
+      ...completeSignals,
+      commissionRatePercent: unavailableEvidence(),
+      commissionPerSale: apiMoneyEvidence(3.4, "")
+    };
+
+    expect(getShopeeAffiliateSignalReadiness(signals).missing).toContain("commission");
+  });
+
   it("does not treat an unavailable value as zero", () => {
     const signals = {
       ...completeSignals,
-      salesLast30Days: unavailableEvidence()
+      monthlySales: {
+        ...monthlySalesEvidence(0),
+        value: null,
+        origin: { type: "unavailable", reason: "Provider field not confirmed" }
+      } satisfies PeriodNumericEvidence
     };
 
     const readiness = getShopeeAffiliateSignalReadiness(signals);
@@ -57,11 +89,22 @@ describe("Shopee affiliate opportunity signal readiness", () => {
   it("rejects evidence without an origin reference or derivation", () => {
     const signals = {
       ...completeSignals,
-      salesLast30Days: {
-        value: 10,
-        observedAt: "2026-12-16T12:00:00.000Z",
+      monthlySales: {
+        ...monthlySalesEvidence(10),
         origin: { type: "marketplace_api", reference: " " }
-      } satisfies NumericEvidence
+      } satisfies PeriodNumericEvidence
+    };
+
+    expect(getShopeeAffiliateSignalReadiness(signals).missing).toContain("recent_sales");
+  });
+
+  it("rejects monthly sales without a valid explicit period", () => {
+    const signals = {
+      ...completeSignals,
+      monthlySales: {
+        ...monthlySalesEvidence(10),
+        periodEnd: "2026-11-01T00:00:00.000Z"
+      } satisfies PeriodNumericEvidence
     };
 
     expect(getShopeeAffiliateSignalReadiness(signals).missing).toContain("recent_sales");
@@ -70,11 +113,10 @@ describe("Shopee affiliate opportunity signal readiness", () => {
   it("rejects invalid numbers and missing observation timestamps", () => {
     const signals = {
       ...completeSignals,
-      salesLast30Days: {
-        value: -1,
-        observedAt: "not-a-date",
-        origin: { type: "marketplace_api", reference: "approved-endpoint.field" }
-      } satisfies NumericEvidence
+      monthlySales: {
+        ...monthlySalesEvidence(-1),
+        observedAt: "not-a-date"
+      } satisfies PeriodNumericEvidence
     };
 
     expect(getShopeeAffiliateSignalReadiness(signals).missing).toContain("recent_sales");
@@ -82,10 +124,14 @@ describe("Shopee affiliate opportunity signal readiness", () => {
 
   it("does not create a readiness result when every dimension is missing", () => {
     const signals: ShopeeAffiliateOpportunitySignals = {
-      salesLast30Days: unavailableEvidence(),
+      monthlySales: {
+        ...unavailableEvidence(),
+        periodStart: null,
+        periodEnd: null
+      },
       commissionRatePercent: unavailableEvidence(),
-      commissionPerSale: unavailableEvidence(),
-      activeAffiliatePublisherCount: unavailableEvidence()
+      commissionPerSale: unavailableMoneyEvidence(),
+      affiliatePublisherCount: unavailableEvidence()
     };
 
     expect(getShopeeAffiliateSignalReadiness(signals).status).toBe("unavailable");

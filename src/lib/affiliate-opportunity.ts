@@ -9,11 +9,20 @@ export type NumericEvidence = {
   origin: EvidenceOrigin;
 };
 
+export type PeriodNumericEvidence = NumericEvidence & {
+  periodStart: string | null;
+  periodEnd: string | null;
+};
+
+export type MonetaryEvidence = NumericEvidence & {
+  currency: string | null;
+};
+
 export type ShopeeAffiliateOpportunitySignals = {
-  salesLast30Days: NumericEvidence;
+  monthlySales: PeriodNumericEvidence;
   commissionRatePercent: NumericEvidence;
-  commissionPerSale: NumericEvidence;
-  activeAffiliatePublisherCount: NumericEvidence;
+  commissionPerSale: MonetaryEvidence;
+  affiliatePublisherCount: NumericEvidence;
 };
 
 export type OpportunitySignalGroup =
@@ -57,6 +66,20 @@ function isNonNegativeIntegerEvidence(evidence: NumericEvidence): boolean {
   );
 }
 
+function isValidMonthlySalesEvidence(evidence: PeriodNumericEvidence): boolean {
+  if (!isNonNegativeIntegerEvidence(evidence)) return false;
+  if (
+    evidence.periodStart === null ||
+    evidence.periodEnd === null ||
+    Number.isNaN(Date.parse(evidence.periodStart)) ||
+    Number.isNaN(Date.parse(evidence.periodEnd))
+  ) {
+    return false;
+  }
+
+  return Date.parse(evidence.periodStart) < Date.parse(evidence.periodEnd);
+}
+
 function isCommissionRateEvidence(evidence: NumericEvidence): boolean {
   return (
     hasValidObservation(evidence) &&
@@ -66,11 +89,13 @@ function isCommissionRateEvidence(evidence: NumericEvidence): boolean {
   );
 }
 
-function isNonNegativeAmountEvidence(evidence: NumericEvidence): boolean {
+function isNonNegativeMonetaryEvidence(evidence: MonetaryEvidence): boolean {
   return (
     hasValidObservation(evidence) &&
     evidence.value !== null &&
-    evidence.value >= 0
+    evidence.value >= 0 &&
+    evidence.currency !== null &&
+    /^[A-Z]{3}$/.test(evidence.currency)
   );
 }
 
@@ -83,19 +108,19 @@ export function getShopeeAffiliateSignalReadiness(
 ): OpportunitySignalReadiness {
   const available: OpportunitySignalGroup[] = [];
 
-  if (isNonNegativeIntegerEvidence(signals.salesLast30Days)) {
+  if (isValidMonthlySalesEvidence(signals.monthlySales)) {
     available.push("recent_sales");
   }
 
   const hasCommission =
     isCommissionRateEvidence(signals.commissionRatePercent) ||
-    isNonNegativeAmountEvidence(signals.commissionPerSale);
+    isNonNegativeMonetaryEvidence(signals.commissionPerSale);
 
   if (hasCommission) {
     available.push("commission");
   }
 
-  if (isNonNegativeIntegerEvidence(signals.activeAffiliatePublisherCount)) {
+  if (isNonNegativeIntegerEvidence(signals.affiliatePublisherCount)) {
     available.push("affiliate_competition");
   }
 

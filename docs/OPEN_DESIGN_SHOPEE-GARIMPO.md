@@ -16,8 +16,8 @@ O Garimpo pertence ao hub Afiliado. Não deve aparecer como funcionalidade equiv
 ## Information hierarchy
 
 1. **Estado da conexão e da fonte:** informar se a conta/API está conectada, pendente ou indisponível.
-2. **Filtros essenciais:** busca textual e critérios para vendas recentes, comissão e concorrência, somente quando houver campos reais e validados.
-3. **Resultados:** produtos ordenados por uma regra explicável e aprovada; cada resultado informa período, origem e atualização dos sinais.
+2. **Filtros essenciais:** busca textual e critérios para vendas, comissão e concorrência, somente quando houver campos reais e validados.
+3. **Resultados:** produtos ordenados por uma regra explicável e aprovada; cada resultado informa o período de vendas, a moeda da comissão, a origem e a atualização dos sinais.
 4. **Detalhe:** composição dos sinais, dados ausentes, critérios aplicados e links autorizados.
 5. **Ações progressivas:** salvar, criar conteúdo ou copiar link somente quando cada ação tiver integração e permissão confirmadas.
 
@@ -30,7 +30,7 @@ Explicar que o Garimpo ainda não pode consultar a fonte autorizada. Não exibir
 Mostrar quais dimensões estão disponíveis e quais não foram fornecidas pela fonte. Não criar score ou ordenar como se todos os sinais fossem conhecidos.
 
 ### Dados suficientes
-Exibir vendas na janela confirmada, comissão e concorrência, com horário de atualização e explicação do critério de ordenação. "Pronto para análise" não significa "alto potencial".
+Exibir vendas na janela exata devolvida/confirmada pela fonte, comissão com moeda ou taxa claramente identificada e concorrência com definição verificável, além do horário de atualização. "Pronto para análise" não significa "alto potencial".
 
 ### Dados desatualizados
 Identificar a data de observação e impedir que dados fora da política de frescor sejam apresentados como atuais. A janela máxima de frescor ainda será definida.
@@ -62,8 +62,8 @@ A direção visual existente da Luminar é clean, clara e discreta. A referênci
 
 - O usuário entende se a Shopee está conectada?
 - Consegue diferenciar dado indisponível de zero?
-- Entende o período e a origem das vendas?
-- Entende se comissão é percentual ou valor por venda?
+- Entende o período reportado para vendas?
+- Entende se comissão é percentual ou valor por venda e em qual moeda?
 - Consegue ver quando a concorrência não foi informada?
 - O sistema evita score e ranking quando faltam sinais essenciais?
 - O layout continua fiel à referência aprovada e legível em mobile?
