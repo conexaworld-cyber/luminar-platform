@@ -45,6 +45,13 @@
   text-decoration: underline;
 }
 
+.headerAction a:focus-visible,
+.textLink:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid #6558d3;
+  outline-offset: 3px;
+}
+
 .main {
   width: min(1240px, calc(100% - 64px));
   margin: 20px auto 48px;
@@ -117,7 +124,7 @@
   display: flex;
   align-items: center;
   gap: 13px;
-  color: #817c74;
+  color: #6f6a62;
   font-size: 13px;
   font-weight: 550;
 }
@@ -313,7 +320,7 @@
 
 .fieldHint {
   margin: 0;
-  color: #888;
+  color: #707070;
   font-size: 11px;
   line-height: 1.5;
 }
@@ -379,7 +386,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  color: #777;
+  color: #6f6f6f;
   font-size: 11px;
 }
 
@@ -395,7 +402,7 @@
 
 .formFootnote {
   margin: 2px 0 0;
-  color: #8a8a8a;
+  color: #707070;
   font-size: 11px;
   line-height: 1.6;
 }
@@ -512,7 +519,7 @@
   justify-content: space-between;
   gap: 14px;
   border-top: 1px solid #eee;
-  color: #999;
+  color: #737373;
   font-size: 10px;
 }
 
