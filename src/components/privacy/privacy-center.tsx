@@ -83,6 +83,46 @@ export function PrivacyCenter({
           de identidade e análise do escopo aplicável.
         </p>
 
+        <section className={styles.panel} aria-labelledby="deletion-preflight-heading">
+          <div className={styles.sectionHeading}>
+            <div>
+              <p className={styles.sectionEyebrow}>TRANSPARÊNCIA</p>
+              <h2 id="deletion-preflight-heading">Antes de solicitar exclusão</h2>
+            </div>
+          </div>
+          <p className={styles.helper}>
+            O schema atual da Luminar mantém estas categorias de dados associadas à conta:
+          </p>
+          <ul className={styles.deletionList}>
+            <li>
+              <strong>Conta e perfil</strong>
+              <span>Identidade da conta, nome e preferência de ambiente inicial.</span>
+            </li>
+            <li>
+              <strong>Workspaces e vínculos</strong>
+              <span>Workspaces criados pela conta e os próprios registros de participação.</span>
+            </li>
+            <li>
+              <strong>Registros legais</strong>
+              <span>Referências de versão dos documentos e ações de aceite vinculadas à conta.</span>
+            </li>
+            <li>
+              <strong>Solicitações de privacidade</strong>
+              <span>Protocolos, tipos de pedido, status e datas de acompanhamento.</span>
+            </li>
+          </ul>
+          <p className={styles.helper}>
+            O catálogo interno de retenção possui 10 categorias. Todas aguardam revisão jurídica e nenhuma tem
+            prazo de retenção aprovado. Algumas categorias do catálogo descrevem integrações futuras e não significam
+            que esses dados já estejam sendo armazenados.
+          </p>
+          <p className={styles.preflightNote} role="note">
+            Registrar um pedido de exclusão não encerra sua conta nem apaga dados. Antes de qualquer operação real,
+            será necessário validar a identidade, avaliar os registros afetados e documentar eventuais obrigações
+            de preservação. A exclusão automática permanece desativada.
+          </p>
+        </section>
+
         {!authEnabled ? (
           <section className={styles.notice} role="status">
             <strong>Central em preparação</strong>
@@ -139,6 +179,12 @@ export function PrivacyCenter({
                 <p className={styles.helper}>
                   {requestTypes.find((item) => item.value === requestType)?.description}
                 </p>
+                {requestType === "deletion" ? (
+                  <p className={styles.preflightNote} role="note">
+                    Este registro cria apenas um protocolo para análise. Não apaga sua conta nem altera os dados
+                    automaticamente; a execução depende de validação de identidade e revisão das regras aplicáveis.
+                  </p>
+                ) : null}
                 <p className={styles.helper}>
                   Não inclua senhas, tokens ou documentos nesta etapa. A central registra o tipo do pedido; detalhes
                   e comprovação de identidade serão tratados por um fluxo seguro quando disponibilizado.

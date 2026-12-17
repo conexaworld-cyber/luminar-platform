@@ -29,6 +29,12 @@
 .select { width: 100%; min-height: 47px; border: 1px solid #dedede; border-radius: 8px; padding: 0 12px; background: #fff; color: #171717; font: inherit; font-size: 13px; }
 .select:focus-visible, .submitButton:focus-visible, .backLink:focus-visible, .info a:focus-visible, .notice a:focus-visible { outline: 3px solid rgb(101 88 211 / 30%); outline-offset: 2px; }
 .helper { margin: 0; color: #737373; font-size: 11px; line-height: 1.6; }
+.deletionList { display: grid; gap: 0; margin: 14px 0; padding: 0; list-style: none; }
+.deletionList li { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid #eee; padding: 12px 0; }
+.deletionList li:first-child { border-top: 0; padding-top: 0; }
+.deletionList strong { color: #303030; font-size: 12px; }
+.deletionList span { color: #737373; font-size: 11px; line-height: 1.6; }
+.preflightNote { margin: 4px 0; border-left: 2px solid #d9d5e8; padding: 10px 12px; background: #faf9fd; color: #5f5b6e; font-size: 11px; line-height: 1.7; }
 .submitButton { min-height: 46px; margin-top: 8px; border: 1px solid #6558d3; border-radius: 8px; padding: 0 16px; background: #6558d3; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
 .submitButton:hover { background: #5145b8; }
 .submitButton:disabled { opacity: .65; cursor: wait; }
