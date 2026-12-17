@@ -7,7 +7,8 @@ describe("privacy admin permissions", () => {
       canAccessQueue: false,
       canManageRequests: false,
       canRecordLegalReview: false,
-      canValidateOperationalEvidence: false
+      canValidateOperationalEvidence: false,
+      canAccessRetentionGovernance: false
     });
   });
 
@@ -16,7 +17,8 @@ describe("privacy admin permissions", () => {
       canAccessQueue: true,
       canManageRequests: true,
       canRecordLegalReview: false,
-      canValidateOperationalEvidence: false
+      canValidateOperationalEvidence: false,
+      canAccessRetentionGovernance: false
     });
   });
 
@@ -25,7 +27,8 @@ describe("privacy admin permissions", () => {
       canAccessQueue: true,
       canManageRequests: false,
       canRecordLegalReview: true,
-      canValidateOperationalEvidence: false
+      canValidateOperationalEvidence: false,
+      canAccessRetentionGovernance: false
     });
   });
 
@@ -34,7 +37,18 @@ describe("privacy admin permissions", () => {
       canAccessQueue: true,
       canManageRequests: false,
       canRecordLegalReview: false,
-      canValidateOperationalEvidence: true
+      canValidateOperationalEvidence: true,
+      canAccessRetentionGovernance: true
+    });
+  });
+
+  it("keeps an operational reviewer out of the privacy request queue", () => {
+    expect(getPrivacyAdminPermissions({ privacy_evidence_reviewer: true })).toEqual({
+      canAccessQueue: false,
+      canManageRequests: false,
+      canRecordLegalReview: false,
+      canValidateOperationalEvidence: true,
+      canAccessRetentionGovernance: true
     });
   });
 
@@ -50,7 +64,8 @@ describe("privacy admin permissions", () => {
       canAccessQueue: false,
       canManageRequests: false,
       canRecordLegalReview: false,
-      canValidateOperationalEvidence: false
+      canValidateOperationalEvidence: false,
+      canAccessRetentionGovernance: false
     });
   });
 
@@ -59,7 +74,8 @@ describe("privacy admin permissions", () => {
       canAccessQueue: false,
       canManageRequests: false,
       canRecordLegalReview: false,
-      canValidateOperationalEvidence: false
+      canValidateOperationalEvidence: false,
+      canAccessRetentionGovernance: false
     });
     expect(getPrivacyAdminPermissions("privacy_operator").canAccessQueue).toBe(false);
   });
