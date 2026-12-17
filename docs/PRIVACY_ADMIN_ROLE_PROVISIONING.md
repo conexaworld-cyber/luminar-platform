@@ -8,7 +8,7 @@
 
 Os papéis administrativos da Luminar são concedidos somente por `app_metadata` gerenciado pelo servidor/administrador. Nunca confiar em `user_metadata`, campos de perfil ou valores enviados pelo navegador para atribuir privilégios.
 
-A rota administrativa exige uma conta autenticada, e-mail confirmado e sessão renovada nos últimos 15 minutos. O papel operacional não substitui a revisão humana nem concede execução de retenção ou exclusão de contas.
+A rota administrativa exige uma conta autenticada, e-mail confirmado e sessão renovada nos últimos 15 minutos. O papel operacional não substitui a revisão humana nem concede execução de retenção ou exclusão de contas. O ledger oferece append-only para os papéis da aplicação; a administração do próprio projeto Supabase permanece uma fronteira de confiança privilegiada e deve usar controles independentes de auditoria.
 
 ## Matriz mínima de funções
 
