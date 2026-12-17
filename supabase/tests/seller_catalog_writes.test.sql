@@ -61,9 +61,6 @@ reset role;
 update public.workspace_members
 set role = 'analyst'
 where user_id = 'b2000000-0000-4000-8000-000000000032';
-insert into public.workspace_members (workspace_id, user_id, role, status)
-values (current_setting('luminar.test.atomic_workspace_b')::uuid, 'a1000000-0000-4000-8000-000000000031', 'member', 'active');
-
 insert into public.seller_products (id, workspace_id, title, sku, created_by_user_id)
 values (
   '20000000-0000-4000-8000-000000000032',
@@ -111,6 +108,9 @@ select extensions.throws_ok(
   'user cannot update a product belonging to another workspace'
 );
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+insert into public.workspace_members (workspace_id, user_id, role, status)
+values (current_setting('luminar.test.atomic_workspace_b')::uuid, 'a1000000-0000-4000-8000-000000000031', 'member', 'active');
+
 select pg_catalog.set_config(
   'luminar.test.atomic_product_b_selected',
   public.create_seller_product(
