@@ -69,3 +69,40 @@ The current live Supabase snapshot (checked 16 December 2026, local project time
 ## Validation
 
 The Vitest suite covers the pure evaluator and its server-data adapter, including the invariant that neither matching row counts nor legal approval alone create operational readiness. Browser CI continues to verify the Auth-disabled route exposes no forms or buttons.
+
+
+## Versioned operational evidence register
+
+The branch now proposes a separate append-only journal for operational proof:
+`public.data_retention_operational_evidence_events`, migration
+`20261217020000_create_retention_operational_evidence_registry.sql`.
+
+Each of the ten governed categories can receive one current attestation for each of these five checks:
+
+- `implementation_verified`
+- `data_inventory_reconciled`
+- `lifecycle_tests_passed`
+- `accountable_owner_assigned`
+- `monitoring_enabled`
+
+### Submission and independent validation
+
+A user with the server-managed `app_metadata.privacy_operator` claim submits a controlled reference, the SHA-256 digest of the referenced artifact, and a future validity date. The submitter is recorded as the accountable owner for that attestation revision.
+
+A separate user with `app_metadata.privacy_evidence_reviewer` may validate or reject the exact latest submission. The database guard prevents self-review, a second decision for the same submission, review of an older superseded revision, skipped revision numbers, and a new revision while the prior one is still pending. The existing `privacy_legal_reviewer` role remains independent and retains only its legal-policy decision scope.
+
+The event table is RLS-enabled, server-only, and append-only, with no client-role grants and no UPDATE, DELETE or TRUNCATE privilege for `service_role`. Actor and owner UUIDs are retained as restricted audit metadata without a foreign key to `auth.users`, so account offboarding does not cascade-delete the audit trail. The current-state view uses `security_invoker = true` and is also server-only.
+
+### What counts toward readiness
+
+Only the latest submitted revision, with administrative status `validated` and a validity date later than the report's current time, counts as technical proof. Pending, rejected, expired, missing, or unavailable evidence stays false. A newer submission immediately supersedes an earlier validation until the newer revision is independently reviewed.
+
+The interface displays the current proof, owner/reviewer identifiers in shortened form, controlled references, digests, validity dates and a recent event history. The full count remains visible even when the interface limits the history list to the 500 most recent events.
+
+The register stores the reference and SHA-256 digest, not the referenced file itself. Operators must keep artifacts in an approved evidence repository and must not paste secrets, access tokens, personal data or confidential content into reference fields.
+
+### Release and deployment boundary
+
+This migration is branch-only until explicitly applied. No operational events or decisions have been seeded. No roles are assigned by the feature, and Auth remains disabled until the existing legal and infrastructure release prerequisites are met. The new role must be assigned by an authorized administrator through server-managed `app_metadata`; user-editable metadata is not accepted.
+
+The register does not itself approve retention policy, determine legal bases or periods, archive acceptance evidence, execute retention, or release the account-deletion guard. `accountDeletionEnabled` remains hardcoded false. The separate security review, legal review of all ten categories, archive reconciliation, and separately reviewed deletion-guard migration remain global blockers.
