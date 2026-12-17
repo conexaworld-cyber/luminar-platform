@@ -48,6 +48,23 @@ export async function submitPrivacyRequest(input: {
       return { status: "error", message: "O serviço de solicitações está temporariamente indisponível." };
     }
 
+    const activeStatuses = ["received", "identity_verification", "in_progress", "awaiting_legal_review"];
+    const { data: existing } = await admin
+      .from("privacy_requests")
+      .select("id")
+      .eq("subject_user_id", user.id)
+      .eq("request_type", parsed.data.requestType)
+      .in("status", activeStatuses)
+      .maybeSingle();
+
+    if (existing?.id) {
+      return {
+        status: "success",
+        message: "Já existe uma solicitação deste tipo em andamento. Use o protocolo abaixo para acompanhá-la.",
+        protocol: existing.id
+      };
+    }
+
     const { data, error } = await admin
       .from("privacy_requests")
       .insert({
@@ -57,6 +74,23 @@ export async function submitPrivacyRequest(input: {
       })
       .select("id")
       .single();
+
+    if (error?.code === "23505") {
+      const { data: concurrentRequest } = await admin
+        .from("privacy_requests")
+        .select("id")
+        .eq("subject_user_id", user.id)
+        .eq("request_type", parsed.data.requestType)
+        .in("status", activeStatuses)
+        .maybeSingle();
+      if (concurrentRequest?.id) {
+        return {
+          status: "success",
+          message: "Já existe uma solicitação deste tipo em andamento. Use o protocolo abaixo para acompanhá-la.",
+          protocol: concurrentRequest.id
+        };
+      }
+    }
 
     if (error || !data?.id) {
       return { status: "error", message: "Não foi possível registrar sua solicitação. Tente novamente mais tarde." };
