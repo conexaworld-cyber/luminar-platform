@@ -49,10 +49,10 @@ insert into public.legal_document_versions(id,document_type,version,content_sha2
 values
 ('aa200000-0000-4000-8000-000000000001','terms_of_use','test-archive-terms-1',
  pg_catalog.encode(extensions.digest(pg_catalog.convert_to('Luminar archive test terms','UTF8'),'sha256'),'hex'),
- 'tests/legal/archive-terms','published',false,pg_catalog.now(),'Luminar archive test terms'),
+ '/legal/terms','published',false,pg_catalog.now(),'Luminar archive test terms'),
 ('aa200000-0000-4000-8000-000000000002','privacy_notice','test-archive-privacy-1',
  pg_catalog.encode(extensions.digest(pg_catalog.convert_to('Luminar archive test privacy','UTF8'),'sha256'),'hex'),
- 'tests/legal/archive-privacy','published',false,pg_catalog.now(),'Luminar archive test privacy');
+ '/legal/privacy','published',false,pg_catalog.now(),'Luminar archive test privacy');
 
 insert into public.user_legal_acceptances(id,user_id,document_version_id,action_type,locale,occurred_at)
 values
