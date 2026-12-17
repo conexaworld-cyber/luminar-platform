@@ -30,9 +30,9 @@ The legal reviewer can append one of two audited decisions for a deletion reques
 
 These entries are review evidence only. They do not approve or update `data_retention_policy_registry`, do not change the foreign key on `user_legal_acceptances.user_id`, and do not preserve or delete records. The current FK still uses `ON DELETE CASCADE`; a separate, reviewed migration must decide and implement how the acceptance ledger survives account closure.
 
-The new preparation layer builds an in-memory evidence candidate only after an explicit approved-policy input, verifies the exact document SHA-256, and replaces the raw subject UUID with a separate HMAC fingerprint. It does not persist the candidate or read approval from the live registry; the approval input is a forward contract because approval provenance is not yet modeled in the database. It does not calculate expiry.
+The branch now includes an append-only evidence archive schema, a service-role-only idempotent archive RPC, an independent verifier for document and record hashes, and a server-only batch worker. The worker requires the latest approved archive policy and a separate HMAC secret; it never deletes source acceptance rows. The archive migration remains unapplied to the live database.
 
-Other retention categories remain pending. Even after an acceptance-evidence review is recorded, a deletion request stays in legal review and cannot be resumed, authorized for manual fulfillment, or completed by this workflow.
+The branch also adds database guards against direct acceptance-ledger deletion, physical Auth user deletion and Auth soft deletion. These fail-closed guards are not active in the live project until the migration is approved and applied. Other retention categories remain pending. A deletion request cannot be completed by this workflow.
 
 See docs/LEGAL_ACCEPTANCE_EVIDENCE_CONTRACT.md and ADR-0005 for the preparation contract and activation gates.
 

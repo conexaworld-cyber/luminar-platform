@@ -40,3 +40,14 @@ The route `/admin/retention` is server-rendered and requires a confirmed, recent
 An approval requires a legal-basis reference, approval reference, SHA-256 digest of the approval document, reviewed retention trigger, disposition, and a positive bounded period. Rejections, requested changes, and withdrawals cannot carry an active period or disposition. Withdrawal is only available when the latest review is still approved.
 
 The form stores references and hashes, never the legal document itself. No reviewer role is provisioned by this change. With Auth disabled or the migration absent, the route remains blocked and shows no active form.
+
+
+## Evidence archive integration
+
+The branch also contains a server-only, append-only `legal_acceptance_evidence_archive` proposal. Each archive row captures the exact source acceptance metadata and immutable legal-document text snapshot, a HMAC subject fingerprint, plus the exact approved policy revision that authorized `archive`. No raw Auth user UUID or email is stored in the archive.
+
+The insert RPC is idempotent and rechecks the source acceptance, document hash and latest approved archive policy. A separate verifier recomputes the document and record hashes and checks the referenced historical review decision. An older archive remains verifiable after a later policy review supersedes the earlier approval; that later review prevents new archive rows until a new approved revision exists.
+
+The server-only worker is implemented at `src/lib/legal/archive-acceptance-evidence.ts`. It verifies already archived rows, archives missing acceptances and verifies each new row. It requires the dedicated server-only `LEGAL_EVIDENCE_SUBJECT_HMAC_SECRET` and `LEGAL_EVIDENCE_SUBJECT_HMAC_KEY_VERSION`, neither of which is provisioned in this environment.
+
+The branch migration also blocks direct deletion of source acceptance rows and blocks both physical Auth user deletion and Auth soft deletion. This is a fail-closed guard for all accounts, not an automatic delete-after-archive flow. It remains unapplied to the live database until a separate deployment decision.

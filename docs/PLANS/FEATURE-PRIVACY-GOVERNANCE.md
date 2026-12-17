@@ -57,7 +57,8 @@ Foi proposta a migração `20261217011000_create_retention_policy_review_events.
 - [x] Console interno de revisão jurídica com gate server-side, versão sequencial e validação de documentos de aprovação.
 - [ ] Validação jurídica real dos registros de aprovação e dos períodos.
 - [ ] Aplicar migração de revisão somente após validação de código e fluxo de autorização.
-- [ ] Migração futura específica para arquivo de evidência e barreira contra exclusão.
+- [x] Migração de arquivo de evidência legal, verificação SHA-256 e barreira fail-closed contra exclusão física/lógica no Auth (somente branch; não aplicada no live).
+- [x] Worker server-only idempotente com validação de HMAC, aprovação vigente e verificação independente do arquivo.
 - [ ] Provisionamento controlado de operadores antes de qualquer uso real.
 
 Nenhum agente ECC externo foi executado; decisões e critérios permanecem documentados para revisão rastreável.
