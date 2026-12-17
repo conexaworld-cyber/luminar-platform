@@ -45,12 +45,9 @@ export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Pro
       .eq("status", "active");
     if (membershipError || !memberships) return { status: "unavailable" };
 
-    let selectedWorkspaceId = workspaceId;
-    if (!selectedWorkspaceId) {
-      if (memberships.length === 0) return { status: "forbidden" };
-      if (memberships.length > 1) return { status: "workspace_required" };
-      selectedWorkspaceId = memberships[0].workspace_id;
-    }
+    if (!workspaceId && memberships.length > 1) return { status: "workspace_required" };
+    const selectedWorkspaceId = workspaceId ?? memberships[0]?.workspace_id;
+    if (!selectedWorkspaceId) return { status: "forbidden" };
 
     const membership = memberships.find((item) => item.workspace_id === selectedWorkspaceId);
     if (!membership || !["owner", "admin", "member", "analyst"].includes(membership.role)) {
