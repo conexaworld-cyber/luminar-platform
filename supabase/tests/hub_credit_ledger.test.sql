@@ -80,10 +80,10 @@ select extensions.ok(
   'credit reservation is callable only by authenticated users'
 );
 select extensions.ok(
-  has_function_privilege('authenticated', 'public.settle_hub_credit_reservation(uuid,text,uuid,text,bigint)', 'EXECUTE')
+  not has_function_privilege('authenticated', 'public.settle_hub_credit_reservation(uuid,text,uuid,text,bigint)', 'EXECUTE')
   and has_function_privilege('service_role', 'public.settle_hub_credit_reservation(uuid,text,uuid,text,bigint)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.settle_hub_credit_reservation(uuid,text,uuid,text,bigint)', 'EXECUTE'),
-  'settlement is available to authenticated users and trusted workers only'
+  'settlement is callable only by trusted workers'
 );
 select extensions.ok(
   has_function_privilege('service_role', 'public.grant_hub_credits(uuid,text,bigint,text,text,integer,uuid)', 'EXECUTE')
@@ -196,20 +196,20 @@ select extensions.is(
   'idempotent reservation retry does not debit twice'
 );
 select extensions.throws_ok(
-  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 2, '62000000-0000-4000-8000-000000000061');$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 2, '62000000-0000-4000-8000-000000000061');$$,
   '22023', 'Idempotency key was already used with different reservation parameters',
   'same reservation idempotency key cannot be reused with a different quantity'
 );
 select extensions.throws_ok(
-  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0002', 4, '62000000-0000-4000-8000-000000000062');$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0002', 4, '62000000-0000-4000-8000-000000000062');$$,
   'P0001', 'Insufficient credits',
   'reservation is rejected when available balance is insufficient'
-);
+);,
 select extensions.throws_ok(
-  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.unconfigured.generate', 'image-no-cost-0001', 1, '62000000-0000-4000-8000-000000000069');$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.unconfigured.generate', 'image-no-cost-0001', 1, '62000000-0000-4000-8000-000000000069');$$,
   'P0002', 'Operation credit cost is not configured',
   'an operation without a trusted configured cost cannot reserve credits'
-);
+)
 
 select extensions.is(
   public.settle_hub_credit_reservation(
@@ -238,7 +238,7 @@ select extensions.is(
   'repeating the same capture is idempotent'
 );
 select extensions.throws_ok(
-  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 1, '62000000-0000-4000-8000-000000000061');$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 1, '62000000-0000-4000-8000-000000000061');$$,
   '22023', 'Credit reservation was already settled',
   'a settled reservation idempotency key cannot be reused to start the operation again'
 );

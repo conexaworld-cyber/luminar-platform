@@ -231,3 +231,8 @@ Migração proposta: `supabase/migrations/20261217080000_create_hub_credit_walle
 - Nenhum valor de plano, cota, preço, saldo inicial ou custo de geração foi fixado. Esses dados dependem do catálogo comercial aprovado.
 
 As tabelas, funções e testes permanecem somente no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
+
+
+## Custo por operação — cálculo no banco
+
+`public.hub_operation_credit_costs` mantém custo por hub + operation_key em catálogo confiável e vazio por padrão. A RPC recebe operação e quantidade; PostgreSQL consulta e bloqueia a linha de custo e calcula o total na transação. Sem custo configurado, a reserva é negada. Nenhum preço foi presumido.

@@ -15,7 +15,6 @@ describe("credit ledger contracts", () => {
       idempotencyKey: "image-generation-0001", quantity: 1
     }).success).toBe(true);
   });
-
   it("rejects malformed keys and invalid quantities", () => {
     expect(creditOperationKeySchema.safeParse("AI Image").success).toBe(false);
     expect(creditIdempotencyKeySchema.safeParse("short").success).toBe(false);
@@ -25,7 +24,6 @@ describe("credit ledger contracts", () => {
       idempotencyKey: "image-generation-0001", quantity: 10001
     }).success).toBe(false);
   });
-
   it("rejects client-supplied cost, workspace and balance authority", () => {
     expect(reserveHubCreditsSchema.safeParse({
       hub: "seller", operationKey: "ai.image.generate",
@@ -34,7 +32,6 @@ describe("credit ledger contracts", () => {
       balance: 999999
     }).success).toBe(false);
   });
-
   it("validates capture and release settlement outcomes", () => {
     expect(settleHubCreditReservationSchema.safeParse({
       hub: "seller", reservationId: "62000000-0000-4000-8000-000000000061",

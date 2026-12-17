@@ -61,35 +61,6 @@ export async function reserveWorkspaceHubCredits(input: unknown): Promise<Credit
   }
 }
 
-/** Settle a previous reservation. Membership is checked again, but entitlement is not,
- * because a previously reserved operation must still be able to settle or release.
- */
-export async function settleWorkspaceHubCredits(input: unknown): Promise<CreditLedgerResult<{ reservationId: string }>> {
-  const parsed = settleHubCreditReservationSchema.safeParse(input);
-  if (!parsed.success) return { status: "error", message: "Revise os dados da liquidação de créditos." };
-
-  const context = await getWorkspaceHubContext();
-  if (context.status !== "ready") {
-    return { status: "error", message: "Não foi possível validar seu workspace ativo." };
-  }
-
-  try {
-    const { data, error } = await context.client.rpc("settle_hub_credit_reservation", {
-      p_workspace_id: context.workspaceId,
-      p_hub_id: parsed.data.hub,
-      p_reservation_id: parsed.data.reservationId,
-      p_outcome: parsed.data.outcome,
-      p_consumed_credits: parsed.data.consumedCredits ?? null
-    });
-    if (error || typeof data !== "string") {
-      return { status: "error", message: creditError(error?.code) };
-    }
-    return { status: "success", data: { reservationId: data } };
-  } catch {
-    return { status: "error", message: creditError() };
-  }
-}
-
 /** Read balances using the narrow membership-checked RPC, never direct table grants. */
 export async function getWorkspaceHubCreditBalance(
   hub: "seller" | "affiliate"

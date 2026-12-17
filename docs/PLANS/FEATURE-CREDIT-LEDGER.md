@@ -42,4 +42,11 @@ Nenhum plano, preço, cota, saldo inicial, custo de geração ou provedor de bil
 - O contrato TypeScript e o limite SQL usam o mesmo máximo de 169 caracteres.
 
 
-| hub_operation_credit_costs | Enabled | Sem SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+## Custo confiável e liquidação por worker
+
+- `hub_operation_credit_costs` é mantida somente pelo backend confiável e começa vazia.
+- A RPC de reserva aceita hub, operation_key, idempotency_key e quantidade, nunca valor de créditos do cliente.
+- PostgreSQL consulta o preço sob `FOR SHARE`, calcula `credits_per_unit × quantity` e faz a reserva atomicamente.
+- Operação sem custo efetivo configurado é negada.
+- Captura do consumo efetivo e liberação ficam restritas ao `service_role`; não há RPC de liquidação para usuários autenticados.
+- O pipeline de geração ainda precisará chamar essa função como worker após receber resultado/custo confiável.

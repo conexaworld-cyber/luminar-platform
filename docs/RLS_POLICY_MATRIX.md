@@ -149,3 +149,7 @@ Esses objetos permanecem somente na PR/branch; não foram aplicados ao Supabase 
 
 
 A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o valor a partir de `hub_operation_credit_costs`, catálogo server-managed que começa vazio. Operações sem custo configurado são bloqueadas.
+
+
+| hub_operation_credit_costs | Enabled | Sem SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| settle_hub_credit_reservation | N/A | Sem EXECUTE | EXECUTE apenas para service_role |

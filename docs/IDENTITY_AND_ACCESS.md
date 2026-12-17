@@ -107,3 +107,8 @@ Nenhum catálogo de planos, preço, cota, saldo inicial, custo de geração ou p
 ## Custo por operação — cálculo no banco
 
 `public.hub_operation_credit_costs` mantém custo por hub + operation_key em catálogo confiável e vazio por padrão. A RPC recebe operação e quantidade; PostgreSQL consulta e bloqueia a linha de custo e calcula o total na transação. Sem custo configurado, a reserva é negada. Nenhum preço foi presumido.
+
+
+## Segurança da liquidação de créditos
+
+A captura do consumo efetivo ou a liberação de uma reserva é restrita ao `service_role` (worker confiável). Usuários autenticados não podem escolher o débito final nem liberar seus próprios créditos por uma chamada RPC. A liquidação será conectada ao worker de geração quando o pipeline e as credenciais server-side estiverem configurados.
