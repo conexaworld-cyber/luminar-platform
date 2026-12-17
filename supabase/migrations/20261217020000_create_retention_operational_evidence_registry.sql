@@ -132,7 +132,7 @@ begin
   from public.data_retention_operational_evidence_events
   where id = new.review_of_event_id
     and event_type = 'submitted'
-  for key share;
+  ;
 
   if not found
      or v_submission.policy_key is distinct from new.policy_key
