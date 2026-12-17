@@ -54,12 +54,13 @@ values(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',100);
 insert into public.workspace_hub_action_prices(hub_key,action_key,version,credits_per_use,is_active)
 values
  ('seller','affiliate.shopee.garimpo.search',1,1,true),
- ('affiliate','affiliate.shopee.garimpo.search',1,1,true);
+ ('affiliate','affiliate.shopee.garimpo.search',1,1,true),
+ ('affiliate','affiliate.shopee.garimpo.export',1,2,true);
 
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000071',true);
 select extensions.throws_ok(
- $select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.export','no-price-0001');$,
+ $select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.unknown','no-price-0001');$,
  '42501','Hub action pricing is not active','action without an active server price cannot reserve credits');
 select extensions.throws_ok(
  $select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'seller','affiliate.shopee.garimpo.search','no-entitlement');$,
@@ -73,8 +74,8 @@ select extensions.is(
  public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001')::text,
  current_setting('luminar.test.credit_reservation'),'same idempotency key returns original reservation');
 select extensions.throws_ok(
- $$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001');$$,
- '22023','Idempotency key was already used with different input','idempotency key cannot be reused with different amount');
+ $select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.export','search-page-0001');$,
+ '22023','Idempotency key was already used with different input','idempotency key cannot be reused with a differently priced action');
 select extensions.throws_ok(
  $$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','insufficient-credits');$$,
  'P0001','Insufficient hub credits','reservation cannot exceed available balance');
