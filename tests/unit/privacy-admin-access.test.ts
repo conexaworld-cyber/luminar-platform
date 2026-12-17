@@ -27,7 +27,7 @@ describe("privacy admin permissions", () => {
   });
 
   it("does not treat user metadata as an authorization input", () => {
-    const user = {
+    const user: { user_metadata: Record<string, boolean>; app_metadata?: unknown } = {
       user_metadata: { privacy_operator: true, privacy_legal_reviewer: true }
     };
     expect(getPrivacyAdminPermissions(user.app_metadata)).toEqual({
