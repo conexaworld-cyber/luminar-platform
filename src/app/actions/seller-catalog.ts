@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { cookies } from "next/headers";\nimport { getSellerCatalogAccess, getSellerCatalogWorkspaceOptions, SELLER_WORKSPACE_COOKIE } from "@/lib/seller-catalog-access";
+import { cookies } from "next/headers";
+import { getSellerCatalogAccess, getSellerCatalogWorkspaceOptions, SELLER_WORKSPACE_COOKIE } from "@/lib/seller-catalog-access";
 import {
   sellerProductInputSchema,
   sellerProductUpdateInputSchema
@@ -69,6 +70,7 @@ export async function createSellerProduct(input: unknown): Promise<SellerCatalog
 
   const value = parsed.data;
   const { data, error } = await access.client.rpc("create_seller_product", {
+    p_workspace_id: access.workspaceId,
     p_product: {
       title: value.title,
       description: value.description ?? null,
@@ -115,6 +117,7 @@ export async function updateSellerProduct(input: unknown): Promise<SellerCatalog
   }
 
   const { data, error } = await access.client.rpc("update_seller_product", {
+    p_workspace_id: access.workspaceId,
     p_product_id: parsed.data.productId,
     p_changes: patch
   });
