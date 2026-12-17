@@ -65,3 +65,17 @@ Nenhum agente ECC externo foi executado; decisões e critérios permanecem docum
 
 
 O console `/admin/retention` está implementado, mas permanece bloqueado no ambiente atual porque Auth continua desligado. A ação server-side revalida a função jurídica, lê a última revisão e não confia em números de revisão enviados pelo browser. O formulário guarda referências e SHA-256, não o documento jurídico.
+
+
+## 7. Comprovações operacionais versionadas — incremento técnico
+
+- Migração proposta `20261217020000_create_retention_operational_evidence_registry.sql` com ledger server-only append-only e cinco controles por categoria: implementação verificada, inventário reconciliado, testes de ciclo de vida, responsável formal e monitoramento.
+- `privacy_operator` submete e assume a responsabilidade; `privacy_evidence_reviewer` valida/rejeita a revisão exata e não acessa a fila de titulares; `privacy_legal_reviewer` permanece responsável pelas decisões jurídicas.
+- Banco impede autoaprovação, duplicidade de decisões, revisões fora de sequência e nova submissão enquanto a anterior aguarda decisão; `service_role` não recebe UPDATE/DELETE/TRUNCATE.
+- Painel `/admin/retention` apresenta as últimas submissões, validadas e vigentes, pendentes, rejeitadas e vencidas. O relatório só conta a última revisão validada e não expirada.
+- Referência e SHA-256 ficam no ledger; o artefato externo precisa ser mantido e examinado no repositório documental autorizado. O produto ainda não faz upload nem valida o conteúdo do artefato.
+- Trilha é append-only para os papéis da aplicação, mas não é inviolável contra o owner/superuser do Supabase. WORM/ancoragem externa independente está fora deste incremento.
+- pgTAP: 20/20 assertions executadas em transação rollback-only. A migração e a view temporárias foram revertidas; nada foi aplicado ao banco live.
+- CI Quality #128 passou integralmente para o primeiro conjunto desta entrega. Quality #135 executa as melhorias do relatório, testes de métricas e runbook; resultado será registrado após conclusão.
+- Runbook de provisionamento está em `docs/PRIVACY_ADMIN_ROLE_PROVISIONING.md`. Auth continua desabilitado e nenhum claim foi atribuído.
+- Nenhuma categoria foi aprovada, nenhum evento foi criado, nenhuma retenção/exclusão foi executada e `accountDeletionEnabled` permanece `false`.
