@@ -1,8 +1,22 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(46);
+select extensions.plan(50);
 
 select extensions.ok(to_regclass('public.hub_credit_wallets') is not null, 'hub_credit_wallets table exists');
+select extensions.ok(to_regclass('public.hub_operation_credit_costs') is not null, 'hub_operation_credit_costs table exists');
+select extensions.ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.hub_operation_credit_costs'::regclass), 'hub_operation_credit_costs has RLS enabled');
+select extensions.ok(
+  not has_table_privilege('anon', 'public.hub_operation_credit_costs', 'SELECT')
+  and not has_table_privilege('authenticated', 'public.hub_operation_credit_costs', 'SELECT')
+  and not has_table_privilege('authenticated', 'public.hub_operation_credit_costs', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.hub_operation_credit_costs', 'UPDATE')
+  and has_table_privilege('service_role', 'public.hub_operation_credit_costs', 'SELECT')
+  and has_table_privilege('service_role', 'public.hub_operation_credit_costs', 'INSERT')
+  and has_table_privilege('service_role', 'public.hub_operation_credit_costs', 'UPDATE')
+  and not has_table_privilege('service_role', 'public.hub_operation_credit_costs', 'DELETE')
+  and not has_table_privilege('service_role', 'public.hub_operation_credit_costs', 'TRUNCATE'),
+  'operation cost catalog is backend-managed and not exposed to browser roles'
+);
 select extensions.ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.hub_credit_wallets'::regclass), 'hub_credit_wallets has RLS enabled');
 select extensions.ok(
   not has_table_privilege('anon', 'public.hub_credit_wallets', 'SELECT')
@@ -60,9 +74,9 @@ select extensions.ok(
   'balance lookup is callable only by authenticated users'
 );
 select extensions.ok(
-  has_function_privilege('authenticated', 'public.reserve_hub_credits(uuid,text,text,text,bigint,integer,uuid)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.reserve_hub_credits(uuid,text,text,text,bigint,integer,uuid)', 'EXECUTE')
-  and not has_function_privilege('service_role', 'public.reserve_hub_credits(uuid,text,text,text,bigint,integer,uuid)', 'EXECUTE'),
+  has_function_privilege('authenticated', 'public.reserve_hub_credits(uuid,text,text,text,integer,uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.reserve_hub_credits(uuid,text,text,text,integer,uuid)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'public.reserve_hub_credits(uuid,text,text,text,integer,uuid)', 'EXECUTE'),
   'credit reservation is callable only by authenticated users'
 );
 select extensions.ok(
@@ -108,6 +122,10 @@ values
   (current_setting('luminar.test.credit_workspace_b')::uuid, 'affiliate', 'affiliate_credit_test', 'manual', 'active', pg_catalog.now() - interval '1 minute');
 
 set local role service_role;
+insert into public.hub_operation_credit_costs (hub_id, operation_key, credits_per_unit, status, effective_from)
+values
+  ('seller', 'ai.image.generate', 25, 'active', pg_catalog.now() - interval '1 minute'),
+  ('affiliate', 'ai.video.generate', 40, 'active', pg_catalog.now() - interval '1 minute');
 select pg_catalog.set_config('luminar.test.credit_grant_a', public.grant_hub_credits(
   current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 120,
   'billing.test.grant', 'credit-grant-a-0001', 1,
@@ -149,7 +167,7 @@ select extensions.is(
 
 select pg_catalog.set_config('luminar.test.credit_reservation_1', public.reserve_hub_credits(
   current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
-  'ai.image.generate', 'image-run-a-0001', 25, 1,
+  'ai.image.generate', 'image-run-a-0001', 1,
   '62000000-0000-4000-8000-000000000061'
 )::text, true);
 select extensions.ok(current_setting('luminar.test.credit_reservation_1') <> '', 'credit reservation returns a stable reservation ID');
@@ -166,7 +184,7 @@ select extensions.is(
 select extensions.is(
   public.reserve_hub_credits(
     current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
-    'ai.image.generate', 'image-run-a-0001', 25, 1,
+    'ai.image.generate', 'image-run-a-0001', 1,
     '62000000-0000-4000-8000-000000000061'
   ),
   current_setting('luminar.test.credit_reservation_1')::uuid,
@@ -178,14 +196,19 @@ select extensions.is(
   'idempotent reservation retry does not debit twice'
 );
 select extensions.throws_ok(
-  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 20, 1, '62000000-0000-4000-8000-000000000061');$$,
-  '22023', 'Idempotency key was already used with different credit parameters',
-  'same reservation idempotency key cannot be reused with a different credit amount'
+  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 2, '62000000-0000-4000-8000-000000000061');$,
+  '22023', 'Idempotency key was already used with different reservation parameters',
+  'same reservation idempotency key cannot be reused with a different quantity'
 );
 select extensions.throws_ok(
-  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0002', 1000, 1, '62000000-0000-4000-8000-000000000062');$$,
+  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0002', 4, '62000000-0000-4000-8000-000000000062');$,
   'P0001', 'Insufficient credits',
   'reservation is rejected when available balance is insufficient'
+);
+select extensions.throws_ok(
+  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.unconfigured.generate', 'image-no-cost-0001', 1, '62000000-0000-4000-8000-000000000069');$,
+  'P0002', 'Operation credit cost is not configured',
+  'an operation without a trusted configured cost cannot reserve credits'
 );
 
 select extensions.is(
@@ -215,7 +238,7 @@ select extensions.is(
   'repeating the same capture is idempotent'
 );
 select extensions.throws_ok(
-  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 25, 1, '62000000-0000-4000-8000-000000000061');$,
+  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 1, '62000000-0000-4000-8000-000000000061');$,
   '22023', 'Credit reservation was already settled',
   'a settled reservation idempotency key cannot be reused to start the operation again'
 );
@@ -227,7 +250,7 @@ select extensions.throws_ok(
 
 select pg_catalog.set_config('luminar.test.credit_reservation_2', public.reserve_hub_credits(
   current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
-  'ai.image.generate', 'image-run-a-0003', 10, 2,
+  'ai.image.generate', 'image-run-a-0003', 2,
   '62000000-0000-4000-8000-000000000063'
 )::text, true);
 select extensions.is(
@@ -259,7 +282,7 @@ select extensions.is(
 
 select pg_catalog.set_config('luminar.test.credit_reservation_3', public.reserve_hub_credits(
   current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
-  'ai.image.generate', 'image-run-a-0004', 5, 1,
+  'ai.image.generate', 'image-run-a-0004', 1,
   '62000000-0000-4000-8000-000000000064'
 )::text, true);
 select extensions.is(
@@ -268,12 +291,12 @@ select extensions.is(
   'member cannot inspect the credit balance of a workspace they do not belong to'
 );
 select extensions.throws_ok(
-  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_b')::uuid, 'affiliate', 'ai.video.generate', 'image-cross-tenant-01', 1, 1, '62000000-0000-4000-8000-000000000065');$$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_b')::uuid, 'affiliate', 'ai.video.generate', 'image-cross-tenant-01', 1, '62000000-0000-4000-8000-000000000065');$$,
   '42501', 'Active workspace membership is required',
   'credit reservation cannot cross workspace membership boundaries'
 );
 select extensions.throws_ok(
-  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'affiliate', 'ai.image.generate', 'image-wrong-hub-01', 1, 1, '62000000-0000-4000-8000-000000000066');$$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'affiliate', 'ai.image.generate', 'image-wrong-hub-01', 1, '62000000-0000-4000-8000-000000000066');$$,
   '42501', 'Active hub entitlement is required',
   'Seller balance and entitlement do not authorize Affiliate credit usage'
 );
@@ -282,7 +305,7 @@ reset role;
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'c3000000-0000-4000-8000-000000000063', true);
 select extensions.throws_ok(
-  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-analyst-0001', 1, 1, '62000000-0000-4000-8000-000000000067');$$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-analyst-0001', 1, '62000000-0000-4000-8000-000000000067');$$,
   '42501', 'Read-only workspace role cannot reserve credits',
   'analyst membership cannot reserve credits'
 );
@@ -296,7 +319,7 @@ where workspace_id = current_setting('luminar.test.credit_workspace_a')::uuid
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 select extensions.throws_ok(
-  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-entitlement-0001', 1, 1, '62000000-0000-4000-8000-000000000068');$$,
+  $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-entitlement-0001', 1, '62000000-0000-4000-8000-000000000068');$$,
   '42501', 'Active hub entitlement is required',
   'suspended entitlement prevents new reservations'
 );

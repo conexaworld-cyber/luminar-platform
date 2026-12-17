@@ -18,6 +18,7 @@ export type HubCreditBalance = {
 function creditError(code?: string): string {
   if (code === "P0001") return "Saldo de créditos insuficiente.";
   if (code === "22023") return "A chave de idempotência já foi usada com outros parâmetros.";
+  if (code === "P0002") return "O custo desta operação ainda não foi configurado para este hub.";
   if (code === "42501") return "Seu workspace ou perfil não tem autorização para esta operação.";
   return "Não foi possível atualizar a carteira de créditos.";
 }
@@ -48,7 +49,6 @@ export async function reserveWorkspaceHubCredits(input: unknown): Promise<Credit
       p_hub_id: parsed.data.hub,
       p_operation_key: parsed.data.operationKey,
       p_idempotency_key: parsed.data.idempotencyKey,
-      p_credits: parsed.data.credits,
       p_quantity: parsed.data.quantity,
       p_source_ref: parsed.data.sourceRef ?? null
     });

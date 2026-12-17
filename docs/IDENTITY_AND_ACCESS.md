@@ -102,3 +102,8 @@ Cada workspace possui uma carteira independente por hub Seller/Affiliate. O sald
 A autorização de reserva requer membership ativa, entitlement vigente do hub e papel com permissão de escrita. Uma reserva já criada pode ser liquidada mesmo se o entitlement expirar durante o processamento. O ledger é append-only e não expõe leitura/escrita direta pelo browser; a consulta de saldo é uma RPC restrita por membership.
 
 Nenhum catálogo de planos, preço, cota, saldo inicial, custo de geração ou provedor de cobrança foi definido nesta etapa. Esses dados ficam pendentes de decisão comercial.
+
+
+## Custo por operação — cálculo no banco
+
+`public.hub_operation_credit_costs` mantém custo por hub + operation_key em catálogo confiável e vazio por padrão. A RPC recebe operação e quantidade; PostgreSQL consulta e bloqueia a linha de custo e calcula o total na transação. Sem custo configurado, a reserva é negada. Nenhum preço foi presumido.

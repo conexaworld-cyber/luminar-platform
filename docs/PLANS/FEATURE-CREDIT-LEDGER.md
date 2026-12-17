@@ -40,3 +40,6 @@ Nenhum plano, preço, cota, saldo inicial, custo de geração ou provedor de bil
 - A repetição de uma chave retorna a reserva original apenas enquanto ela estiver pendente.
 - Uma chave associada a reserva já capturada ou liberada é rejeitada para impedir que a repetição inicie uma segunda operação sem nova reserva.
 - O contrato TypeScript e o limite SQL usam o mesmo máximo de 169 caracteres.
+
+
+| hub_operation_credit_costs | Enabled | Sem SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |

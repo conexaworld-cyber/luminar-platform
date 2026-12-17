@@ -146,3 +146,6 @@ Esses objetos permanecem somente na PR/branch; não foram aplicados ao Supabase 
 - `settle_hub_credit_reservation` captura o custo real ou libera a reserva; reserva em andamento pode ser liquidada após suspensão/expiração do entitlement.
 - `grant_hub_credits` é executável apenas por `service_role`, exige entitlement efetivo e registra grant no ledger atomicamente.
 - Os objetos estão somente na PR/branch; não foram aplicados ao Supabase live.
+
+
+A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o valor a partir de `hub_operation_credit_costs`, catálogo server-managed que começa vazio. Operações sem custo configurado são bloqueadas.
