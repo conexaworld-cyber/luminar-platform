@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import type { HubId } from "@/lib/marketplaces";
 
 type WorkspaceNavItem = {
+  id: string;
   label: string;
   href: string;
   icon: LucideIcon;
@@ -24,18 +25,18 @@ type WorkspaceNavItem = {
 
 const navigation: Record<HubId, WorkspaceNavItem[]> = {
   seller: [
-    { label: "Visão geral", href: "/seller#overview", icon: Home },
-    { label: "Marketplaces", href: "/seller#marketplaces", icon: Store },
-    { label: "Produtos", href: "/seller#products", icon: Package },
-    { label: "Pedidos", href: "/seller#orders", icon: ShoppingCart },
-    { label: "Inteligência", href: "/seller#intelligence", icon: BarChart3 }
+    { id: "overview", label: "Visão geral", href: "/seller#overview", icon: Home },
+    { id: "marketplaces", label: "Marketplaces", href: "/seller#marketplaces", icon: Store },
+    { id: "products", label: "Produtos", href: "/seller/products", icon: Package },
+    { id: "orders", label: "Pedidos", href: "/seller#orders", icon: ShoppingCart },
+    { id: "intelligence", label: "Inteligência", href: "/seller#intelligence", icon: BarChart3 }
   ],
   affiliate: [
-    { label: "Visão geral", href: "/affiliate#overview", icon: Home },
-    { label: "Marketplaces", href: "/affiliate#marketplaces", icon: Store },
-    { label: "Garimpo Shopee", href: "/affiliate/shopee/garimpo", icon: Layers3 },
-    { label: "Campanhas", href: "/affiliate#campaigns", icon: Wallet },
-    { label: "Conteúdo", href: "/affiliate#content", icon: Image }
+    { id: "overview", label: "Visão geral", href: "/affiliate#overview", icon: Home },
+    { id: "marketplaces", label: "Marketplaces", href: "/affiliate#marketplaces", icon: Store },
+    { id: "garimpo", label: "Garimpo Shopee", href: "/affiliate/shopee/garimpo", icon: Layers3 },
+    { id: "campaigns", label: "Campanhas", href: "/affiliate#campaigns", icon: Wallet },
+    { id: "content", label: "Conteúdo", href: "/affiliate#content", icon: Image }
   ]
 };
 
@@ -76,27 +77,42 @@ function HubSwitcher({ hub }: { hub: HubId }) {
   );
 }
 
-function WorkspaceNavigation({ hub }: { hub: HubId }) {
+function WorkspaceNavigation({
+  hub,
+  activeItem
+}: {
+  hub: HubId;
+  activeItem: string;
+}) {
   return (
     <nav aria-label="Navegação do ambiente" className="grid gap-1">
-      {navigation[hub].map(({ label, href, icon: Icon }, index) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={index === 0 ? "page" : undefined}
-          className={index === 0
-            ? "flex min-h-10 items-center gap-3 rounded-lg bg-neutral-100 px-3 text-sm font-semibold text-neutral-950 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-            : "flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"}
-        >
-          <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
-          {label}
-        </Link>
-      ))}
+      {navigation[hub].map(({ id, label, href, icon: Icon }) => {
+        const isActive = id === activeItem;
+        return (
+          <Link
+            key={id}
+            href={href}
+            aria-current={isActive ? "page" : undefined}
+            className={isActive
+              ? "flex min-h-10 items-center gap-3 rounded-lg bg-neutral-100 px-3 text-sm font-semibold text-neutral-950 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+              : "flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"}
+          >
+            <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
 
-function MobileNavigation({ hub }: { hub: HubId }) {
+function MobileNavigation({
+  hub,
+  activeItem
+}: {
+  hub: HubId;
+  activeItem: string;
+}) {
   return (
     <details className="relative lg:hidden">
       <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-medium text-neutral-700 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 [&::-webkit-details-marker]:hidden">
@@ -108,7 +124,7 @@ function MobileNavigation({ hub }: { hub: HubId }) {
         <HubSwitcher hub={hub} />
         <div className="my-3 border-t border-neutral-100" />
         <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Navegação</p>
-        <WorkspaceNavigation hub={hub} />
+        <WorkspaceNavigation hub={hub} activeItem={activeItem} />
         <div className="my-3 border-t border-neutral-100" />
         <Link href="/privacy" className="flex min-h-10 items-center justify-between rounded-lg px-3 text-sm font-medium text-neutral-600 hover:bg-neutral-50">
           Privacidade
@@ -121,9 +137,11 @@ function MobileNavigation({ hub }: { hub: HubId }) {
 
 export function WorkspaceShell({
   hub,
+  activeItem = "overview",
   children
 }: {
   hub: HubId;
+  activeItem?: string;
   children: ReactNode;
 }) {
   const hubLabel = hub === "seller" ? "Luminar Seller" : "Luminar Afiliado";
@@ -143,7 +161,7 @@ export function WorkspaceShell({
         <div className="mb-3 mt-8 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">
           Navegação
         </div>
-        <WorkspaceNavigation hub={hub} />
+        <WorkspaceNavigation hub={hub} activeItem={activeItem} />
 
         <div className="mt-auto">
           <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-3">
@@ -169,7 +187,7 @@ export function WorkspaceShell({
               <Link href="/" aria-label="Luminar, página inicial" className="text-[23px] font-semibold tracking-[-0.075em] lg:hidden">
                 luminar<span className="text-violet-600">.</span>
               </Link>
-              <MobileNavigation hub={hub} />
+              <MobileNavigation hub={hub} activeItem={activeItem} />
               <div className="hidden min-w-0 items-center gap-2 text-sm sm:flex">
                 <span className="text-neutral-400">Workspace</span>
                 <span className="text-neutral-300" aria-hidden="true">/</span>

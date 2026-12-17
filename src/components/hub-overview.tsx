@@ -1,41 +1,21 @@
 import Link from "next/link";
 import {
-  ArrowRight,
-  ArrowUpRight,
-  BarChart3,
-  Boxes,
-  CircleCheck,
-  Clock3,
-  Image,
-  Package,
-  ShoppingCart,
-  Sparkles,
-  Store,
-  Wallet
+  ArrowRight, ArrowUpRight, BarChart3, Boxes, CircleCheck, Clock3,
+  Image, Package, ShoppingCart, Sparkles, Store, Wallet
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { getMarketplacesForHub, type HubId } from "@/lib/marketplaces";
 import { WorkspaceShell } from "@/components/workspace-shell";
 
-type HubModule = {
-  id: string;
-  title: string;
-  description: string;
-  icon: LucideIcon;
-};
+type HubModule = { id: string; title: string; description: string; icon: LucideIcon; href?: string };
 
-const hubContent: Record<HubId, {
-  title: string;
-  intro: string;
-  description: string;
-  modules: HubModule[];
-}> = {
+const hubContent: Record<HubId, { title: string; intro: string; description: string; modules: HubModule[] }> = {
   seller: {
     title: "Luminar Seller",
     intro: "Inteligência para quem vende.",
     description: "Organize sua operação, acompanhe seus canais e transforme informações confiáveis em decisões melhores.",
     modules: [
-      { id: "products", title: "Produtos", description: "Catálogo centralizado, organização e informações dos seus anúncios.", icon: Package },
+      { id: "products", title: "Produtos", description: "Catálogo centralizado, organização e informações dos seus anúncios.", icon: Package, href: "/seller/products" },
       { id: "orders", title: "Pedidos", description: "Acompanhamento operacional conforme os dados liberados por cada marketplace.", icon: ShoppingCart },
       { id: "intelligence", title: "Inteligência", description: "Indicadores, concorrência e análises baseadas em fontes verificadas.", icon: BarChart3 }
     ]
@@ -51,17 +31,7 @@ const hubContent: Record<HubId, {
   }
 };
 
-function StatusCard({
-  icon: Icon,
-  label,
-  value,
-  detail
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  detail: string;
-}) {
+function StatusCard({ icon: Icon, label, value, detail }: { icon: LucideIcon; label: string; value: string; detail: string }) {
   return (
     <article className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
@@ -86,14 +56,21 @@ function ModuleCard({ module }: { module: HubModule }) {
         </span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-medium text-neutral-500">
           <Clock3 size={12} aria-hidden="true" />
-          Em desenvolvimento
+          {module.href ? "Primeira versão" : "Em desenvolvimento"}
         </span>
       </div>
       <h3 className="mt-5 text-base font-semibold text-neutral-900">{module.title}</h3>
       <p className="mt-2 min-h-12 text-sm leading-6 text-neutral-500">{module.description}</p>
-      <p className="mt-4 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-400">
-        Este módulo será habilitado após a implementação e validação das respectivas fontes e operações.
-      </p>
+      {module.href ? (
+        <Link href={module.href} className="mt-4 inline-flex min-h-9 items-center gap-1.5 border-t border-neutral-100 pt-3 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
+          Abrir catálogo
+          <ArrowUpRight size={15} aria-hidden="true" />
+        </Link>
+      ) : (
+        <p className="mt-4 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-400">
+          Este módulo será habilitado após a implementação e validação das respectivas fontes e operações.
+        </p>
+      )}
     </article>
   );
 }
@@ -113,9 +90,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
                 <span className="size-1.5 rounded-full bg-violet-600" aria-hidden="true" />
                 {isAffiliate ? "Hub de afiliados" : "Hub de vendedores"}
               </div>
-              <h1 className="text-3xl font-semibold tracking-[-0.045em] text-neutral-950 sm:text-4xl">
-                {content.title}
-              </h1>
+              <h1 className="text-3xl font-semibold tracking-[-0.045em] text-neutral-950 sm:text-4xl">{content.title}</h1>
               <p className="mt-3 text-lg font-medium text-neutral-700">{content.intro}</p>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-500">{content.description}</p>
             </div>
@@ -148,24 +123,9 @@ export function HubOverview({ hub }: { hub: HubId }) {
         </section>
 
         <section aria-label="Situação operacional" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <StatusCard
-            icon={Store}
-            label="Conexões"
-            value="Aguardando configuração"
-            detail="Nenhum conector foi apresentado como conectado."
-          />
-          <StatusCard
-            icon={Boxes}
-            label="Fontes de dados"
-            value="Aguardando autorização"
-            detail="Os dados serão carregados de fontes oficiais validadas."
-          />
-          <StatusCard
-            icon={CircleCheck}
-            label="Módulos"
-            value="Evolução em andamento"
-            detail="Os recursos serão liberados após implementação e testes."
-          />
+          <StatusCard icon={Store} label="Conexões" value="Aguardando configuração" detail="Nenhum conector foi apresentado como conectado." />
+          <StatusCard icon={Boxes} label="Fontes de dados" value="Aguardando autorização" detail="Os dados serão carregados de fontes oficiais validadas." />
+          <StatusCard icon={CircleCheck} label="Módulos" value="Evolução em andamento" detail="Os recursos serão liberados após implementação e testes." />
         </section>
 
         <section id="marketplaces" className="scroll-mt-24" aria-labelledby="marketplaces-title">
@@ -177,7 +137,6 @@ export function HubOverview({ hub }: { hub: HubId }) {
             </div>
             <span className="text-xs text-neutral-400">{marketplaces.length} canais no catálogo</span>
           </div>
-
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {marketplaces.map((marketplace) => {
               const isShopeeAffiliate = isAffiliate && marketplace.id === "shopee";
@@ -187,10 +146,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
                     <div className="flex min-w-0 items-center gap-3">
                       <span
                         className="flex size-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
-                        style={{
-                          backgroundColor: marketplace.accent,
-                          color: marketplace.id === "mercado-livre" || marketplace.id === "shein" ? "#171717" : "#ffffff"
-                        }}
+                        style={{ backgroundColor: marketplace.accent, color: marketplace.id === "mercado-livre" || marketplace.id === "shein" ? "#171717" : "#ffffff" }}
                         aria-hidden="true"
                       >
                         {marketplace.id === "shein" ? "SH" : marketplace.name.charAt(0)}
@@ -219,14 +175,12 @@ export function HubOverview({ hub }: { hub: HubId }) {
         </section>
 
         <section aria-labelledby="modules-title">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Seu espaço de trabalho</p>
-              <h2 id="modules-title" className="mt-1.5 text-xl font-semibold tracking-tight text-neutral-950">
-                {isAffiliate ? "Ferramentas do Afiliado" : "Operação do Seller"}
-              </h2>
-              <p className="mt-1 text-sm text-neutral-500">Acesse a estrutura dos módulos que estão sendo construídos para este ambiente.</p>
-            </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Seu espaço de trabalho</p>
+            <h2 id="modules-title" className="mt-1.5 text-xl font-semibold tracking-tight text-neutral-950">
+              {isAffiliate ? "Ferramentas do Afiliado" : "Operação do Seller"}
+            </h2>
+            <p className="mt-1 text-sm text-neutral-500">Acesse a estrutura dos módulos que estão sendo construídos para este ambiente.</p>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {content.modules.map((module) => <ModuleCard key={module.id} module={module} />)}

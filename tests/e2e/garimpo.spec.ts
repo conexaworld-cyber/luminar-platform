@@ -3,14 +3,14 @@ import { expect, test } from "@playwright/test";
 test("Affiliate hub opens the Shopee Garimpo entry", async ({ page }) => {
   await page.goto("/affiliate");
   await page.getByRole("link", { name: "Abrir prévia do Garimpo" }).click();
-
   await expect(page).toHaveURL(/\/affiliate\/shopee\/garimpo$/);
   await expect(page.getByRole("heading", { name: "Garimpo de produtos" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navegação do ambiente" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Garimpo Shopee" })).toHaveAttribute("aria-current", "page");
 });
 
 test("Shopee Garimpo explains missing integration without inventing metrics", async ({ page }) => {
   await page.goto("/affiliate/shopee/garimpo");
-
   await expect(page.getByRole("heading", { name: "Garimpo de produtos" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "A conexão oficial ainda não está configurada" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "O que vamos analisar" })).toBeVisible();
@@ -18,16 +18,13 @@ test("Shopee Garimpo explains missing integration without inventing metrics", as
   await expect(page.getByRole("heading", { name: "Comissão" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Concorrência" })).toBeVisible();
   await expect(page.getByText("Nenhuma consulta ou métrica está sendo simulada nesta tela.")).toBeVisible();
-  await expect(page.getByText(/R\$\s?\d/)).toHaveCount(0);
+  await expect(page.getByText(/R\\$\\s?\\d/)).toHaveCount(0);
 });
 
 test("Shopee Garimpo fits a narrow mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/affiliate/shopee/garimpo");
   await expect(page.getByRole("heading", { name: "Garimpo de produtos" })).toBeVisible();
-
-  const hasHorizontalOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth
-  );
+  const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(hasHorizontalOverflow).toBe(false);
 });
