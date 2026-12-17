@@ -29,7 +29,7 @@ export default async function RetentionPolicyAdminPage() {
       />
     );
   }
-  if (!context.permissions.canAccessQueue) {
+  if (!context.permissions.canAccessRetentionGovernance) {
     return (
       <RetentionPolicyAdminConsole
         access="forbidden"
