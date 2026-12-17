@@ -58,7 +58,7 @@ No production deployment or PR merge is part of this implementation.
 
 ## Retention policy review console
 
-The internal route `/admin/retention` lists the data-retention categories and the latest legal review decision. Access requires the server-managed `privacy_legal_reviewer` claim in `app_metadata` and a confirmed, recent session. An account with only the privacy-operator claim is denied.
+The internal route `/admin/retention` lists the data-retention categories, latest legal review and operational-evidence status. It requires a confirmed email, recent sign-in and one server-managed claim in `app_metadata`: `privacy_operator`, `privacy_evidence_reviewer` or `privacy_legal_reviewer`. An operational evidence reviewer can access this governance route without access to the subject-request queue. A privacy operator may submit evidence; only the legal reviewer may record legal policy decisions; only the evidence reviewer may validate/reject operational evidence.
 
 Each decision is inserted as the next append-only revision. An approval requires a period, disposition, reviewed trigger, legal-basis reference, approval reference, and SHA-256 digest of the approval document. A newer non-approved revision supersedes an earlier approval. The form stores no legal-document content and does not activate retention jobs or account deletion.
 
@@ -67,10 +67,19 @@ The route remains blocked while Auth is disabled or the policy-review migration 
 
 ## Read-only retention readiness report
 
-The `/admin/retention` page now includes a read-only readiness report built from the category inventory and the latest-review view. The backend uses the existing server-only admin client and the same authorization gate: confirmed email, sign-in in the last 15 minutes, and the server-managed `privacy_legal_reviewer` claim. The report is not exposed to ordinary hub users or privacy operators.
+The `/admin/retention` page includes a readiness report built from the category inventory, latest legal-review view and latest operational-evidence view. It uses the server-only admin client after checking confirmed email, a sign-in in the last 15 minutes and one of the three server-managed claims. The report is not exposed to ordinary hub users. The `privacy_evidence_reviewer` can see this console but cannot access `/admin/privacy`; the privacy operator can submit evidence; the legal reviewer can record legal policy decisions.
 
-The report displays per-category legal blockers, missing technical proofs, archive-table availability and source/archive counts when available. No technical-attestation registry is currently implemented, so the report deliberately records **zero categories with technical evidence**. It does not infer implementation verification, data reconciliation, passing lifecycle tests, accountable ownership or monitoring from source-code presence or CI status.
+The report displays per-category legal blockers and the five current operational controls, plus counts for latest submissions, validated/current, pending, rejected and expired evidence. Only the latest submission with an independent `validated` decision and a future validity date counts as proof. A new submission supersedes prior validation; absent, pending, rejected, expired or unavailable evidence remains false. No implementation or control is inferred from source-code presence or CI status.
 
 A source/archive count match does not prove the archive record's document and canonical-record hashes. Reconciliation remains blocked until a separate trusted process independently verifies each archive. The report also does not infer completion of independent security review or review of a separate guard-release migration.
 
 When the latest-review view is missing, the route may still display the inventory and a blocked report, but suppresses all decision forms. The report is read-only: it does not create review events, launch archive work, change Auth triggers, or enable deletion. Auth remains disabled in the current environment; live Supabase still has ten pending categories, zero approvals, zero source acceptance rows, and no versioned-review/archive migration applied as of 16 December 2026.
+
+
+## Versioned operational evidence register
+
+The branch adds an append-only server-only event ledger for five checks across the ten retention categories. A privacy operator submits a controlled artifact reference, SHA-256 and future validity date as the accountable owner. A distinct privacy evidence reviewer validates or rejects the exact latest revision; the legal reviewer remains separate.
+
+The database prevents self-review, duplicate decisions, out-of-order revisions, new submissions while the previous version is pending, and update/delete/truncate through normal database roles. The event log stores actor UUIDs as restricted audit metadata without an Auth foreign key. It is append-only for application roles, not tamper-proof against the Supabase project owner/superuser; external WORM or independent anchoring is not part of this branch.
+
+The admin role procedure is documented in PRIVACY_ADMIN_ROLE_PROVISIONING.md. No role has been assigned, Auth remains disabled, the operational migration is not applied live, and no event has been created. The report remains read-only and accountDeletionEnabled remains false.
