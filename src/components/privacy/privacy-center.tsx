@@ -1,0 +1,181 @@
+"use client";
+
+import { useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
+import { submitPrivacyRequest } from "@/app/actions/privacy";
+import styles from "./privacy-center.module.css";
+
+export type PrivacyRequestSummary = {
+  id: string;
+  request_type: string;
+  status: string;
+  requested_at: string;
+  completed_at: string | null;
+  outcome_code: string | null;
+};
+
+const requestTypes = [
+  { value: "access", label: "Acessar meus dados", description: "Solicitar informações sobre os dados pessoais tratados." },
+  { value: "export", label: "Exportar meus dados", description: "Solicitar uma cópia dos dados pessoais associados à conta." },
+  { value: "correction", label: "Corrigir meus dados", description: "Solicitar a correção de dados pessoais incompletos ou incorretos." },
+  { value: "deletion", label: "Excluir meus dados", description: "Solicitar a exclusão, sujeita à análise de retenções aplicáveis." },
+  { value: "restriction", label: "Restringir o tratamento", description: "Solicitar a limitação de determinadas operações de tratamento." },
+  { value: "objection", label: "Opor-me ao tratamento", description: "Registrar oposição ao tratamento, conforme aplicável." }
+] as const;
+
+const statusLabels: Record<string, string> = {
+  received: "Recebida",
+  identity_verification: "Verificando identidade",
+  in_progress: "Em análise",
+  awaiting_legal_review: "Aguardando análise legal",
+  completed: "Concluída",
+  rejected: "Não atendida"
+};
+
+const typeLabels = Object.fromEntries(requestTypes.map((item) => [item.value, item.label]));
+
+export function PrivacyCenter({
+  authEnabled,
+  isAuthenticated,
+  requests
+}: {
+  authEnabled: boolean;
+  isAuthenticated: boolean;
+  requests: PrivacyRequestSummary[];
+}) {
+  const [requestType, setRequestType] = useState<(typeof requestTypes)[number]["value"]>("access");
+  const [message, setMessage] = useState("");
+  const [protocol, setProtocol] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    setProtocol("");
+
+    startTransition(() => {
+      void submitPrivacyRequest({ requestType }).then((result) => {
+        setMessage(result.message);
+        if (result.protocol) setProtocol(result.protocol);
+      }).catch(() => {
+        setMessage("Não foi possível registrar sua solicitação agora. Tente novamente.");
+      });
+    });
+  }
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <Link className={styles.brand} href="/">luminar<span>.</span></Link>
+        <Link className={styles.backLink} href="/">Voltar à plataforma</Link>
+      </header>
+
+      <div className={styles.content}>
+        <p className={styles.eyebrow}>CONTA · PRIVACIDADE</p>
+        <h1 className={styles.title}>Privacidade e seus dados</h1>
+        <p className={styles.intro}>
+          Consulte e registre solicitações relacionadas aos seus dados pessoais. Cada pedido passa por validação
+          de identidade e análise do escopo aplicável.
+        </p>
+
+        {!authEnabled ? (
+          <section className={styles.notice} role="status">
+            <strong>Central em preparação</strong>
+            <p>
+              A autenticação da Luminar ainda não está habilitada. Por isso, esta prévia não recebe nem registra
+              solicitações. Nenhum dado foi enviado.
+            </p>
+            <Link href="/login">Ir para a área de acesso</Link>
+          </section>
+        ) : !isAuthenticated ? (
+          <section className={styles.notice}>
+            <strong>Entre para continuar</strong>
+            <p>Para proteger seus dados, as solicitações precisam ser feitas em uma sessão autenticada e confirmada.</p>
+            <Link href="/login">Entrar na Luminar</Link>
+          </section>
+        ) : (
+          <>
+            <section className={styles.panel} aria-labelledby="new-request-heading">
+              <div className={styles.sectionHeading}>
+                <div>
+                  <p className={styles.sectionEyebrow}>NOVA SOLICITAÇÃO</p>
+                  <h2 id="new-request-heading">O que você precisa?</h2>
+                </div>
+              </div>
+              <form className={styles.form} onSubmit={handleSubmit}>
+                <label className={styles.label} htmlFor="privacy-request-type">Tipo de solicitação</label>
+                <select
+                  className={styles.select}
+                  id="privacy-request-type"
+                  value={requestType}
+                  onChange={(event) => setRequestType(event.target.value as typeof requestType)}
+                  disabled={isPending}
+                >
+                  {requestTypes.map((item) => (
+                    <option key={item.value} value={item.value}>{item.label}</option>
+                  ))}
+                </select>
+                <p className={styles.helper}>
+                  {requestTypes.find((item) => item.value === requestType)?.description}
+                </p>
+                <p className={styles.helper}>
+                  Não inclua senhas, tokens ou documentos nesta etapa. A central registra o tipo do pedido; detalhes
+                  e comprovação de identidade serão tratados por um fluxo seguro quando disponibilizado.
+                </p>
+                <button className={styles.submitButton} type="submit" disabled={isPending}>
+                  {isPending ? "Registrando..." : "Registrar solicitação"}
+                </button>
+                {message ? (
+                  <p className={styles.feedback} role="status" aria-live="polite">
+                    {message}
+                    {protocol ? <span className={styles.protocol}>Protocolo: {protocol}</span> : null}
+                  </p>
+                ) : null}
+              </form>
+            </section>
+
+            <section className={styles.panel} aria-labelledby="history-heading">
+              <div className={styles.sectionHeading}>
+                <div>
+                  <p className={styles.sectionEyebrow}>ACOMPANHAMENTO</p>
+                  <h2 id="history-heading">Suas solicitações</h2>
+                </div>
+                <span className={styles.count}>{requests.length}</span>
+              </div>
+              {requests.length === 0 ? (
+                <p className={styles.empty}>Você ainda não possui solicitações registradas.</p>
+              ) : (
+                <ul className={styles.requestList}>
+                  {requests.map((request) => (
+                    <li className={styles.requestItem} key={request.id}>
+                      <div>
+                        <strong>{typeLabels[request.request_type] ?? "Solicitação de privacidade"}</strong>
+                        <span>{new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(request.requested_at))}</span>
+                      </div>
+                      <span className={styles.status}>{statusLabels[request.status] ?? "Em análise"}</span>
+                      <small>Protocolo: {request.id}</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+
+        <section className={styles.info}>
+          <h2>Como tratamos os pedidos</h2>
+          <p>
+            Alguns registros podem precisar ser preservados quando houver obrigação legal, prevenção a fraude,
+            segurança ou defesa de direitos. Se isso ocorrer, a análise deverá identificar o motivo e limitar a
+            preservação ao necessário.
+          </p>
+          <p>
+            Esta central ainda não executa exportações nem exclusões automáticas. Registrar um pedido não significa
+            que dados foram alterados ou apagados.
+          </p>
+          <Link href="/legal/privacy">Consultar a Política de Privacidade</Link>
+        </section>
+      </div>
+    </main>
+  );
+}
