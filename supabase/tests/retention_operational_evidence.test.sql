@@ -98,6 +98,7 @@ select extensions.is(
 );
 
 set local role service_role;
+
 do $body$
 declare v_blocked boolean := false;
 begin
@@ -135,6 +136,9 @@ select extensions.is(
    where policy_key='auth_identity' and evidence_key='implementation_verified'),
   'validated',
   'a different operational reviewer can validate the exact submitted revision'
+);
+
+set local role service_role;
 
 do $body$
 declare v_blocked boolean := false;
@@ -154,10 +158,6 @@ begin
   perform extensions.ok(v_blocked, 'a submission can receive only one administrative decision');
 end;
 $body$;
-
-);
-
-set local role service_role;
 
 insert into public.data_retention_operational_evidence_events (
   id, policy_key, evidence_key, attestation_revision, event_type,
@@ -220,7 +220,6 @@ begin
   perform extensions.ok(v_blocked, 'a superseded revision cannot receive a late decision');
 end;
 $body$;
-
 
 do $body$
 declare v_blocked boolean := false;
