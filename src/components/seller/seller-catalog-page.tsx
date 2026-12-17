@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Boxes, CircleAlert, Package, Plus, Search, SlidersHorizontal, Store, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
@@ -75,7 +75,7 @@ export function SellerCatalogPage() {
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
   const marketplaces = getMarketplacesForHub("seller");
 
-  async function loadProducts() {
+  const loadProducts = useCallback(async () => {
     setLoading(true);
     const result = await listSellerProducts();
     if (result.status === "success") {
@@ -86,11 +86,11 @@ export function SellerCatalogPage() {
       setLoadError(result.message);
     }
     setLoading(false);
-  }
+  }, []);
 
   useEffect(() => {
     void loadProducts();
-  }, []);
+  }, [loadProducts]);
 
   const catalogItems = useMemo<SellerCatalogItem[]>(() => products.map((product) => ({
     id: product.id,
