@@ -73,3 +73,12 @@ O Garimpo deve tornar essas dimensões comparáveis e explicáveis. Não deve tr
 6. Entrega: manter integração bloqueada até acesso e mapeamento confirmados.
 
 Nenhum agente ECC externo foi invocado nesta etapa; o plano e os critérios ficam registrados para revisão rastreável.
+
+
+## Atualização de implementação — 2026-12-17
+
+A interface de busca, o cliente GraphQL server-only e a Server Action foram implementados. A busca real permanece bloqueada por um release gate fechado por padrão. O gate impede chamadas ao Supabase e à Shopee até que sejam implementados e testados: entitlement por workspace/hub, regras de plano e créditos, reserva/consumo atômico, rate limit e confirmação do schema no Open API Explorer autenticado.
+
+As credenciais configuradas na Vercel não equivalem a entitlement nem autorizam ativar a busca. O modelo atual do banco não possui assinatura/entitlement por hub ou carteira de créditos. O campo starting_hub é apenas preferência de navegação. Não habilitar o release gate para testar credenciais.
+
+Critérios ainda pendentes: entitlement do Afiliado; planos, créditos e custo por uso; reserva idempotente e transacional; limites de chamadas; validação dos campos da API; teste real controlado. Não há evidência autorizada de quantidade de afiliados concorrentes por produto; esse indicador não deve ser inventado.

@@ -73,3 +73,8 @@ Aplicar a identidade visual própria da Luminar: fundo quase branco, superfície
 - [ ] Confirmar os campos reais da API autorizada da Shopee.
 - [ ] Definir janela de vendas, frescor, pesos e critério de ranking.
 - [ ] Integrar busca, filtros e resultados com dados reais.
+
+
+## Atualização — 2026-12-17
+
+A busca visual e a Server Action estão implementadas, mas a consulta externa permanece bloqueada por um release gate fechado por padrão. Credenciais cadastradas não liberam a funcionalidade. Antes da primeira consulta real, a Luminar precisa verificar entitlement do hub Afiliado, plano, créditos disponíveis, reserva atômica e limite de uso. O estado bloqueado deve ser comunicado sem simular produtos ou métricas.

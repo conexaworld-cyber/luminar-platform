@@ -114,6 +114,15 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const parsed = searchSchema.safeParse(input);
   if (!parsed.success) return { status: "error", message: "Informe um termo de busca válido." };
 
+  // Release gate: keep external requests disabled until hub entitlement, plan/credit
+  // reservation, rate limiting and the authenticated provider contract are implemented.
+  if (process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED !== "true") {
+    return {
+      status: "error",
+      message: "A busca oficial será liberada após a conclusão dos controles de plano, créditos e uso do hub Afiliado."
+    };
+  }
+
   const access = await authorizeAffiliateWorkspace();
   if (access.status !== "ready") return access;
 
