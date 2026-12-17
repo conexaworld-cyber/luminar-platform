@@ -1,0 +1,158 @@
+"use server";
+
+import { z } from "zod";
+import { cookies } from "next/headers";
+import { isAuthFeatureEnabled } from "@/lib/supabase/config";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
+import { searchShopeeAffiliateProducts } from "@/lib/shopee-affiliate-api";
+
+const searchSchema = z.object({
+  keyword: z.string().trim().min(1).max(120),
+  page: z.number().int().min(1).max(10_000).optional()
+}).strict();
+
+type ProductResult = {
+  itemId: string;
+  productName: string;
+  productLink: string;
+  offerLink: string;
+  imageUrl: string;
+  priceMin: string;
+  priceMax: string;
+  sales: number | null;
+  ratingStar: number | null;
+  commissionRate: string;
+  commission: string;
+  periodStartTime: string | number | null;
+  periodEndTime: string | number | null;
+};
+
+export type ShopeeGarimpoSearchResult =
+  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean }
+  | { status: "error"; message: string };
+
+function safeShopeeUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !(url.hostname === "shopee.com.br" || url.hostname.endsWith(".shopee.com.br"))) return "";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
+function safeImageUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
+async function authorizeAffiliateWorkspace(): Promise<
+  { status: "ready" } | { status: "error"; message: string }
+> {
+  if (!isAuthFeatureEnabled()) {
+    return { status: "error", message: "A área Afiliado ainda não está habilitada para operações autenticadas." };
+  }
+
+  const client = await createSupabaseServerClient();
+  if (!client) return { status: "error", message: "O serviço de autenticação está indisponível." };
+
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    const user = authData.user;
+    if (authError || !user || !user.email_confirmed_at) {
+      return { status: "error", message: "Entre com uma conta confirmada para pesquisar." };
+    }
+
+    const documents = await getCurrentLegalDocuments(client);
+    if (!documents) return { status: "error", message: "O aceite dos documentos legais vigentes é necessário." };
+    const { data: acceptances, error: acceptanceError } = await client
+      .from("user_legal_acceptances")
+      .select("document_version_id, action_type")
+      .eq("user_id", user.id)
+      .in("document_version_id", documents.map((document) => document.id));
+
+    if (acceptanceError || !acceptances || !documents.every((document) => {
+      const expected = document.document_type === "terms_of_use" ? "accepted_terms" : "acknowledged_privacy";
+      return acceptances.some((item) => item.document_version_id === document.id && item.action_type === expected);
+    })) {
+      return { status: "error", message: "O aceite dos documentos legais vigentes é necessário." };
+    }
+
+    const cookieStore = await cookies();
+    const workspaceId = cookieStore.get("luminar_affiliate_workspace")?.value
+      ?? cookieStore.get("luminar_workspace")?.value;
+
+    const { data: memberships, error: membershipError } = await client
+      .from("workspace_members")
+      .select("workspace_id, role")
+      .eq("user_id", user.id)
+      .eq("status", "active");
+
+    if (membershipError || !memberships) return { status: "error", message: "Não foi possível validar seu workspace." };
+    if (!workspaceId && memberships.length > 1) return { status: "error", message: "Selecione um workspace para continuar." };
+
+    const selectedId = workspaceId ?? memberships[0]?.workspace_id;
+    const membership = memberships.find((item) => item.workspace_id === selectedId);
+    if (!membership || !["owner", "admin", "member", "analyst"].includes(membership.role)) {
+      return { status: "error", message: "Você não tem acesso ativo a este workspace." };
+    }
+
+    return { status: "ready" };
+  } catch {
+    return { status: "error", message: "Não foi possível validar sua autorização." };
+  }
+}
+
+export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpoSearchResult> {
+  const parsed = searchSchema.safeParse(input);
+  if (!parsed.success) return { status: "error", message: "Informe um termo de busca válido." };
+
+  const access = await authorizeAffiliateWorkspace();
+  if (access.status !== "ready") return access;
+
+  try {
+    const response = await searchShopeeAffiliateProducts({
+      keyword: parsed.data.keyword,
+      page: parsed.data.page ?? 1,
+      limit: 20
+    });
+
+    const products = response.productOfferV2.nodes.map((product) => ({
+      itemId: String(product.itemId),
+      productName: product.productName,
+      productLink: safeShopeeUrl(product.productLink),
+      offerLink: safeShopeeUrl(product.offerLink),
+      imageUrl: safeImageUrl(product.imageUrl),
+      priceMin: product.priceMin,
+      priceMax: product.priceMax,
+      sales: Number.isFinite(product.sales) ? product.sales : null,
+      ratingStar: Number.isFinite(product.ratingStar) ? product.ratingStar : null,
+      commissionRate: product.commissionRate,
+      commission: product.commission,
+      periodStartTime: product.periodStartTime ?? null,
+      periodEndTime: product.periodEndTime ?? null
+    }));
+
+    return {
+      status: "success",
+      products,
+      page: response.productOfferV2.pageInfo.page,
+      hasNextPage: response.productOfferV2.pageInfo.hasNextPage
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    return {
+      status: "error",
+      message: message.includes("não está configurada")
+        ? "A conexão oficial da Shopee ainda não está configurada no servidor."
+        : "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes."
+    };
+  }
+}

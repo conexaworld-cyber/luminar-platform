@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, BarChart3, CircleAlert, CircleDollarSign, ShieldCheck, UsersRound } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import styles from "./shopee-garimpo-page.module.css";
+import { ShopeeGarimpoSearch } from "./shopee-garimpo-search";
 
 const signals = [
   { title: "Vendas recentes", description: "Volume no período informado pela fonte, com data de atualização visível.", detail: "Período e volume ainda não disponíveis", icon: BarChart3 },
@@ -35,6 +36,7 @@ export function ShopeeGarimpoPage() {
             </div>
             <span className={styles.connectionState}>Aguardando configuração</span>
           </section>
+          <ShopeeGarimpoSearch />
           <section className={styles.signalsSection} aria-labelledby="signals-title">
             <div className={styles.sectionHeading}>
               <div>

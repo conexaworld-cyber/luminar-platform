@@ -1,0 +1,117 @@
+"use client";
+
+import { FormEvent, useState, useTransition } from "react";
+import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import { searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
+
+type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
+
+export function ShopeeGarimpoSearch() {
+  const [keyword, setKeyword] = useState("");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [error, setError] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function runSearch(nextPage: number, event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const normalized = keyword.trim();
+    if (!normalized) {
+      setError("Digite o nome de um produto para começar.");
+      return;
+    }
+
+    setError("");
+    startTransition(async () => {
+      const result = await searchShopeeGarimpo({ keyword: normalized, page: nextPage });
+      setSearched(true);
+      if (result.status === "error") {
+        setProducts([]);
+        setHasNextPage(false);
+        setError(result.message);
+        return;
+      }
+      setProducts(result.products);
+      setPage(result.page);
+      setHasNextPage(result.hasNextPage);
+    });
+  }
+
+  return (
+    <section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="garimpo-search-title">
+      <div className="mb-4">
+        <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
+        <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">Encontre produtos na Shopee</h2>
+        <p className="mt-1 text-sm leading-6 text-neutral-500">Pesquise ofertas pela API oficial. A consulta só acontece após validar sua sessão e seu workspace.</p>
+      </div>
+      <form onSubmit={(event) => runSearch(1, event)} className="flex flex-col gap-2 sm:flex-row">
+        <label className="sr-only" htmlFor="shopee-garimpo-keyword">Nome do produto</label>
+        <input
+          id="shopee-garimpo-keyword"
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          maxLength={120}
+          placeholder="Ex.: fone bluetooth, cadeira de escritório..."
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 text-sm text-neutral-900 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+        />
+        <button type="submit" disabled={isPending} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-60">
+          {isPending ? <LoaderCircle size={17} className="animate-spin" /> : <Search size={17} />}
+          {isPending ? "Buscando..." : "Buscar produtos"}
+        </button>
+      </form>
+
+      {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+
+      {searched && !error && !isPending && products.length === 0 && (
+        <p className="mt-5 rounded-xl bg-neutral-50 px-4 py-5 text-sm text-neutral-600">Nenhuma oferta foi retornada para essa busca.</p>
+      )}
+
+      {products.length > 0 && (
+        <div className="mt-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-neutral-800">Ofertas encontradas</h3>
+            <span className="text-xs text-neutral-500">Página {page}</span>
+          </div>
+          <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
+            {products.map((product) => (
+              <article key={product.itemId} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-sm font-semibold leading-5 text-neutral-900">{product.productName}</h4>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
+                    {product.priceMin && <span>Preço informado: {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
+                    {product.sales !== null && <span>Vendas informadas: {product.sales.toLocaleString("pt-BR")}</span>}
+                    {product.ratingStar !== null && <span>Avaliação: {product.ratingStar}</span>}
+                  </div>
+                  {(product.commissionRate || product.commission) && (
+                    <p className="mt-2 text-xs font-medium text-emerald-700">
+                      Comissão informada: {[product.commissionRate, product.commission].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                  {!product.sales && !product.commissionRate && !product.commission && (
+                    <p className="mt-2 text-xs text-neutral-400">Dados de vendas e comissão não informados nesta oferta.</p>
+                  )}
+                </div>
+                {product.offerLink && (
+                  <a href={product.offerLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-violet-200 px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50">
+                    Ver oferta <ExternalLink size={14} />
+                  </a>
+                )}
+              </article>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center justify-between">
+            <button type="button" disabled={isPending || page <= 1} onClick={() => runSearch(page - 1)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-40">
+              <ChevronLeft size={15} /> Anterior
+            </button>
+            <button type="button" disabled={isPending || !hasNextPage} onClick={() => runSearch(page + 1)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-40">
+              Próxima <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Os valores são exibidos conforme retornados pela Shopee. A Luminar ainda não calcula ranking nem estima concorrência entre afiliados.</p>
+    </section>
+  );
+}

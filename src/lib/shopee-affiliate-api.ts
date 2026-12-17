@@ -15,6 +15,8 @@ export type ShopeeAffiliateProduct = {
   priceDiscountRate: string;
   sales: number;
   ratingStar: number;
+  periodStartTime?: string | number;
+  periodEndTime?: string | number;
   commissionRate: string;
   sellerCommissionRate: string;
   shopeeCommissionRate: string;
@@ -156,6 +158,8 @@ export async function searchShopeeAffiliateProducts(input: {
         priceMax
         priceDiscountRate
         sales
+        periodStartTime
+        periodEndTime
         ratingStar
         commissionRate
         sellerCommissionRate
