@@ -63,3 +63,14 @@ The internal route `/admin/retention` lists the data-retention categories and th
 Each decision is inserted as the next append-only revision. An approval requires a period, disposition, reviewed trigger, legal-basis reference, approval reference, and SHA-256 digest of the approval document. A newer non-approved revision supersedes an earlier approval. The form stores no legal-document content and does not activate retention jobs or account deletion.
 
 The route remains blocked while Auth is disabled or the policy-review migration is absent. No legal reviewer is provisioned by this change.
+
+
+## Read-only retention readiness report
+
+The `/admin/retention` page now includes a read-only readiness report built from the category inventory and the latest-review view. The backend uses the existing server-only admin client and the same authorization gate: confirmed email, sign-in in the last 15 minutes, and the server-managed `privacy_legal_reviewer` claim. The report is not exposed to ordinary hub users or privacy operators.
+
+The report displays per-category legal blockers, missing technical proofs, archive-table availability and source/archive counts when available. No technical-attestation registry is currently implemented, so the report deliberately records **zero categories with technical evidence**. It does not infer implementation verification, data reconciliation, passing lifecycle tests, accountable ownership or monitoring from source-code presence or CI status.
+
+A source/archive count match does not prove the archive record's document and canonical-record hashes. Reconciliation remains blocked until a separate trusted process independently verifies each archive. The report also does not infer completion of independent security review or review of a separate guard-release migration.
+
+When the latest-review view is missing, the route may still display the inventory and a blocked report, but suppresses all decision forms. The report is read-only: it does not create review events, launch archive work, change Auth triggers, or enable deletion. Auth remains disabled in the current environment; live Supabase still has ten pending categories, zero approvals, zero source acceptance rows, and no versioned-review/archive migration applied as of 16 December 2026.
