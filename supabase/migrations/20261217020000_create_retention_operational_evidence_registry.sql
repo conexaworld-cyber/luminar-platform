@@ -27,6 +27,7 @@ create table public.data_retention_operational_evidence_events (
       and evidence_reference is not null
       and evidence_reference ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$'
       and evidence_reference !~* '^https?://'
+      and evidence_sha256 is not null
       and evidence_sha256 ~ '^[0-9a-f]{64}$'
       and valid_until is not null
       and review_of_event_id is null
