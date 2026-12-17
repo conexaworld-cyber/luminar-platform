@@ -93,6 +93,8 @@ A separate user with `app_metadata.privacy_evidence_reviewer` may validate or re
 
 The event table is RLS-enabled, server-only, and append-only, with no client-role grants and no UPDATE, DELETE or TRUNCATE privilege for `service_role`. Actor and owner UUIDs are retained as restricted audit metadata without a foreign key to `auth.users`, so account offboarding does not cascade-delete the audit trail. The current-state view uses `security_invoker = true` and is also server-only.
 
+This protects the ledger against the normal application roles and code paths. It is not tamper-proof against a Supabase project owner/superuser who can change the schema, disable triggers or alter the table. The branch does not yet provide external WORM storage, independent signing or cryptographic anchoring outside the same administrative trust domain. Do not describe it as inviolable against infrastructure administrators.
+
 ### What counts toward readiness
 
 Only the latest submitted revision, with administrative status `validated` and a validity date later than the report's current time, counts as technical proof. Pending, rejected, expired, missing, or unavailable evidence stays false. A newer submission immediately supersedes an earlier validation until the newer revision is independently reviewed.
