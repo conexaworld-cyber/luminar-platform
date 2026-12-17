@@ -63,7 +63,10 @@ function toProductRows(value: unknown[]): ProductRow[] {
 export function SellerCatalogPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SellerCatalogStatusFilter>("all");
-  const [products, setProducts] = useState<ProductRow[]>([]);\n  const [workspaces, setWorkspaces] = useState<{ id: string; name: string; role: string }[]>([]);\n  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");\n  const [workspaceLoading, setWorkspaceLoading] = useState(true);
+  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [workspaces, setWorkspaces] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
