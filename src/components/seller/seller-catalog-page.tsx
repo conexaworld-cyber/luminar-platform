@@ -77,20 +77,50 @@ export function SellerCatalogPage() {
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
-    const result = await listSellerProducts();
-    if (result.status === "success") {
-      setProducts(toProductRows(result.data));
-      setLoadError("");
-    } else {
+    try {
+      const result = await listSellerProducts();
+      if (result.status === "success") {
+        setProducts(toProductRows(result.data));
+        setLoadError("");
+      } else {
+        setProducts([]);
+        setLoadError(result.message);
+      }
+    } catch {
       setProducts([]);
-      setLoadError(result.message);
+      setLoadError("O serviço do catálogo está indisponível. Tente novamente.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    let active = true;
+    async function loadInitialProducts() {
+      try {
+        const result = await listSellerProducts();
+        if (!active) return;
+        if (result.status === "success") {
+          setProducts(toProductRows(result.data));
+          setLoadError("");
+        } else {
+          setProducts([]);
+          setLoadError(result.message);
+        }
+      } catch {
+        if (active) {
+          setProducts([]);
+          setLoadError("O serviço do catálogo está indisponível. Tente novamente.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void loadInitialProducts();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const catalogItems = useMemo<SellerCatalogItem[]>(() => products.map((product) => ({
     id: product.id,
