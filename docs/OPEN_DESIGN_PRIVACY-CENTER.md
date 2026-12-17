@@ -1,56 +1,37 @@
 # Open Design — Privacy Center e ciclo de vida dos dados
 
-Status: Privacy Center, intake autenticado, exportação self-service e prévia de impacto de exclusão implementados; Auth global permanece desligado. Exclusão e operações de alteração seguem bloqueadas.
+Status: Privacy Center, exportação, prévia de exclusão e fila administrativa de análise implementados. Auth continua desligado; ações destrutivas continuam indisponíveis.
 Data: 17/12/2026.
 
-## Objetivo
-Dar transparência sobre solicitações e permitir que a pessoa obtenha uma cópia dos dados atualmente persistidos, explicando o que precisa ser avaliado antes de qualquer exclusão.
+## Área do titular
+- Exibir categorias atuais e pendências de retenção.
+- Exportar os dados atualmente persistidos com sessão recente.
+- Registrar solicitações e consultar protocolo/status.
+- Explicar que uma solicitação de exclusão não encerra a conta nem apaga dados.
 
-## Arquitetura de informação
-Área de conta > Privacidade e dados:
-1. **Seus dados** — categorias atualmente persistidas e finalidades.
-2. **Solicitações** — histórico e status de acesso, exportação, correção, exclusão, restrição e oposição.
-3. **Baixar meus dados** — download direto de JSON versionado, sem arquivo persistente.
-4. **Antes de solicitar exclusão** — categorias de dados ativas no schema, pontos pendentes de retenção e aviso de que protocolo não exclui a conta.
-5. **Excluir minha conta** — execução futura somente após revisão jurídica, verificação reforçada e trilha de auditoria.
-6. **Documentos e preferências** — versões de termos e aviso de privacidade.
+## Área interna
+A rota restrita `/admin/privacy` oferece uma fila para operadores e revisores jurídicos autorizados por `app_metadata`:
+- Operador inicia verificação de identidade e registra a confirmação após checagem independente.
+- Operador encaminha casos para análise jurídica.
+- Revisor jurídico retorna pedidos não relacionados a exclusão ou registra decisão sobre evidência de aceite.
+- Operador autoriza e registra cumprimento manual somente para tipos que não sejam exclusão.
+- A linha do tempo interna mostra ator, papel, decisão, timestamps e referência documental, sem notas livres.
 
-## Prévia de impacto da exclusão
-A interface lista quatro grupos refletindo o schema atual:
-- Conta e perfil: identidade da conta, nome e preferência do hub inicial.
-- Workspaces e vínculos: workspaces criados e registros de membership do titular.
-- Registros legais: referências a versões de documentos e ações de aceite.
-- Solicitações de privacidade: protocolos, categorias, status e datas.
+## Evidência de aceite legal
+A tela permite registrar uma das decisões documentadas pelo revisor:
+- Preservar evidências de aceite, exigindo referência e prazo.
+- Não requerer preservação, exigindo referência e sem prazo.
 
-O registro de retenção tem dez categorias, todas aguardando revisão jurídica e sem prazo aprovado. A interface deixa explícito que algumas categorias representam integrações futuras, não armazenamento ativo. Nenhum prazo é inferido.
+O registro é somente evidência de revisão. A política permanece pendente, a FK do ledger continua `ON DELETE CASCADE` e nenhuma ação de apagamento fica disponível. Todos os demais conjuntos de dados ainda dependem de revisão jurídica.
 
-A seleção de exclusão no formulário apenas registra um protocolo. Não encerra conta, não revoga sessões, não apaga evidências e não inicia jobs.
+## Segurança e experiência
+- Sessão Auth confirmada e login recente de 15 minutos.
+- `privacy_operator` e `privacy_legal_reviewer` são claims server-managed; UI e `user_metadata` não concedem acesso.
+- Eventos internos só podem ser lidos/acrescentados pelo servidor, nunca pelo browser.
+- Eventos são append-only e as transições são aplicadas atomicamente pelo banco.
+- Nenhuma exclusão ou alteração de dados é disparada pela fila.
 
-## Fluxo de exportação implementado
-- Ação visível somente para sessão autenticada.
-- Endpoint exige Auth habilitado, usuário validado, e-mail confirmado e login realizado nos últimos 15 minutos.
-- Consultas usam a sessão do titular e RLS; não usam service_role para coletar dados.
-- O arquivo contém perfil, workspaces criados pelo titular, suas próprias memberships, aceites legais e solicitações de privacidade.
-- Nunca inclui linhas de outros membros, segredos, tokens, senhas ou dados de autenticação sensíveis.
-- Limite de 1.000 linhas por coleção, com aviso de coleções truncadas.
-- O arquivo é transmitido diretamente e marcado private, no-store; nenhum link ou objeto de exportação fica armazenado.
-- Com Auth desligado, o endpoint responde indisponível e a página permanece em prévia.
-
-## UX e acessibilidade
-- Interface clean, uma coluna no mobile, linguagem simples.
-- Ações destrutivas com confirmação específica e sem checkbox pré-marcada.
-- Não exibir prazos não aprovados.
-- Status textual e navegação por teclado/leitores de tela.
-- Download deve indicar que representa apenas fontes já implementadas, não sistemas externos.
-
-## Critérios de aceite
-- [x] Usuário consulta apenas solicitações próprias (RLS).
-- [x] Exportação inclui apenas coleções account-scoped e metadados explicativos.
-- [x] Exportação exige login recente e e-mail confirmado.
-- [x] Não persiste arquivo nem URL pública/compartilhável.
-- [x] Prévia de exclusão reflete schema real e ausência de prazos jurídicos aprovados.
-- [x] Nenhuma operação destrutiva ocorre ao registrar um pedido.
-- [ ] Teste integrado com Auth real e revisão independente de segurança.
-- [ ] Exportar futuros domínios à medida que forem implementados.
-- [ ] Exclusão com análise de retenção e legal hold.
-- [ ] Trilha de auditoria completa para operações administrativas.
+## Fora de escopo
+- Provisionamento automático dos papéis administrativos.
+- Exclusão, anonimização, revogação de marketplace ou jobs de retenção.
+- Implementação final de preservação do aceite legal até decisão e revisão jurídica separadas.
