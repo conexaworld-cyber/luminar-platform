@@ -63,15 +63,20 @@ Não criar uma linha de conexão com status active sem que um fluxo OAuth oficia
 
 ## Validação
 
-- supabase/tests/seller_catalog.test.sql inclui 48 assertions de existência, RLS, grants, isolamento entre dois workspaces, FKs compostas, unicidade, preço/moeda e append-only.
+- supabase/tests/seller_catalog.test.sql inclui 57 assertions de existência, RLS, grants, isolamento entre dois workspaces, FKs compostas, unicidade, preço/moeda e append-only, contando também as assertions executadas em blocos DO.
 - src/lib/seller-catalog-contracts.ts define validação tipada de entrada para produto e anúncio.
 - tests/unit/seller-catalog-contracts.test.ts cobre normalização e rejeição de payload inválido.
-- O workflow atual de CI executa TypeScript, ESLint, Vitest, build e Playwright; ele ainda não executa pgTAP. A execução de pgTAP deve ser registrada separadamente, sem afirmar que passou quando não tiver sido executada.
+- A workflow independente .github/workflows/database-tests.yml executa a stack local, reset de migrações e pgTAP com CLI pinada. A aprovação ainda depende de uma execução concluída no GitHub Actions.
 
 ## Próximas decisões
 
-1. Selecionar CLI e estratégia de banco local/CI para executar pgTAP automaticamente.
+1. Acompanhar a primeira execução da workflow local e corrigir qualquer falha de bootstrap/migração antes de ativar operações.
 2. Definir private schema e KMS/secret manager para credenciais de marketplace.
 3. Confirmar o contrato OAuth e permissões oficiais de cada conector antes de criar conexões reais.
 4. Implementar autorização server-side e operações idempotentes de importação/upsert.
 5. Definir retenção de catálogo, histórico e dados externos antes de liberar exclusão.
+
+
+## Gate CI do banco
+
+A execução automatizada de pgTAP está preparada em `.github/workflows/database-tests.yml`, usando CLI 3.6.0 e PostgreSQL local 17. A aprovação da migration depende de uma execução verde dessa workflow; o banco hospedado permanece intocado.
