@@ -40,10 +40,10 @@ Implementado nesta etapa: seleção do tipo de solicitação, validação server
 - Não exibir prazos que não estejam formalmente aprovados.
 
 ## Critérios de aceite futuros
-- [ ] Usuário consegue consultar apenas solicitações próprias.
+- [x] Usuário consegue consultar apenas solicitações próprias (RLS).
 - [ ] Identidade verificada antes de exportar ou excluir.
 - [ ] Exportação contém apenas dados do titular e metadados explicativos.
 - [ ] Exclusão mostra prévia de categorias e retenções aplicáveis.
 - [ ] Legal hold impede somente os itens afetados, não bloqueia toda a conta sem justificativa.
-- [ ] Logs de execução não incluem tokens, conteúdo exportado ou PII desnecessária.
+- [x] Logs de execução não incluem tokens, conteúdo exportado ou PII desnecessária; intake não registra texto livre.\n- [ ] Toda ação tem trilha de auditoria completa (ainda pendente).
 - [ ] Toda ação tem idempotência e trilha de auditoria.
