@@ -147,7 +147,7 @@ select extensions.ok(
   'Privacy Notice is stored as acknowledged, not as blanket consent'
 );
 
-select extensions.throws_ok($insert into public.user_legal_acceptances (
+select extensions.throws_ok($$insert into public.user_legal_acceptances (
       user_id, document_version_id, action_type, locale
     )
     select
@@ -159,7 +159,7 @@ select extensions.throws_ok($insert into public.user_legal_acceptances (
     where document_type = 'terms_of_use'
       and status = 'published'
       and is_current = true;
-$, '42501', 'user A cannot insert legal acceptance rows directly');
+$$, '42501', 'user A cannot insert legal acceptance rows directly');
 
 select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000004', true);
 
@@ -193,7 +193,7 @@ select extensions.is(
   'user B can read only their own acknowledgement records'
 );
 
-select extensions.throws_ok($insert into public.user_legal_acceptances (
+select extensions.throws_ok($$insert into public.user_legal_acceptances (
       user_id, document_version_id, action_type, locale
     )
     select
@@ -205,7 +205,7 @@ select extensions.throws_ok($insert into public.user_legal_acceptances (
     where document_type = 'terms_of_use'
       and status = 'published'
       and is_current = true;
-$, '42501', 'user B cannot insert acceptance rows for user A');
+$$, '42501', 'user B cannot insert acceptance rows for user A');
 
 select * from extensions.finish();
 rollback;

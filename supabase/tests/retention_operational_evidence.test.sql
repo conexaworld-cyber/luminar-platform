@@ -99,7 +99,7 @@ select extensions.is(
 
 set local role service_role;
 
-select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, review_of_event_id, decision_reference
     ) values (
@@ -131,7 +131,7 @@ select extensions.is(
 
 set local role service_role;
 
-select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, review_of_event_id, decision_reference
     ) values (
@@ -162,7 +162,7 @@ select extensions.is(
   'a newer submission supersedes the prior validated revision until separately reviewed'
 );
 
-select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, accountable_owner_user_id,
       evidence_reference, evidence_sha256, valid_until
@@ -175,7 +175,7 @@ select extensions.throws_ok($insert into public.data_retention_operational_evide
       pg_catalog.clock_timestamp() + interval '30 days'
     );$, '55000', 'a pending prior revision blocks another submission');
 
-select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, review_of_event_id, decision_reference
     ) values (
@@ -185,7 +185,7 @@ select extensions.throws_ok($insert into public.data_retention_operational_evide
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-OLD'
     );$, '22023', 'a superseded revision cannot receive a late decision');
 
-select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, accountable_owner_user_id,
       evidence_reference, evidence_sha256, valid_until
@@ -198,7 +198,7 @@ select extensions.throws_ok($insert into public.data_retention_operational_evide
       pg_catalog.clock_timestamp() + interval '30 days'
     );$, '42501', 'only privacy operators can submit evidence');
 
-select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, accountable_owner_user_id,
       evidence_reference, evidence_sha256, valid_until
@@ -211,11 +211,11 @@ select extensions.throws_ok($insert into public.data_retention_operational_evide
       pg_catalog.clock_timestamp() + interval '30 days'
     );$, '23514', 'evidence references must use controlled identifiers rather than URLs');
 
-select extensions.throws_ok($update public.data_retention_operational_evidence_events
+select extensions.throws_ok($$update public.data_retention_operational_evidence_events
     set evidence_reference='TEST-MUTATED'
     where id='c1000000-0000-4000-8000-000000000001';$, '42501', 'service role cannot update append-only operational evidence');
 
-select extensions.throws_ok($delete from public.data_retention_operational_evidence_events
+select extensions.throws_ok($$delete from public.data_retention_operational_evidence_events
     where id='c1000000-0000-4000-8000-000000000001';$, '42501', 'service role cannot delete append-only operational evidence');
 
 select extensions.is(

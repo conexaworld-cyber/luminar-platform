@@ -74,7 +74,7 @@ select public.apply_privacy_request_review(
   'privacy_operator',
   'request_legal_review'
 );
-select extensions.throws_ok($select public.apply_privacy_request_review(
+select extensions.throws_ok($$select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',
@@ -132,14 +132,14 @@ select extensions.ok(
 );
 
 set local role service_role;
-select extensions.throws_ok($select public.apply_privacy_request_review(
+select extensions.throws_ok($$select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',
       'authorize_manual_fulfillment'
      );$, '42501', 'deletion manual authorization is blocked at the database layer');
 
-select extensions.throws_ok($select public.apply_privacy_request_review(
+select extensions.throws_ok($$select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',

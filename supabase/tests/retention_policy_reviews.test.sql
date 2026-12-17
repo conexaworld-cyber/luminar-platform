@@ -113,7 +113,7 @@ select extensions.is(
 );
 
 set local role service_role;
-select extensions.throws_ok($insert into public.data_retention_policy_review_events (
+select extensions.throws_ok($$insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
       data_category, system_area, processing_purpose, retention_trigger,
       retention_period_days, disposition, legal_basis_reference, approval_reference
@@ -126,7 +126,7 @@ select extensions.throws_ok($insert into public.data_retention_policy_review_eve
     from public.data_retention_policy_registry
     where policy_key = 'legal_acceptance_evidence';$, '22023', 'policy revision cannot skip a revision number');
 
-select extensions.throws_ok($insert into public.data_retention_policy_review_events (
+select extensions.throws_ok($$insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
       data_category, system_area, processing_purpose, retention_trigger,
       legal_basis_reference, approval_reference
@@ -139,7 +139,7 @@ select extensions.throws_ok($insert into public.data_retention_policy_review_eve
     from public.data_retention_policy_registry
     where policy_key = 'legal_acceptance_evidence';$, '23514', 'ordinary privacy operator cannot author a retention policy review');
 
-select extensions.throws_ok($insert into public.data_retention_policy_review_events (
+select extensions.throws_ok($$insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
       data_category, system_area, processing_purpose, retention_trigger,
       retention_period_days, disposition, legal_basis_reference,
