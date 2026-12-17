@@ -19,22 +19,37 @@ export default async function RetentionPolicyAdminPage() {
         access={context.status}
         policies={[]}
         readinessReport={null}
+        operationalEvidence={[]}
         canRecordReview={false}
+        canSubmitOperationalEvidence={false}
+        canValidateOperationalEvidence={false}
+        operationalEvidenceHistoryAvailable={false}
       />
     );
   }
-  if (!context.permissions.canRecordLegalReview) {
+  if (!context.permissions.canAccessQueue) {
     return (
       <RetentionPolicyAdminConsole
         access="forbidden"
         policies={[]}
         readinessReport={null}
+        operationalEvidence={[]}
         canRecordReview={false}
+        canSubmitOperationalEvidence={false}
+        canValidateOperationalEvidence={false}
+        operationalEvidenceHistoryAvailable={false}
       />
     );
   }
 
-  const [policyResult, reviewResult, sourceCountResult, archiveCountResult] = await Promise.all([
+  const [
+    policyResult,
+    reviewResult,
+    sourceCountResult,
+    archiveCountResult,
+    currentEvidenceResult,
+    evidenceEventsResult
+  ] = await Promise.all([
     context.admin.from("data_retention_policy_registry")
       .select("policy_key, data_category, system_area, processing_purpose, retention_trigger")
       .order("policy_key", { ascending: true }).limit(50),
@@ -44,7 +59,13 @@ export default async function RetentionPolicyAdminPage() {
     context.admin.from("user_legal_acceptances")
       .select("id", { count: "exact", head: true }),
     context.admin.from("legal_acceptance_evidence_archive")
-      .select("id", { count: "exact", head: true })
+      .select("id", { count: "exact", head: true }),
+    context.admin.from("data_retention_operational_evidence_current")
+      .select("submission_event_id, policy_key, evidence_key, attestation_revision, accountable_owner_user_id, evidence_reference, evidence_sha256, valid_until, submitted_at, current_status, decision_event_id, reviewer_user_id, reviewer_role, decision_reference, reviewed_at")
+      .order("policy_key", { ascending: true }).order("evidence_key", { ascending: true }).limit(100),
+    context.admin.from("data_retention_operational_evidence_events")
+      .select("id, policy_key, evidence_key, attestation_revision, event_type, actor_user_id, actor_role, accountable_owner_user_id, evidence_reference, evidence_sha256, valid_until, review_of_event_id, decision_reference, created_at", { count: "exact" })
+      .order("created_at", { ascending: false }).limit(500)
   ]);
 
   if (policyResult.error) {
@@ -53,7 +74,11 @@ export default async function RetentionPolicyAdminPage() {
         access="schema_unavailable"
         policies={[]}
         readinessReport={null}
+        operationalEvidence={[]}
         canRecordReview={false}
+        canSubmitOperationalEvidence={false}
+        canValidateOperationalEvidence={false}
+        operationalEvidenceHistoryAvailable={false}
       />
     );
   }
@@ -64,10 +89,20 @@ export default async function RetentionPolicyAdminPage() {
     const latestReview = latestReviews.find((review) => review.policy_key === policy.policy_key);
     return { ...policy, latestReview: latestReview ?? null };
   });
+  const operationalEvidenceHistoryAvailable =
+    !currentEvidenceResult.error && !evidenceEventsResult.error;
+  const operationalEvidence = operationalEvidenceHistoryAvailable
+    ? currentEvidenceResult.data ?? []
+    : [];
+  const evidenceEvents = operationalEvidenceHistoryAvailable
+    ? evidenceEventsResult.data ?? []
+    : [];
 
   const readinessReport = buildRetentionReadinessReport({
     policies: policyResult.data ?? [],
     latestReviews,
+    operationalEvidence,
+    operationalEvidenceHistoryAvailable,
     archiveSchemaAvailable: !archiveCountResult.error,
     acceptanceLedgerAvailable: !sourceCountResult.error,
     sourceAcceptanceCount: sourceCountResult.error ? null : sourceCountResult.count,
@@ -79,7 +114,15 @@ export default async function RetentionPolicyAdminPage() {
       access={reviewHistoryAvailable ? "ready" : "review_history_unavailable"}
       policies={policies}
       readinessReport={readinessReport}
-      canRecordReview={reviewHistoryAvailable}
+      operationalEvidence={evidenceEvents}
+      canRecordReview={reviewHistoryAvailable && context.permissions.canRecordLegalReview}
+      canSubmitOperationalEvidence={
+        operationalEvidenceHistoryAvailable && context.permissions.canManageRequests
+      }
+      canValidateOperationalEvidence={
+        operationalEvidenceHistoryAvailable && context.permissions.canValidateOperationalEvidence
+      }
+      operationalEvidenceHistoryAvailable={operationalEvidenceHistoryAvailable}
     />
   );
 }
