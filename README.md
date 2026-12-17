@@ -15,6 +15,7 @@ Marketplaces previstos: Shopee, Mercado Livre, Amazon, SHEIN e AliExpress Brasil
 
 - Muita capacidade por trás. Pouca complexidade na frente.
 - Interface clean, objetiva, responsiva e progressiva.
+- Luminar tem direção visual própria: branco, neutros, hierarquia tipográfica clara e acento violeta.
 - Monólito modular TypeScript no início.
 - Segredos, autorização, créditos e regras financeiras somente no backend.
 - Tarefas longas processadas por filas e workers.
@@ -25,16 +26,60 @@ Marketplaces previstos: Shopee, Mercado Livre, Amazon, SHEIN e AliExpress Brasil
 
 Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supabase/PostgreSQL, Supabase Queues, workers, n8n, Cloudflare, Sentry, PostHog, Vitest e Playwright. Rust será adotado somente quando medições justificarem.
 
-## Desenvolvimento
-
-Consulte:
+## Documentação principal
 
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Estado do desenvolvimento](docs/DEVELOPMENT_STATUS.md)
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
+- [Open Design — Luminar Core](docs/OPEN_DESIGN_LUMINAR_CORE.md)
+- [Open Design — Catálogo de Produtos do Seller](docs/OPEN_DESIGN_SELLER_CATALOG.md)
+- [Plano ECC — Catálogo de Produtos do Seller](docs/PLANS/FEATURE-SELLER-CATALOG.md)
+- [ADR-0009 — modelo canônico do Catálogo Seller](docs/ADR/0009-canonical-seller-catalog.md)
+- [Testes de banco e pgTAP](docs/DATABASE_TESTING.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
+- [Integração Supabase Auth](docs/AUTH_INTEGRATION.md)
+- [Open Design — aceite legal](docs/OPEN_DESIGN_LEGAL-CONSENT.md)
+- [Plano ECC — aceite legal](docs/PLANS/FEATURE-LEGAL-CONSENT.md)
+- [Minuta interna dos Termos](docs/legal/TERMS_OF_USE_DRAFT.txt)
+- [Minuta interna da Política de Privacidade](docs/legal/PRIVACY_NOTICE_DRAFT.txt)
+- [Open Design — Garimpo Afiliado/Shopee](docs/OPEN_DESIGN_SHOPEE-GARIMPO.md)
+- [Plano ECC — Garimpo Afiliado/Shopee](docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md)
 
-## Estado
+### Identidade, dados e segurança
 
-Fundação documental inicial. Integrações, autenticação, banco, filas e funcionalidades ainda precisam ser implementadas e testadas.
+- [Modelo de dados e ERD](docs/DATA_MODEL.md)
+- [Identidade, workspaces e acesso](docs/IDENTITY_AND_ACCESS.md)
+- [Matriz de grants e RLS](docs/RLS_POLICY_MATRIX.md)
+- [Threat model](docs/SECURITY_THREAT_MODEL.md)
+- [ADR-0003 — proteção de credenciais marketplace](docs/ADR-0003-MARKETPLACE-CREDENTIALS.md)
+- [ADR-0004 — provisionamento do workspace pessoal](docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md)
+- [Guardrails atuais de Supabase](docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md)
+- [Bootstrap do banco de dados](docs/DATABASE_BOOTSTRAP.md)
+- [Governança de retenção e prontidão](docs/RETENTION_RELEASE_READINESS.md)
+- [Histórico de revisão jurídica de retenção](docs/RETENTION_POLICY_REVIEW_HISTORY.md)
+- [Provisionamento controlado dos papéis administrativos](docs/PRIVACY_ADMIN_ROLE_PROVISIONING.md)
+- [ADR-0008 — registro operacional de evidências](docs/ADR/0008-versioned-operational-retention-evidence.md)
 
-**Deploys não fazem parte desta etapa.**
+## Estado atual
+
+- Home e entradas para Seller/Afiliado implementadas.
+- Shell compartilhado para Seller e Afiliado implementado com navegação responsiva, alternância entre hubs e indicação da seção ativa.
+- Garimpo Shopee integrado ao shell do Afiliado, mantendo o estado explícito de conexão pendente.
+- Catálogo inicial do Seller em /seller/products, com busca por nome/SKU, filtros por marketplace e status, e estados vazios sem produtos de demonstração.
+- Modelo de dados canônico Seller versionado no branch: conexões sem tokens, produtos canônicos, anúncios por conexão e histórico de sincronização; RLS por membership ativa, leitura autenticada e escrita somente server-side. A migração ainda não foi aplicada ao Supabase live.
+- Contratos Zod para produto e anúncio e testes unitários adicionados; teste pgTAP com 57 assertions versionado.
+- Workflow independente de migrações e pgTAP usa Supabase CLI 3.6.0 fixada, PostgreSQL local 17 e não acessa projetos hospedados.
+- Os hubs exibem explicitamente estados de prévia, conexão não configurada e módulos em desenvolvimento; não há métricas comerciais simuladas.
+- Fluxos de cadastro, login, recuperação e onboarding conectados a server actions Supabase atrás de flags desligadas por padrão.
+- Catálogo legal versionado e histórico append-only de aceite/ciência implementados; os documentos atuais são minutas draft, não vigentes.
+- Primeira tela responsiva do Garimpo Shopee integrada ao workspace do Afiliado; permanece prévia, não integração ativa.
+- Contrato de domínio define origem, período, moeda e prontidão das evidências, sem score ou ranking.
+- Projeto Supabase novo em São Paulo foi criado; profiles, workspaces e memberships iniciais estão implantados com RLS e grants mínimos.
+- SSR/Auth implementados atrás de LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false; SMTP e redirects ainda não foram configurados.
+- Cadastro exige duas confirmações independentes (Termos e ciência da Política); o registro é server-side e o Auth real segue bloqueado até revisão jurídica, SMTP e redirects.
+- Nenhum e-mail real foi enviado ou testado.
+- Nenhum deploy foi realizado nesta etapa.
+
+**Deploy exige autorização expressa. O projeto legado permanece intocado.**

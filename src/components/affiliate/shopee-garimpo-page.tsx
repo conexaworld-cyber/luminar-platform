@@ -1,0 +1,76 @@
+import Link from "next/link";
+import { ArrowUpRight, BarChart3, CircleAlert, CircleDollarSign, ShieldCheck, UsersRound } from "lucide-react";
+import { WorkspaceShell } from "@/components/workspace-shell";
+import styles from "./shopee-garimpo-page.module.css";
+
+const signals = [
+  { title: "Vendas recentes", description: "Volume no período informado pela fonte, com data de atualização visível.", detail: "Período e volume ainda não disponíveis", icon: BarChart3 },
+  { title: "Comissão", description: "Taxa percentual ou valor por venda, sempre com moeda e regra identificadas.", detail: "Comissão ainda não disponível", icon: CircleDollarSign },
+  { title: "Concorrência", description: "Quantidade de afiliados divulgando o produto, conforme definição validada.", detail: "Concorrência ainda não disponível", icon: UsersRound }
+];
+
+export function ShopeeGarimpoPage() {
+  return (
+    <WorkspaceShell hub="affiliate" activeItem="garimpo">
+      <main className={styles.page}>
+        <div className={styles.content}>
+          <nav className="mb-6 flex items-center gap-2 text-xs text-neutral-400" aria-label="Navegação estrutural">
+            <Link href="/affiliate" className="hover:text-violet-700">Afiliado</Link>
+            <span aria-hidden="true">/</span><span>Shopee</span><span aria-hidden="true">/</span>
+            <span className="font-semibold text-neutral-700">Garimpo</span>
+          </nav>
+          <section className={styles.hero} aria-labelledby="garimpo-title">
+            <div className={styles.heroCopy}>
+              <div className={styles.eyebrow}><span className={styles.marketplaceMark} aria-hidden="true" />LUMINAR AFILIADO <span aria-hidden="true">/</span> SHOPEE</div>
+              <h1 id="garimpo-title">Garimpo de produtos</h1>
+              <p>Encontre oportunidades cruzando vendas recentes, comissão e concorrência entre afiliados. Cada sinal precisa ter origem e período claros.</p>
+            </div>
+            <div className={styles.statusBadge}><span className={styles.statusDot} aria-hidden="true" />Preparando integração</div>
+          </section>
+          <section className={styles.connectionPanel} aria-labelledby="connection-title">
+            <div className={styles.connectionIcon}><CircleAlert size={20} aria-hidden="true" /></div>
+            <div className={styles.connectionCopy}>
+              <h2 id="connection-title">A conexão oficial ainda não está configurada</h2>
+              <p>O Garimpo será habilitado quando a conexão autorizada da Shopee estiver pronta e os campos disponíveis forem validados. Nenhuma consulta ou métrica está sendo simulada nesta tela.</p>
+            </div>
+            <span className={styles.connectionState}>Aguardando configuração</span>
+          </section>
+          <section className={styles.signalsSection} aria-labelledby="signals-title">
+            <div className={styles.sectionHeading}>
+              <div>
+                <p className={styles.sectionEyebrow}>CRITÉRIOS DO GARIMPO</p>
+                <h2 id="signals-title">O que vamos analisar</h2>
+                <p className={styles.sectionDescription}>Os três sinais fundamentais para avaliar uma oportunidade de divulgação.</p>
+              </div>
+              <span className={styles.signalCount}>03 sinais</span>
+            </div>
+            <div className={styles.signalGrid}>
+              {signals.map(({ title, description, detail, icon: Icon }, index) => (
+                <article className={styles.signalCard} key={title}>
+                  <div className={styles.signalCardTop}>
+                    <span className={styles.signalIcon}><Icon size={19} aria-hidden="true" /></span>
+                    <span className={styles.signalIndex}>0{index + 1}</span>
+                  </div>
+                  <h3>{title}</h3><p>{description}</p>
+                  <div className={styles.signalFooter}><span className={styles.pendingDot} aria-hidden="true" />{detail}</div>
+                </article>
+              ))}
+            </div>
+          </section>
+          <section className={styles.principlesPanel} aria-labelledby="principles-title">
+            <div className={styles.principlesIcon}><ShieldCheck size={19} aria-hidden="true" /></div>
+            <div>
+              <h2 id="principles-title">Transparência antes da recomendação</h2>
+              <p>Não vamos transformar dado ausente em zero, nem criar uma pontuação sem explicar sua composição. Período, comissão, origem e atualização estarão visíveis quando a fonte autorizada fornecer essas informações.</p>
+            </div>
+            <Link href="/affiliate" className={styles.textLink}>Ver ambiente Afiliado <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </section>
+          <footer className={styles.footer}>
+            <span>Luminar · Inteligência para decisões melhores.</span>
+            <span>Shopee é uma marca de seu respectivo titular.</span>
+          </footer>
+        </div>
+      </main>
+    </WorkspaceShell>
+  );
+}

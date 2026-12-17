@@ -1,0 +1,53 @@
+.panel { margin-top: 18px; border: 1px solid #e8e6f1; border-radius: 14px; padding: 22px; background: #fff; }
+.header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.eyebrow { margin: 0 0 5px; color: #6558d3; font-size: 8px; font-weight: 750; letter-spacing: .14em; }
+.header h2 { margin: 0 0 7px; font-size: 18px; letter-spacing: -.035em; }
+.header p:not(.eyebrow) { max-width: 700px; margin: 0; color: #737373; font-size: 11px; line-height: 1.7; }
+.status { flex: none; border-radius: 99px; padding: 6px 10px; background: #f5f1e9; color: #806333; font-size: 9px; font-weight: 750; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 18px; padding: 14px 0; border-top: 1px solid #eee; border-bottom: 1px solid #eee; }
+.stats div { display: flex; flex-direction: column; gap: 5px; }
+.stats span { color: #777; font-size: 9px; }
+.stats strong { font-size: 17px; }
+.notice { margin-top: 16px; border: 1px solid #e7e2f3; border-radius: 9px; padding: 14px; background: #fbfaff; }
+.notice strong { font-size: 11px; }
+.notice p { margin: 6px 0 0; color: #777; font-size: 10px; line-height: 1.65; }
+.form { display: grid; gap: 12px; margin-top: 16px; border-bottom: 1px solid #eee; padding-bottom: 18px; }
+.form h3, .currentList h3 { margin: 0; font-size: 13px; }
+.fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px; }
+.form label, .reviewForm label { display: grid; gap: 5px; color: #444; font-size: 10px; font-weight: 650; }
+.form input, .form select, .reviewForm input, .reviewForm select { min-height: 36px; width: 100%; border: 1px solid #ddd; border-radius: 7px; padding: 8px 10px; background: #fff; color: #222; font: inherit; font-size: 10px; }
+.hint, .readOnly, .muted { margin: 0; color: #858585; font-size: 9px; line-height: 1.65; }
+.form button, .reviewForm button { justify-self: start; min-height: 34px; border: 1px solid #6558d3; border-radius: 7px; padding: 0 13px; background: #6558d3; color: #fff; font-size: 10px; font-weight: 700; cursor: pointer; }
+.form button:disabled, .reviewForm button:disabled { opacity: .55; cursor: wait; }
+.feedback { margin: 0; color: #5145a5; font-size: 10px; line-height: 1.6; }
+.readOnly { margin-top: 14px; }
+.currentList { display: grid; gap: 9px; margin-top: 18px; }
+.category { border: 1px solid #ededed; border-radius: 9px; padding: 11px; }
+.category summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; list-style-position: inside; }
+.category summary > span { display: grid; gap: 3px; }
+.category summary strong { font-size: 10px; }
+.category summary small { color: #858585; font-size: 8px; }
+.checkList { display: grid; gap: 8px; margin-top: 12px; }
+.check { border-top: 1px solid #f0f0f0; padding-top: 10px; }
+.checkHeading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.checkHeading strong { font-size: 10px; }
+.validated, .pending { flex: none; border-radius: 99px; padding: 5px 8px; background: #edf6f0; color: #326846; font-size: 8px; font-weight: 750; }
+.pending { background: #f5f1e9; color: #806333; }
+.metadata { display: grid; gap: 4px; margin-top: 7px; color: #7c7c7c; font-size: 9px; line-height: 1.55; }
+.metadata code { overflow-wrap: anywhere; color: #666; font-size: 8px; }
+.reviewForm { display: grid; grid-template-columns: minmax(120px,.6fr) minmax(160px,1fr) auto; align-items: end; gap: 9px; margin-top: 10px; border: 1px solid #e7e3f3; border-radius: 8px; padding: 10px; background: #fcfbff; }
+.history { margin-top: 18px; border-top: 1px solid #eee; padding-top: 14px; }
+.history summary { color: #333; font-size: 10px; font-weight: 700; cursor: pointer; }
+.history ol { display: grid; gap: 9px; margin: 12px 0 0; padding-left: 18px; }
+.history li { padding-left: 3px; }
+.history li div { display: grid; gap: 3px; }
+.history li strong { font-size: 10px; }
+.history li span, .history li small { color: #808080; font-size: 8px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .panel { padding: 16px; }
+  .header { flex-direction: column; }
+  .stats, .fields { grid-template-columns: 1fr; }
+  .category summary { align-items: flex-start; flex-direction: column; }
+  .checkHeading { align-items: flex-start; flex-direction: column; }
+  .reviewForm { grid-template-columns: 1fr; }
+}

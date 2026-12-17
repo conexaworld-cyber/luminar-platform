@@ -1,0 +1,70 @@
+.page {
+  min-height: 100svh;
+  background: #fafafa;
+  color: #171717;
+}
+.header {
+  min-height: 72px;
+  padding: 0 max(24px, calc((100vw - 1120px) / 2));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #ededed;
+  background: #fff;
+}
+.brand { font-size: 24px; font-weight: 750; letter-spacing: -.08em; }
+.brand span { color: #6558d3; }
+.backLink { color: #686868; font-size: 12px; font-weight: 650; }
+.content { width: min(1000px, calc(100% - 40px)); margin: 0 auto; padding: 42px 0 80px; }
+.eyebrow, .sectionEyebrow { color: #6558d3; font-size: 9px; font-weight: 750; letter-spacing: .14em; }
+.title { margin: 8px 0 12px; font-size: clamp(30px, 4vw, 38px); line-height: 1.08; letter-spacing: -.055em; }
+.intro { color: #707070; font-size: 13px; line-height: 1.7; }
+.panel, .notice, .card, .summary { margin-top: 16px; border: 1px solid #e8e8e8; border-radius: 12px; padding: 20px; background: #fff; }
+.notice { border-color: #e2dff0; background: #fbfaff; }
+.notice strong { font-size: 13px; }
+.notice p { margin: 8px 0 0; color: #67627a; font-size: 11px; line-height: 1.7; }
+.notice a { display: inline-block; margin-top: 10px; color: #5145b8; font-size: 11px; font-weight: 700; }
+.summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.summary div { display: flex; flex-direction: column; gap: 7px; }
+.summary span { color: #777; font-size: 10px; }
+.summary strong { font-size: 16px; }
+.queue { display: grid; gap: 14px; margin-top: 18px; }
+.card { margin: 0; padding: 20px; }
+.cardHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.cardHeader h2 { margin: 0 0 7px; font-size: 17px; letter-spacing: -.03em; }
+.sectionEyebrow { margin: 0 0 7px; font-size: 8px; overflow-wrap: anywhere; }
+.meta { margin: 5px 0; color: #858585; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.status { flex: none; border-radius: 99px; padding: 6px 10px; background: #f2f0f8; color: #5145a5; font-size: 10px; font-weight: 700; }
+.warning { margin: 16px 0 0; border-left: 3px solid #d8b56c; padding: 10px 12px; background: #fffaf0; color: #6c5834; font-size: 11px; line-height: 1.7; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.actions button, .inlineForm button, .legalForm button {
+  min-height: 36px; border: 1px solid #6558d3; border-radius: 7px; padding: 0 12px;
+  background: #6558d3; color: #fff; font-size: 10px; font-weight: 700; cursor: pointer;
+}
+.actions button:disabled, .inlineForm button:disabled, .legalForm button:disabled { opacity: .55; cursor: wait; }
+.inlineForm, .legalForm { display: grid; gap: 11px; width: 100%; margin-top: 10px; }
+.inlineForm label, .legalForm label { display: grid; gap: 5px; color: #444; font-size: 10px; font-weight: 650; }
+.inlineForm select, .legalForm select, .legalForm input {
+  min-height: 38px; width: 100%; border: 1px solid #ddd; border-radius: 7px; padding: 0 10px;
+  background: #fff; color: #222; font: inherit; font-size: 11px;
+}
+.legalForm { margin-top: 16px; border: 1px solid #e7e3f1; border-radius: 9px; padding: 16px; background: #fcfbff; }
+.legalForm h3, .timeline h3 { margin: 0; font-size: 13px; }
+.legalForm p { margin: 0; color: #777; font-size: 10px; line-height: 1.7; }
+.feedback { margin: 12px 0 0; color: #5145a5; font-size: 11px; line-height: 1.6; }
+.timeline { margin-top: 18px; border-top: 1px solid #eee; padding-top: 15px; }
+.timeline ol { display: grid; gap: 10px; margin: 12px 0 0; padding: 0 0 0 17px; }
+.timeline li { padding-left: 2px; color: #777; font-size: 10px; line-height: 1.6; }
+.timeline li strong, .timeline li span, .timeline li small { display: block; }
+.timeline li strong { color: #333; font-size: 10px; }
+.timeline li small { margin-top: 3px; color: #999; }
+.empty { margin: 0; color: #777; font-size: 12px; }
+@media (max-width: 640px) {
+  .header { min-height: 64px; padding: 0 20px; }
+  .content { padding: 30px 0 60px; }
+  .card, .panel, .notice, .summary { padding: 16px; }
+  .summary { grid-template-columns: 1fr; }
+  .cardHeader { flex-direction: column; }
+}
+
+.backLinkGroup { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }

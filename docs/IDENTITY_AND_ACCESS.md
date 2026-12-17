@@ -1,0 +1,86 @@
+# Identity, Workspaces and Access Model
+
+Status: proposed architecture with reviewed data-model baseline; no database objects or authentication provider configuration have been deployed.
+
+## Goals
+- One Luminar identity per person.
+- Seller and Affiliate are independent product areas that can be used separately or together.
+- Each hub has independent entitlement, subscription, usage allowance and credit balance.
+- Workspace boundaries support individual use now and team access later.
+- Marketplace authorization is scoped to a workspace, marketplace, hub and exact capability.
+- Authorization is enforced server-side and by PostgreSQL RLS; hiding UI is never access control.
+
+## Core concepts
+
+### User identity
+Supabase Auth owns credentials, email verification and sessions. The application references the immutable Auth user UUID as the identity key. Profile data is application data, not an authorization source.
+
+Never authorize from user-editable profile metadata or client-supplied role/hub values. The email remains in Auth as the canonical login address.
+
+### Workspace
+A workspace is the tenant boundary for business data. On first verified onboarding, one personal workspace is provisioned automatically for the user. The schema supports multiple workspaces and future team membership without creating separate accounts.
+
+The first release creates only personal workspaces. Team workspaces, invitations and role management are deferred.
+
+### Membership
+workspace_members links user_id to workspace_id, with constrained roles owner, admin, analyst or member and a lifecycle status. A user may belong to multiple workspaces later.
+
+The initial personal workspace has one active owner membership. Browser clients cannot freely create memberships, promote themselves or transfer ownership.
+
+### Hub preference, entitlement and subscription
+The onboarding choice seller, affiliate or both is a starting preference only. It is not a subscription and grants no paid access.
+
+Represent Seller and Affiliate as distinct product identifiers. Each hub has its own subscription and effective entitlement. A user may subscribe to one or both. Access to one hub never implies access to the other.
+
+Subscription and entitlement state is trusted backend data. Provider webhooks are signature-verified, deduplicated and processed idempotently.
+
+### Usage and credits
+Each hub has its own wallet/allowance and immutable ledger scoped to workspace + hub. Do not share balances across Seller and Affiliate by default. Ledger writes and balance changes are transactional and idempotent. Never trust a balance supplied by the browser.
+
+### Marketplace connections
+A connection is owned by a workspace and explicitly records marketplace, external account, connection status and authorization timestamps. Separate grants record hub and capability scope.
+
+Do not assume a marketplace connection grants every capability or grants access to both hubs. Connector capabilities differ by platform.
+
+OAuth access/refresh tokens and API secrets never appear in ordinary application columns or Data API responses. The credential storage decision is recorded in docs/ADR-0003-MARKETPLACE-CREDENTIALS.md.
+
+## Authorization rules
+1. Resolve the authenticated user from a verified server-side session.
+2. Resolve active workspace membership on the server for every protected operation.
+3. Check the required hub entitlement independently for every hub operation.
+4. Check marketplace connection status and exact capability before calling a connector.
+5. Enforce tenant isolation in RLS on every exposed tenant table.
+6. Use explicit TO authenticated policies plus ownership/membership predicates; authentication alone is not authorization.
+7. For UPDATE policies, use both USING and WITH CHECK to prevent reassignment across tenants.
+8. Keep secret keys and privileged operations server-side.
+9. Treat webhook events and background jobs as untrusted until signature/context/idempotency validation succeeds.
+10. Record security-sensitive changes in an audit trail without logging tokens or other secrets.
+
+## Logical entities
+See docs/DATA_MODEL.md for the ERD, constraints, indexes, table boundaries and transactional operations:
+- profiles
+- workspaces
+- workspace_members
+- hub_subscriptions
+- hub_entitlements
+- marketplace_connections
+- marketplace_connection_grants
+- private.integration_credentials
+- hub_credit_wallets
+- usage_ledger
+- audit_events
+
+## Implementation gate
+- Data classification, ERD and data retention reviewed.
+- Credential envelope-encryption design recorded; concrete KMS/secret manager still needs selection.
+- RLS policies specified per table and operation, including cross-workspace negative tests.
+- Hub entitlement checks tested for Seller-only, Affiliate-only, both and neither.
+- Credit ledger idempotency and concurrency strategy documented.
+- Auth UX states designed for desktop and mobile.
+- A new Supabase project must be created separately; do not connect the legacy project.
+
+## Out of scope for this phase
+- Creating/modifying a Supabase project or applying SQL.
+- Enabling OAuth providers or marketplace API credentials.
+- Payment processing, team invitations and role-management screens.
+- Reusing the legacy project's database, Auth users, secrets or storage.
