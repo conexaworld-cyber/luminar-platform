@@ -220,6 +220,13 @@ select extensions.ok(
   and not has_table_privilege('authenticated','public.data_retention_policy_latest_review','SELECT'),
   'latest retention decisions are not exposed to client roles'
 );
+select extensions.ok(
+  has_table_privilege('service_role','public.data_retention_policy_registry','SELECT')
+  and not has_table_privilege('service_role','public.data_retention_policy_registry','INSERT')
+  and not has_table_privilege('service_role','public.data_retention_policy_registry','UPDATE')
+  and not has_table_privilege('service_role','public.data_retention_policy_registry','DELETE'),
+  'service role receives read-only access to the legacy retention inventory'
+);
 
 select * from extensions.finish();
 rollback;

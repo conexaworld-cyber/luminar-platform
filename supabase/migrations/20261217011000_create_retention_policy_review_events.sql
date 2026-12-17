@@ -101,7 +101,7 @@ begin
     raise exception using errcode = '23514', message = 'review snapshot does not match the registered policy category';
   end if;
 
-  select pg_catalog.coalesce(pg_catalog.max(policy_revision), 0) + 1
+  select coalesce(pg_catalog.max(policy_revision), 0) + 1
   into v_expected_revision
   from public.data_retention_policy_review_events
   where policy_key = new.policy_key;
