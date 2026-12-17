@@ -8,7 +8,6 @@ import {
 } from "@/lib/seller-catalog-contracts";
 
 const productIdSchema = z.string().uuid();
-const workspaceIdSchema = z.string().uuid();
 
 export type SellerCatalogActionResult<T> =
   | { status: "success"; data: T }
