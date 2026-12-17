@@ -10,6 +10,7 @@ const originalAppId = process.env.SHOPEE_AFFILIATE_APP_ID;
 const originalSecret = process.env.SHOPEE_AFFILIATE_APP_SECRET;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   if (originalAppId === undefined) delete process.env.SHOPEE_AFFILIATE_APP_ID;
   else process.env.SHOPEE_AFFILIATE_APP_ID = originalAppId;
@@ -60,7 +61,7 @@ describe("Shopee Affiliate API client", () => {
     expect(init.headers).toMatchObject({
       Authorization: `SHA256 Credential=test-app-id, Timestamp=${timestamp}, Signature=${expectedSignature}`
     });
-    expect(body).toContain('keyword: "fone bluetooth"');
+    expect(JSON.parse(body).query).toContain("keyword: \"fone bluetooth\"");
     expect(body).not.toContain("test-secret");
   });
 
