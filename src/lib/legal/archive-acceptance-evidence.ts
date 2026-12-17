@@ -130,8 +130,27 @@ export async function archiveLegalAcceptanceEvidenceForUser(
       for (const row of data ?? []) existingIds.add(row.source_acceptance_id);
     }
 
+    let alreadyArchivedCount = 0;
+    for (const acceptance of acceptances) {
+      if (!existingIds.has(acceptance.id)) continue;
+      const { data: verification, error: verificationError } = await admin.rpc(
+        "verify_legal_acceptance_evidence_archive",
+        { p_source_acceptance_id: acceptance.id }
+      );
+      if (verificationError || !verification || typeof verification !== "object" ||
+          (verification as { verified?: unknown }).verified !== true) {
+        return {
+          status: "blocked",
+          totalAcceptanceCount: acceptances.length,
+          archivedCount: 0,
+          alreadyArchivedCount,
+          message: "An existing archive record failed independent integrity verification."
+        };
+      }
+      alreadyArchivedCount += 1;
+    }
+
     const pending = acceptances.filter((row) => !existingIds.has(row.id));
-    const alreadyArchivedCount = acceptances.length - pending.length;
     if (pending.length === 0) {
       return {
         status: "complete",
@@ -280,10 +299,26 @@ export async function archiveLegalAcceptanceEvidenceForUser(
       }
 
       const status = (archiveResult as { status?: unknown }).status;
-      if (status === "archived") {
-        archivedCount += 1;
-      } else if (status === "already_archived") {
-        alreadyArchivedCount += 1;
+      if (status === "archived" || status === "already_archived") {
+        const { data: verification, error: verificationError } = await admin.rpc(
+          "verify_legal_acceptance_evidence_archive",
+          { p_source_acceptance_id: acceptance.id }
+        );
+        if (verificationError || !verification || typeof verification !== "object" ||
+            (verification as { verified?: unknown }).verified !== true) {
+          return {
+            status: "blocked",
+            totalAcceptanceCount: acceptances.length,
+            archivedCount,
+            alreadyArchivedCount,
+            message: "A newly archived record failed independent integrity verification."
+          };
+        }
+        if (status === "archived") {
+          archivedCount += 1;
+        } else {
+          alreadyArchivedCount += 1;
+        }
       } else {
         return {
           status: "blocked",
