@@ -36,6 +36,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Open Design — Catálogo de Produtos do Seller](docs/OPEN_DESIGN_SELLER_CATALOG.md)
 - [Plano ECC — Catálogo de Produtos do Seller](docs/PLANS/FEATURE-SELLER-CATALOG.md)
 - [ADR-0009 — modelo canônico do Catálogo Seller](docs/ADR/0009-canonical-seller-catalog.md)
+- [Testes de banco e pgTAP](docs/DATABASE_TESTING.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
 - [Integração Supabase Auth](docs/AUTH_INTEGRATION.md)
@@ -68,7 +69,8 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - Garimpo Shopee integrado ao shell do Afiliado, mantendo o estado explícito de conexão pendente.
 - Catálogo inicial do Seller em /seller/products, com busca por nome/SKU, filtros por marketplace e status, e estados vazios sem produtos de demonstração.
 - Modelo de dados canônico Seller versionado no branch: conexões sem tokens, produtos canônicos, anúncios por conexão e histórico de sincronização; RLS por membership ativa, leitura autenticada e escrita somente server-side. A migração ainda não foi aplicada ao Supabase live.
-- Contratos Zod para produto e anúncio e testes unitários adicionados; teste pgTAP com 48 assertions versionado.
+- Contratos Zod para produto e anúncio e testes unitários adicionados; teste pgTAP com 57 assertions versionado.
+- Workflow independente de migrações e pgTAP usa Supabase CLI 3.6.0 fixada, PostgreSQL local 17 e não acessa projetos hospedados.
 - Os hubs exibem explicitamente estados de prévia, conexão não configurada e módulos em desenvolvimento; não há métricas comerciais simuladas.
 - Fluxos de cadastro, login, recuperação e onboarding conectados a server actions Supabase atrás de flags desligadas por padrão.
 - Catálogo legal versionado e histórico append-only de aceite/ciência implementados; os documentos atuais são minutas draft, não vigentes.
