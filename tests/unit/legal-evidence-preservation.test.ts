@@ -84,7 +84,7 @@ describe("legal acceptance evidence preparation", () => {
 
   it("exports a validated subject fingerprint for the server-only archive worker", () => {
     const expected = createHmac("sha256", secret)
-      .update("luminar:legal-acceptance-evidence:subject:v1\\0", "utf8")
+      .update("luminar:legal-acceptance-evidence:subject:v1\0", "utf8")
       .update(subjectId.toLowerCase(), "utf8")
       .digest("hex");
 
