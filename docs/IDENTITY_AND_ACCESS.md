@@ -93,3 +93,12 @@ A escolha de hub no onboarding é uma preferência de navegação e nunca conced
 Uma operação de marketplace exige, simultaneamente, membership ativa, entitlement vigente do hub, conexão ativa no mesmo workspace e grant explícito para a capability exata. Um grant de Seller não pode ser usado no Affiliate, nem uma capability pode ser inferida de uma conexão ativa. O papel analyst permanece somente leitura para operações server-side.
 
 As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). A tabela de entitlements não possui grants diretos para browser roles. Os webhooks de billing, deduplicação de eventos, catálogo de planos, preços, cotas e créditos continuam pendentes; não foram ativados integrações ou processamentos externos.
+
+
+## Carteira e ledger de créditos (branch-only)
+
+Cada workspace possui uma carteira independente por hub Seller/Affiliate. O saldo é inteiro e separado em disponível e reservado. Uma operação paga primeiro reserva o máximo configurado; ao terminar, o backend captura o custo efetivo e libera o excedente, ou libera toda a reserva se a operação falhar. A concessão de créditos é operação confiável e idempotente; a aplicação nunca aceita saldo, custo ou workspace enviados pelo browser como autoridade.
+
+A autorização de reserva requer membership ativa, entitlement vigente do hub e papel com permissão de escrita. Uma reserva já criada pode ser liquidada mesmo se o entitlement expirar durante o processamento. O ledger é append-only e não expõe leitura/escrita direta pelo browser; a consulta de saldo é uma RPC restrita por membership.
+
+Nenhum catálogo de planos, preço, cota, saldo inicial, custo de geração ou provedor de cobrança foi definido nesta etapa. Esses dados ficam pendentes de decisão comercial.

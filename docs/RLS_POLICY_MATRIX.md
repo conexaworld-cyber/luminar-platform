@@ -131,3 +131,18 @@ As quatro tabelas estão apenas na migração de branch `20261217030000_create_s
 - pgTAP cobre isolamento de hubs/workspaces, expiração, suspensão, grants revogados, conexão inativa e privilégios das tabelas/funções.
 
 Esses objetos permanecem somente na PR/branch; não foram aplicados ao Supabase live.
+
+
+## Incremento branch-only — carteira, reservas e ledger de créditos
+
+| Objeto | RLS | Browser roles | Backend confiável |
+|---|---:|---|---|
+| hub_credit_wallets | Enabled | Sem grants diretos; leitura de saldo por RPC | SELECT; sem DML direto |
+| credit_reservations | Enabled | Sem grants diretos; reserva/liquidação por RPC | SELECT; sem DML direto |
+| usage_ledger | Enabled | Sem grants diretos; sem mutação | SELECT; sem DML direto; triggers bloqueiam UPDATE/DELETE/TRUNCATE |
+
+- `get_hub_credit_balance` retorna somente disponível/reservado após validar `auth.uid()` e membership ativa.
+- `reserve_hub_credits` valida membership, papel não analyst, entitlement efetivo e saldo dentro da mesma transação, com lock na carteira e chave de idempotência.
+- `settle_hub_credit_reservation` captura o custo real ou libera a reserva; reserva em andamento pode ser liquidada após suspensão/expiração do entitlement.
+- `grant_hub_credits` é executável apenas por `service_role`, exige entitlement efetivo e registra grant no ledger atomicamente.
+- Os objetos estão somente na PR/branch; não foram aplicados ao Supabase live.

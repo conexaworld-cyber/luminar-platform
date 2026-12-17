@@ -215,3 +215,19 @@ Migração proposta no branch: supabase/migrations/20261217070000_create_hub_ent
 - O catálogo de planos, preços, créditos e limites ainda não foi definido; nenhum valor foi presumido nesta migration.
 
 As migrations e os testes permanecem no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
+
+
+## Incremento versionado — carteira e ledger de créditos (branch-only)
+
+Migração proposta: `supabase/migrations/20261217080000_create_hub_credit_wallets_and_usage_ledger.sql`.
+
+- `public.hub_credit_wallets` mantém uma carteira por workspace + hub, com saldo disponível e reservado em unidades inteiras de crédito.
+- `public.credit_reservations` registra a pré-autorização necessária antes de executar uma operação de IA ou serviço cobrado.
+- `public.usage_ledger` registra concessão, reserva, captura e liberação; cada evento registra deltas e saldos resultantes e é protegido contra UPDATE, DELETE e TRUNCATE.
+- `grant_hub_credits` é restrita a `service_role`, exige entitlement efetivo e faz concessão idempotente junto com a atualização da carteira e a inserção no ledger.
+- `reserve_hub_credits` exige membership ativa, entitlement do hub e papel diferente de analyst; bloqueia a carteira e grava reserva + ledger na mesma transação.
+- `settle_hub_credit_reservation` captura o consumo efetivo e devolve o saldo não utilizado, ou libera toda a reserva. A liquidação de uma reserva existente continua possível se o entitlement expirar/suspender após a reserva.
+- Browser roles não têm SELECT ou escrita direta nas tabelas; saldos são consultados por RPC que valida a membership.
+- Nenhum valor de plano, cota, preço, saldo inicial ou custo de geração foi fixado. Esses dados dependem do catálogo comercial aprovado.
+
+As tabelas, funções e testes permanecem somente no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
