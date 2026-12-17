@@ -59,7 +59,7 @@ As policies usam a tabela de memberships diretamente e não consultam public.wor
 - `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` gravam somente no workspace autorizado; a atualização também bloqueia o produto alvo com `FOR UPDATE`.
 - O helper antigo de workspace único permanece restrito às assinaturas legadas; as novas Server Actions usam exclusivamente as RPCs com workspace explícito.
 - A policy de leitura de `workspaces` usa `is_current_user_active_workspace_member(uuid)`, predicado `SECURITY DEFINER` sem parâmetro de identidade, evitando recursão RLS e liberando metadados apenas a memberships ativas.
-- O HEAD `6e287b4` concluiu Quality (`50064383167`) e Database Tests (`50064383506`) com sucesso. A seleção explícita de workspace e o CRUD Seller continuam somente no branch; nada foi aplicado ao Supabase hospedado.
+- O HEAD `44fd0e3` concluiu Quality (`50078805272`) com sucesso. A reconstrução local das migrations passou, mas a execução pgTAP (`50078805273`) encontrou erro de sintaxe nos delimitadores dollar-quoted dos testes; a correção está em andamento. Nada foi aplicado ao Supabase hospedado.
 
 ## Fora do escopo
 

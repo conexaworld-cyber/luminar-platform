@@ -107,12 +107,12 @@ select extensions.is(
   'update persists the authorized product patch'
 );
 select extensions.throws_ok(
-  $$select public.create_seller_product('{"title":"Tentativa tenant spoof","workspace_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);$$,
+  $$select$select public.create_seller_product('{"title":"Tentativa tenant spoof","workspace_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);$$,
   '22023', 'Unsupported product field',
   'client cannot select or override workspace_id'
 );
 select extensions.throws_ok(
-  $$select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
+  $$select$select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
   'P0002', 'Product not found in active workspace',
   'user cannot update a product belonging to another workspace'
 );

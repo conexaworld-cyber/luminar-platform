@@ -67,7 +67,7 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 
 ## Próximos gates técnicos
 
-- Confirmar uma execução verde da workflow local de pgTAP com Supabase CLI 3.6.0 fixada; corrigir eventuais falhas de migração antes de liberar o backend.
+- Corrigir os delimitadores dollar-quoted dos testes de workspace e CRUD, executar novamente a reconstrução integral e obter pgTAP verde com Supabase CLI 3.6.0 fixada.
 - Revisar e aprovar a migração antes de aplicá-la em ambiente de desenvolvimento.
 - Implementar autorização server-side por sessão, membership, entitlement Seller e conexão.
 - Selecionar KMS/secret manager e definir schema privado para credenciais OAuth.
@@ -75,11 +75,11 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 - Implementar importação/upsert idempotente, atualização de estoque/preço e sincronização por worker.
 - Adicionar testes de contrato por conector antes de ativar cada marketplace.
 
-## Seleção de workspace — implementação em validação
+## Seleção de workspace — implementação no branch, aguardando pgTAP verde
 
 - Server Action lista os workspaces em que o usuário possui membership ativa.
 - A UI apresenta seletor quando há mais de um workspace e exige escolha explícita.
 - A seleção é persistida em cookie HttpOnly/SameSite; toda operação server-side revalida a associação.
 - A policy de leitura de metadados permite consultar apenas workspaces com membership ativa, usando predicado interno sem recursão RLS.
 - As novas RPCs `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` fazem autorização atômica no banco.
-- A migration `20261217050000_add_explicit_seller_workspace_selection.sql`, a policy de metadados e os testes pgTAP passaram em Database Tests e Quality no HEAD `6e287b4`.
+- A policy de metadados e a migration de seleção de workspace passam na reconstrução local; os testes pgTAP ainda precisam de uma execução verde após corrigir os delimitadores SQL no HEAD `44fd0e3`.
