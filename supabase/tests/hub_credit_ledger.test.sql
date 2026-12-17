@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(45);
+select extensions.plan(46);
 
 select extensions.ok(to_regclass('public.hub_credit_wallets') is not null, 'hub_credit_wallets table exists');
 select extensions.ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.hub_credit_wallets'::regclass), 'hub_credit_wallets has RLS enabled');
@@ -213,6 +213,11 @@ select extensions.is(
   ),
   current_setting('luminar.test.credit_reservation_1')::uuid,
   'repeating the same capture is idempotent'
+);
+select extensions.throws_ok(
+  $select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 25, 1, '62000000-0000-4000-8000-000000000061');$,
+  '22023', 'Credit reservation was already settled',
+  'a settled reservation idempotency key cannot be reused to start the operation again'
 );
 select extensions.throws_ok(
   $$select public.settle_hub_credit_reservation(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', current_setting('luminar.test.credit_reservation_1')::uuid, 'capture', 21);$$,

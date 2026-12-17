@@ -370,6 +370,7 @@ declare
   v_role text;
   v_existing_id uuid;
   v_existing_actor uuid;
+  v_existing_status text;
   v_existing_operation text;
   v_existing_credits bigint;
   v_existing_quantity integer;
@@ -414,14 +415,17 @@ begin
   end if;
 
   -- A retry must belong to the original actor unless made by an owner/admin.
-  select r.id, r.actor_user_id, r.operation_key, r.reserved_credits, r.quantity, r.source_ref
-    into v_existing_id, v_existing_actor, v_existing_operation, v_existing_credits, v_existing_quantity, v_existing_source
+  select r.id, r.actor_user_id, r.status, r.operation_key, r.reserved_credits, r.quantity, r.source_ref
+    into v_existing_id, v_existing_actor, v_existing_status, v_existing_operation, v_existing_credits, v_existing_quantity, v_existing_source
   from public.credit_reservations as r
   where r.workspace_id = p_workspace_id
     and r.hub_id = p_hub_id
     and r.idempotency_key = p_idempotency_key;
 
   if found then
+    if v_existing_status <> 'reserved' then
+      raise exception using errcode = '22023', message = 'Credit reservation was already settled';
+    end if;
     if v_existing_actor is distinct from v_user_id and v_role not in ('owner', 'admin') then
       raise exception using errcode = '42501', message = 'Credit reservation belongs to another workspace member';
     end if;
@@ -450,14 +454,17 @@ begin
   for update;
 
   -- Recheck after the wallet lock to serialize concurrent retries.
-  select r.id, r.actor_user_id, r.operation_key, r.reserved_credits, r.quantity, r.source_ref
-    into v_existing_id, v_existing_actor, v_existing_operation, v_existing_credits, v_existing_quantity, v_existing_source
+  select r.id, r.actor_user_id, r.status, r.operation_key, r.reserved_credits, r.quantity, r.source_ref
+    into v_existing_id, v_existing_actor, v_existing_status, v_existing_operation, v_existing_credits, v_existing_quantity, v_existing_source
   from public.credit_reservations as r
   where r.workspace_id = p_workspace_id
     and r.hub_id = p_hub_id
     and r.idempotency_key = p_idempotency_key;
 
   if found then
+    if v_existing_status <> 'reserved' then
+      raise exception using errcode = '22023', message = 'Credit reservation was already settled';
+    end if;
     if v_existing_actor is distinct from v_user_id and v_role not in ('owner', 'admin') then
       raise exception using errcode = '42501', message = 'Credit reservation belongs to another workspace member';
     end if;

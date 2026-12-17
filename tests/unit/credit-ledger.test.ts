@@ -16,6 +16,8 @@ describe("credit ledger contracts", () => {
     expect(creditOperationKeySchema.safeParse("AI Image").success).toBe(false);
     expect(creditIdempotencyKeySchema.safeParse("short").success).toBe(false);
     expect(creditIdempotencyKeySchema.safeParse("key with spaces").success).toBe(false);
+    expect(creditIdempotencyKeySchema.safeParse("i".repeat(169)).success).toBe(true);
+    expect(creditIdempotencyKeySchema.safeParse("i".repeat(170)).success).toBe(false);
   });
 
   it("requires positive integer credit reservations and bounded quantity", () => {

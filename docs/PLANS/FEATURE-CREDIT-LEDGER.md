@@ -33,3 +33,10 @@ Nenhum plano, preço, cota, saldo inicial, custo de geração ou provedor de bil
 - Integrar a concessão idempotente ao evento de billing verificado quando provedor e política de cobrança forem aprovados.
 - Integrar a reserva/liquidação ao pipeline de geração com custo calculado pelo backend e chave de idempotência por operação.
 - Adicionar reconciliação periódica entre saldo da carteira e soma dos eventos do ledger.
+
+
+## Endurecimento de idempotência
+
+- A repetição de uma chave retorna a reserva original apenas enquanto ela estiver pendente.
+- Uma chave associada a reserva já capturada ou liberada é rejeitada para impedir que a repetição inicie uma segunda operação sem nova reserva.
+- O contrato TypeScript e o limite SQL usam o mesmo máximo de 169 caracteres.
