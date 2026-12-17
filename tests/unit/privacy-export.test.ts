@@ -42,6 +42,26 @@ describe("buildPersonalDataExport", () => {
 
     expect(result.coverage.excluded_not_currently_persisted).toContain("wallets, credits, subscriptions and billing records");
     expect(result.coverage.row_limit_per_collection).toBe(1000);
-    expect(JSON.stringify(result)).not.toContain("password");
+    expect(JSON.stringify(result)).not.toContain("secret-test-value");
+  });
+
+  it("caps large collections and explicitly reports truncation", () => {
+    const workspaces = Array.from({ length: 1001 }, (_, index) => ({
+      id: `workspace-${index}`,
+      created_by: "user-a"
+    }));
+    const result = buildPersonalDataExport(
+      { userId: "user-a", email: null, accountCreatedAt: "2026-01-01T00:00:00.000Z" },
+      {
+        profile: null,
+        ownedWorkspaces: workspaces,
+        memberships: [],
+        legalAcceptances: [],
+        privacyRequests: []
+      }
+    );
+
+    expect(result.data.workspaces_created_by_you).toHaveLength(1000);
+    expect(result.coverage.truncated_collections).toEqual(["workspaces_created_by_you"]);
   });
 });
