@@ -19,7 +19,9 @@ export default async function RetentionPolicyAdminPage() {
         access={context.status}
         policies={[]}
         readinessReport={null}
-        operationalEvidence={[]}
+        operationalEvidenceCurrent={[]}
+        operationalEvidenceEvents={[]}
+        operationalEvidenceEventCount={0}
         canRecordReview={false}
         canSubmitOperationalEvidence={false}
         canValidateOperationalEvidence={false}
@@ -33,7 +35,9 @@ export default async function RetentionPolicyAdminPage() {
         access="forbidden"
         policies={[]}
         readinessReport={null}
-        operationalEvidence={[]}
+        operationalEvidenceCurrent={[]}
+        operationalEvidenceEvents={[]}
+        operationalEvidenceEventCount={0}
         canRecordReview={false}
         canSubmitOperationalEvidence={false}
         canValidateOperationalEvidence={false}
@@ -74,7 +78,9 @@ export default async function RetentionPolicyAdminPage() {
         access="schema_unavailable"
         policies={[]}
         readinessReport={null}
-        operationalEvidence={[]}
+        operationalEvidenceCurrent={[]}
+        operationalEvidenceEvents={[]}
+        operationalEvidenceEventCount={0}
         canRecordReview={false}
         canSubmitOperationalEvidence={false}
         canValidateOperationalEvidence={false}
@@ -114,7 +120,9 @@ export default async function RetentionPolicyAdminPage() {
       access={reviewHistoryAvailable ? "ready" : "review_history_unavailable"}
       policies={policies}
       readinessReport={readinessReport}
-      operationalEvidence={evidenceEvents}
+      operationalEvidenceCurrent={operationalEvidence}
+      operationalEvidenceEvents={evidenceEvents}
+      operationalEvidenceEventCount={evidenceEventsResult.count ?? evidenceEvents.length}
       canRecordReview={reviewHistoryAvailable && context.permissions.canRecordLegalReview}
       canSubmitOperationalEvidence={
         operationalEvidenceHistoryAvailable && context.permissions.canManageRequests
