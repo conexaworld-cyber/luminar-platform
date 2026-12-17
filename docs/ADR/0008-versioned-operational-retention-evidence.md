@@ -1,7 +1,7 @@
 # ADR-0008 — Registro versionado de comprovações operacionais de retenção
 
 - **Status:** Proposto no branch; não aplicado ao Supabase live.
-- **Data:** 2026-12-17
+- **Data:** 2026-12-16
 - **Escopo:** Governança interna de retenção e prontidão para futura revisão da barreira de exclusão.
 
 ## Contexto
