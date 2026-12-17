@@ -99,7 +99,7 @@ Atualizado em 2026-12-16.
 - Papéis administrativos separados: `privacy_operator`, `privacy_evidence_reviewer` e `privacy_legal_reviewer`, todos baseados em `app_metadata` server-managed. O revisor operacional não acessa a fila de solicitações de titulares.
 - Runbook de concessão e revogação: `docs/PRIVACY_ADMIN_ROLE_PROVISIONING.md`. Nenhum claim foi atribuído.
 - pgTAP do ledger operacional: 20/20 assertions, executadas em transação `BEGIN/ROLLBACK`. A tabela e a view foram removidas pelo rollback e não persistiram no banco live.
-- CI Quality #128 passou (TypeScript, ESLint, unit, build, Chromium e E2E) para a implementação inicial do registro. O Quality #135 está sendo executado para as melhorias de relatório, testes e documentação; resultado a confirmar.
+- CI Quality #128 passou integralmente. Quality #135 também passou: TypeScript, ESLint, testes unitários, build de produção, Chromium e E2E. Os arquivos de código, autorização e teste relevantes permanecem idênticos entre o commit executado e o HEAD atual; commits posteriores foram documentais.
 - Supabase live verificado após o teste transacional: dez categorias de retenção presentes; zero aceites no ledger; tabela e view do registro operacional ausentes. As migrações de revisão jurídica, arquivo de aceite e registro operacional ainda não foram aplicadas.
 - Auth permanece desabilitado; SMTP, redirects e secrets de produção não estão liberados. Não há eventos operacionais, aprovações jurídicas ou papéis provisionados.
 - O registro é append-only para os papéis da aplicação, mas não é inviolável contra o administrador/superuser do projeto Supabase. WORM/ancoragem externa independente não faz parte deste incremento.
