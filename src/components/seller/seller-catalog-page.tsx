@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Boxes, CircleAlert, Package, Plus, Search, SlidersHorizontal, Store, X } from "lucide-react";
+import { ArrowRight, Boxes, CircleAlert, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import { createSellerProduct, listSellerProducts, updateSellerProduct } from "@/app/actions/seller-catalog";
-import { getMarketplacesForHub } from "@/lib/marketplaces";
 import {
   filterSellerCatalogItems,
   type SellerCatalogItem,
@@ -63,7 +62,6 @@ function toProductRows(value: unknown[]): ProductRow[] {
 
 export function SellerCatalogPage() {
   const [query, setQuery] = useState("");
-  const [marketplaceId, setMarketplaceId] = useState("all");
   const [status, setStatus] = useState<SellerCatalogStatusFilter>("all");
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,7 +71,6 @@ export function SellerCatalogPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
-  const marketplaces = getMarketplacesForHub("seller");
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -132,14 +129,13 @@ export function SellerCatalogPage() {
 
   const filteredItems = useMemo(() => filterSellerCatalogItems(catalogItems, {
     query,
-    marketplaceId,
+    marketplaceId: "all",
     status
   }), [catalogItems, query, marketplaceId, status]);
-  const hasActiveFilters = query.trim().length > 0 || marketplaceId !== "all" || status !== "all";
+  const hasActiveFilters = query.trim().length > 0 || status !== "all";
 
   function clearFilters() {
     setQuery("");
-    setMarketplaceId("all");
     setStatus("all");
   }
 
@@ -178,17 +174,22 @@ export function SellerCatalogPage() {
       itemCondition: form.itemCondition,
       status: form.status
     };
-    const result = editingId
-      ? await updateSellerProduct({ productId: editingId, changes: payload })
-      : await createSellerProduct(payload);
-    if (result.status === "success") {
-      setEditorOpen(false);
-      setFeedback(editingId ? "Produto atualizado." : "Produto cadastrado.");
-      await loadProducts();
-    } else {
-      setFeedback(result.message);
+    try {
+      const result = editingId
+        ? await updateSellerProduct({ productId: editingId, changes: payload })
+        : await createSellerProduct(payload);
+      if (result.status === "success") {
+        setEditorOpen(false);
+        setFeedback(editingId ? "Produto atualizado." : "Produto cadastrado.");
+        await loadProducts();
+      } else {
+        setFeedback(result.message);
+      }
+    } catch {
+      setFeedback("Não foi possível concluir a operação. Verifique sua conexão e tente novamente.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   return (
@@ -316,20 +317,11 @@ export function SellerCatalogPage() {
         {feedback && !editorOpen ? <p role="status" className="text-sm font-medium text-emerald-700">{feedback}</p> : null}
 
         <section className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5" aria-label="Buscar e filtrar catálogo">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="grid gap-3">
             <label className="relative block">
               <span className="sr-only">Buscar produtos</span>
               <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
               <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nome ou SKU" className="min-h-11 w-full rounded-xl border border-neutral-200 bg-white pl-10 pr-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
-            </label>
-            <label className="flex min-h-11 items-center gap-2 rounded-xl border border-neutral-200 px-3.5 focus-within:border-violet-400 focus-within:ring-4 focus-within:ring-violet-100">
-              <Store size={16} className="shrink-0 text-neutral-400" aria-hidden="true" />
-              <span className="sr-only">Filtrar por marketplace</span>
-              <select value={marketplaceId} onChange={(event) => setMarketplaceId(event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm text-neutral-700 outline-none" aria-label="Filtrar por marketplace">
-                <option value="all">Todos os marketplaces</option>
-                <option value="catalog">Catálogo próprio</option>
-                {marketplaces.map((marketplace) => <option key={marketplace.id} value={marketplace.id}>{marketplace.name}</option>)}
-              </select>
             </label>
           </div>
           <div className="mt-4 flex flex-col gap-3 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
