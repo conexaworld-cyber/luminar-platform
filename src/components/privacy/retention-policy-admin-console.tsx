@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { recordRetentionPolicyReview } from "@/app/actions/retention-policy-review";
+import type { RetentionReadinessReport } from "@/lib/privacy/retention-readiness-report";
 import styles from "./retention-policy-admin-console.module.css";
 
 type Decision = "approved" | "rejected" | "changes_requested" | "withdrawn";
@@ -32,7 +33,15 @@ type Policy = {
   retention_trigger: string;
   latestReview: LatestReview | null;
 };
-type AccessState = "disabled" | "unauthenticated" | "forbidden" | "reauthenticate" | "unavailable" | "schema_unavailable" | "ready";
+type AccessState =
+  | "disabled"
+  | "unauthenticated"
+  | "forbidden"
+  | "reauthenticate"
+  | "unavailable"
+  | "schema_unavailable"
+  | "review_history_unavailable"
+  | "ready";
 
 const decisionLabels: Record<Decision, string> = {
   approved: "Aprovada",
@@ -48,7 +57,19 @@ const dispositionLabels: Record<Disposition, string> = {
   manual_review: "Revisão manual"
 };
 
-export function RetentionPolicyAdminConsole({ access, policies }: { access: AccessState; policies: Policy[] }) {
+export function RetentionPolicyAdminConsole({
+  access,
+  policies,
+  readinessReport,
+  canRecordReview
+}: {
+  access: AccessState;
+  policies: Policy[];
+  readinessReport: RetentionReadinessReport | null;
+  canRecordReview: boolean;
+}) {
+  const showGovernanceData = access === "ready" || access === "review_history_unavailable";
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -62,21 +83,21 @@ export function RetentionPolicyAdminConsole({ access, policies }: { access: Acce
         <p className={styles.eyebrow}>AMBIENTE RESTRITO · REVISÃO JURÍDICA</p>
         <h1>Governança de retenção</h1>
         <p className={styles.intro}>
-          Histórico versionado das decisões jurídicas por categoria de dados. Cada nova decisão substitui a anterior para fins de política atual, sem apagar o histórico.
+          Histórico versionado das decisões jurídicas e comprovações operacionais por categoria de dados. O relatório de prontidão é somente leitura e não autoriza exclusões.
         </p>
-        {access !== "ready" ? (
+        {!showGovernanceData ? (
           <section className={styles.notice} role="status">
             <strong>
               {access === "disabled" ? "Autenticação desativada" :
                access === "unauthenticated" ? "Sessão necessária" :
                access === "forbidden" ? "Acesso restrito ao revisor jurídico" :
                access === "reauthenticate" ? "Renovação de sessão necessária" :
-               access === "schema_unavailable" ? "Migração de governança ainda não disponível" :
+               access === "schema_unavailable" ? "Inventário de retenção indisponível" :
                "Serviço indisponível"}
             </strong>
             <p>
               {access === "disabled"
-                ? "A autenticação permanece desligada. Esta área não permite registrar decisões no ambiente atual."
+                ? "A autenticação permanece desligada. Esta área não permite consultar nem registrar decisões no ambiente atual."
                 : access === "unauthenticated"
                 ? "Entre com uma conta confirmada e autorizada para revisão jurídica."
                 : access === "forbidden"
@@ -84,19 +105,30 @@ export function RetentionPolicyAdminConsole({ access, policies }: { access: Acce
                 : access === "reauthenticate"
                 ? "Por segurança, a sessão administrativa precisa ter sido renovada nos últimos 15 minutos."
                 : access === "schema_unavailable"
-                ? "A migração versionada ainda não está disponível no banco conectado. Nenhuma decisão foi gravada."
-                : "Não foi possível carregar o histórico. Nenhuma política foi alterada."}
+                ? "O catálogo de categorias não está disponível no banco conectado. Nenhuma decisão foi registrada."
+                : "Não foi possível consultar a governança. Nenhuma política foi alterada."}
             </p>
             <Link href="/login">Ir para o acesso</Link>
           </section>
         ) : (
           <>
-            <section className={styles.notice}>
-              <strong>Registro de decisão não ativa execução</strong>
-              <p>
-                Mesmo uma revisão marcada como aprovada não inicia jobs, não calcula datas de expiração, não altera o ledger de aceite e não libera exclusões. A política de retenção só poderá ser operacionalizada em uma etapa técnica separada, após revisão de segurança.
-              </p>
-            </section>
+            {access === "review_history_unavailable" ? (
+              <section className={styles.notice} role="status">
+                <strong>Histórico jurídico versionado indisponível</strong>
+                <p>
+                  O inventário foi carregado, mas a view da revisão mais recente não está disponível. As categorias são exibidas como sem revisão verificável e os formulários de decisão permanecem ocultos.
+                </p>
+              </section>
+            ) : null}
+            {readinessReport ? <RetentionReadinessPanel report={readinessReport} policies={policies} /> : null}
+            {canRecordReview ? (
+              <section className={styles.notice}>
+                <strong>Registrar decisão não ativa execução</strong>
+                <p>
+                  Mesmo uma revisão marcada como aprovada não inicia jobs, não calcula datas de expiração, não altera o ledger de aceite e não libera exclusões. A política só poderá ser operacionalizada em uma etapa técnica separada, após revisão de segurança.
+                </p>
+              </section>
+            ) : null}
             <section className={styles.summary}>
               <div><span>Categorias carregadas</span><strong>{policies.length}</strong></div>
               <div><span>Com revisão registrada</span><strong>{policies.filter((policy) => policy.latestReview !== null).length}</strong></div>
@@ -106,7 +138,13 @@ export function RetentionPolicyAdminConsole({ access, policies }: { access: Acce
               <section className={styles.panel}><p>Nenhuma categoria de retenção foi encontrada.</p></section>
             ) : (
               <div className={styles.list}>
-                {policies.map((policy) => <RetentionPolicyCard key={policy.policy_key} policy={policy} />)}
+                {policies.map((policy) => (
+                  <RetentionPolicyCard
+                    key={policy.policy_key}
+                    policy={policy}
+                    allowLegalReview={canRecordReview}
+                  />
+                ))}
               </div>
             )}
           </>
@@ -116,7 +154,102 @@ export function RetentionPolicyAdminConsole({ access, policies }: { access: Acce
   );
 }
 
-function RetentionPolicyCard({ policy }: { policy: Policy }) {
+function RetentionReadinessPanel({
+  report,
+  policies
+}: {
+  report: RetentionReadinessReport;
+  policies: Policy[];
+}) {
+  const { readiness, metrics } = report;
+  const policyNames = new Map(policies.map((policy) => [policy.policy_key, policy.data_category]));
+  const approved = metrics.currentLegalApprovalCount;
+  const total = readiness.categoryResults.length;
+
+  return (
+    <section className={styles.readinessPanel} aria-labelledby="retention-readiness-title">
+      <div className={styles.readinessHeader}>
+        <div>
+          <p className={styles.readinessEyebrow}>VERIFICAÇÃO CONSOLIDADA</p>
+          <h2 id="retention-readiness-title">Prontidão para governança operacional</h2>
+          <p>Este painel compara o inventário com a última revisão jurídica disponível e com os controles técnicos que possuem comprovação verificável.</p>
+        </div>
+        <span className={styles.blockedStatus}>Liberação bloqueada</span>
+      </div>
+
+      <div className={styles.readinessStats}>
+        <div><span>Categorias avaliadas</span><strong>{total}/10</strong></div>
+        <div><span>Aprovações jurídicas atuais</span><strong>{approved}/10</strong></div>
+        <div><span>Categorias com prova técnica registrada</span><strong>{metrics.technicalEvidenceCategoryCount}/10</strong></div>
+      </div>
+
+      <div className={styles.evidenceGrid}>
+        <div className={styles.evidenceItem}>
+          <span>Arquivo de aceites legais</span>
+          <strong>{metrics.archiveSchemaAvailable ? "Tabela disponível" : "Migração ausente"}</strong>
+          <p>Registros no arquivo: {metrics.archivedEvidenceCount === null ? "indisponível" : metrics.archivedEvidenceCount}</p>
+        </div>
+        <div className={styles.evidenceItem}>
+          <span>Ledger de aceites</span>
+          <strong>{metrics.acceptanceLedgerAvailable ? "Tabela disponível" : "Indisponível"}</strong>
+          <p>Registros de origem: {metrics.sourceAcceptanceCount === null ? "indisponível" : metrics.sourceAcceptanceCount}</p>
+        </div>
+        <div className={styles.evidenceItem}>
+          <span>Reconciliação criptográfica</span>
+          <strong>Não verificada</strong>
+          <p>Contagens iguais, quando existirem, não substituem a verificação individual de cada arquivo.</p>
+        </div>
+        <div className={styles.evidenceItem}>
+          <span>Revisão independente / liberação</span>
+          <strong>Não registradas</strong>
+          <p>Não há evidência auditável dessas duas etapas no fluxo atual.</p>
+        </div>
+      </div>
+
+      <div className={styles.blockerSection}>
+        <h3>Bloqueios globais</h3>
+        <ul>
+          {readiness.globalBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+        </ul>
+      </div>
+
+      <details className={styles.categoryDetails}>
+        <summary>
+          Ver situação das {total} categorias
+          <span>{readiness.categoryResults.filter((item) => item.ready).length}/{total} prontas</span>
+        </summary>
+        <div className={styles.categoryList}>
+          {readiness.categoryResults.map((item) => (
+            <article className={styles.categoryReadiness} key={item.policyKey}>
+              <div className={styles.categoryHeading}>
+                <div>
+                  <strong>{policyNames.get(item.policyKey) ?? item.policyKey}</strong>
+                  <span>{item.policyKey}</span>
+                </div>
+                <span className={styles.blockedStatus}>Bloqueada</span>
+              </div>
+              <ul>
+                {item.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </details>
+
+      <p className={styles.safetyFootnote}>
+        Relatório somente leitura. A avaliação nunca autoriza exclusão de conta: a barreira de exclusão permanece ativa até uma migração separada, revisada e explicitamente liberada.
+      </p>
+    </section>
+  );
+}
+
+function RetentionPolicyCard({
+  policy,
+  allowLegalReview
+}: {
+  policy: Policy;
+  allowLegalReview: boolean;
+}) {
   const [decision, setDecision] = useState<Decision>("changes_requested");
   const [trigger, setTrigger] = useState(policy.latestReview?.retention_trigger ?? policy.retention_trigger);
   const [periodDays, setPeriodDays] = useState("");
@@ -170,61 +303,67 @@ function RetentionPolicyCard({ policy }: { policy: Policy }) {
           {latest.retention_period_days !== null ? <span>Prazo registrado: {latest.retention_period_days} dias · {latest.disposition ? dispositionLabels[latest.disposition] : ""}</span> : null}
         </div>
       ) : <p className={styles.meta}>Nenhuma decisão jurídica registrada para esta categoria.</p>}
-      <form className={styles.form} onSubmit={submit}>
-        <h3>Registrar nova revisão</h3>
-        <label>
-          Decisão
-          <select value={decision} onChange={(event) => setDecision(event.target.value as Decision)}>
-            <option value="changes_requested">Solicitar ajustes</option>
-            <option value="approved">Aprovar política</option>
-            <option value="rejected">Rejeitar política</option>
-            {canWithdraw ? <option value="withdrawn">Retirar aprovação vigente</option> : null}
-          </select>
-        </label>
-        <label>
-          Gatilho de retenção definido na revisão
-          <textarea value={trigger} onChange={(event) => setTrigger(event.target.value)} minLength={8} maxLength={1000} required rows={3} />
-        </label>
-        {decision === "approved" ? (
+      {allowLegalReview ? (
+        <form className={styles.form} onSubmit={submit}>
+          <h3>Registrar nova revisão</h3>
+          <label>
+            Decisão
+            <select value={decision} onChange={(event) => setDecision(event.target.value as Decision)}>
+              <option value="changes_requested">Solicitar ajustes</option>
+              <option value="approved">Aprovar política</option>
+              <option value="rejected">Rejeitar política</option>
+              {canWithdraw ? <option value="withdrawn">Retirar aprovação vigente</option> : null}
+            </select>
+          </label>
+          <label>
+            Gatilho de retenção definido na revisão
+            <textarea value={trigger} onChange={(event) => setTrigger(event.target.value)} minLength={8} maxLength={1000} required rows={3} />
+          </label>
+          {decision === "approved" ? (
+            <div className={styles.approvalFields}>
+              <label>
+                Prazo aprovado (dias)
+                <input type="number" min={1} max={36500} step={1} value={periodDays} onChange={(event) => setPeriodDays(event.target.value)} required />
+              </label>
+              <label>
+                Destino dos dados
+                <select value={disposition} onChange={(event) => setDisposition(event.target.value as Disposition)}>
+                  <option value="archive">Arquivar</option>
+                  <option value="delete">Excluir</option>
+                  <option value="anonymize">Anonimizar</option>
+                  <option value="aggregate">Agregar</option>
+                  <option value="manual_review">Revisão manual</option>
+                </select>
+              </label>
+              <label className={styles.full}>
+                SHA-256 do documento de aprovação jurídica
+                <input value={approvalDigest} onChange={(event) => setApprovalDigest(event.target.value)} pattern="[0-9a-f]{64}" minLength={64} maxLength={64} required />
+              </label>
+            </div>
+          ) : null}
           <div className={styles.approvalFields}>
             <label>
-              Prazo aprovado (dias)
-              <input type="number" min={1} max={36500} step={1} value={periodDays} onChange={(event) => setPeriodDays(event.target.value)} required />
+              Referência da base legal
+              <input value={legalBasisReference} onChange={(event) => setLegalBasisReference(event.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}" minLength={3} maxLength={200} required />
             </label>
             <label>
-              Destino dos dados
-              <select value={disposition} onChange={(event) => setDisposition(event.target.value as Disposition)}>
-                <option value="archive">Arquivar</option>
-                <option value="delete">Excluir</option>
-                <option value="anonymize">Anonimizar</option>
-                <option value="aggregate">Agregar</option>
-                <option value="manual_review">Revisão manual</option>
-              </select>
-            </label>
-            <label className={styles.full}>
-              SHA-256 do documento de aprovação jurídica
-              <input value={approvalDigest} onChange={(event) => setApprovalDigest(event.target.value)} pattern="[0-9a-f]{64}" minLength={64} maxLength={64} required />
+              Referência do parecer/aprovação
+              <input value={approvalReference} onChange={(event) => setApprovalReference(event.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}" minLength={3} maxLength={200} required />
             </label>
           </div>
-        ) : null}
-        <div className={styles.approvalFields}>
-          <label>
-            Referência da base legal
-            <input value={legalBasisReference} onChange={(event) => setLegalBasisReference(event.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}" minLength={3} maxLength={200} required />
-          </label>
-          <label>
-            Referência do parecer/aprovação
-            <input value={approvalReference} onChange={(event) => setApprovalReference(event.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}" minLength={3} maxLength={200} required />
-          </label>
-        </div>
-        <p className={styles.hint}>
-          O sistema guarda referências e o hash, não o documento jurídico. O revisor deve validar o parecer fora da plataforma antes de registrar uma aprovação.
+          <p className={styles.hint}>
+            O sistema guarda referências e o hash, não o documento jurídico. O revisor deve validar o parecer fora da plataforma antes de registrar uma aprovação.
+          </p>
+          <button type="submit" disabled={isPending}>
+            {isPending ? "Registrando…" : "Registrar revisão jurídica"}
+          </button>
+          {feedback ? <p className={styles.feedback} role="status">{feedback}</p> : null}
+        </form>
+      ) : (
+        <p className={styles.readOnlyNotice}>
+          Consulta somente leitura. O histórico de revisão versionada não está disponível para novas decisões.
         </p>
-        <button type="submit" disabled={isPending}>
-          {isPending ? "Registrando…" : "Registrar revisão jurídica"}
-        </button>
-        {feedback ? <p className={styles.feedback} role="status">{feedback}</p> : null}
-      </form>
+      )}
     </article>
   );
 }
