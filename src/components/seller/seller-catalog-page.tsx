@@ -74,7 +74,6 @@ export function SellerCatalogPage({ workspaceOptions = null }: { workspaceOption
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
 
   const loadProducts = useCallback(async () => {
-    setLoading(true);
     try {
       const result = await listSellerProducts();
       if (result.status === "success") {
@@ -159,6 +158,7 @@ export function SellerCatalogPage({ workspaceOptions = null }: { workspaceOption
       if (result.status === "success") {
         setEditorOpen(false);
         setFeedback(editingId ? "Produto atualizado." : "Produto cadastrado.");
+        setLoading(true);
         await loadProducts();
       } else {
         setFeedback(result.message);
@@ -214,7 +214,7 @@ export function SellerCatalogPage({ workspaceOptions = null }: { workspaceOption
               <p className="mt-1 text-sm leading-6 text-neutral-600">{loadError}</p>
               <p className="mt-1 text-xs leading-5 text-neutral-500">A interface está conectada às operações seguras do servidor. A autenticação e a liberação do catálogo permanecem protegidas até a conclusão da configuração.</p>
             </div>
-            <button type="button" onClick={() => void loadProducts()} className="min-h-9 self-start text-sm font-semibold text-violet-700 hover:text-violet-900">
+            <button type="button" onClick={() => { setLoading(true); void loadProducts(); }} className="min-h-9 self-start text-sm font-semibold text-violet-700 hover:text-violet-900">
               Tentar novamente
             </button>
           </section>
