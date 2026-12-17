@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(20);
+select extensions.plan(23);
 
 select extensions.ok(to_regclass('public.profiles') is not null, 'profiles table exists');
 select extensions.ok(to_regclass('public.workspaces') is not null, 'workspaces table exists');
@@ -35,6 +35,12 @@ select extensions.ok(
   has_function_privilege('authenticated', 'public.provision_personal_workspace(text,text)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.provision_personal_workspace(text,text)', 'EXECUTE'),
   'only authenticated and not anon can execute provisioning'
+);
+select extensions.ok(
+  has_function_privilege('authenticated', 'public.is_current_user_active_workspace_member(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.is_current_user_active_workspace_member(uuid)', 'EXECUTE')
+  and not has_function_privilege('public', 'public.is_current_user_active_workspace_member(uuid)', 'EXECUTE'),
+  'workspace membership predicate is callable only by authenticated sessions'
 );
 
 insert into auth.users (
@@ -94,14 +100,21 @@ select extensions.is(
 select extensions.ok(public.provision_personal_workspace('seller', 'Teste B') is not null, 'user B can provision their own personal workspace');
 select extensions.is((select count(*)::integer from public.workspaces), 1, 'user B sees only one personal workspace');
 
-select extensions.throws_ok($$insert into public.workspace_members (workspace_id, user_id, role, status)
+select extensions.throws_ok($insert into public.workspace_members (workspace_id, user_id, role, status)
     values (
       current_setting('luminar.test.workspace_a')::uuid,
       'b2000000-0000-4000-8000-000000000002',
       'admin',
       'active'
     );
-$$, '42501', 'new row violates row-level security policy for table "workspace_members"', 'cross-workspace membership insert is rejected');
+$, '42501', 'new row violates row-level security policy for table "workspace_members"', 'cross-workspace membership insert is rejected');
+reset role;
+insert into public.workspace_members (workspace_id, user_id, role, status)
+values (current_setting('luminar.test.workspace_a')::uuid, 'b2000000-0000-4000-8000-000000000002', 'member', 'active');
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-000000000002', true);
+select extensions.is((select count(*)::integer from public.workspaces where id = current_setting('luminar.test.workspace_a')::uuid), 1, 'active member can read the selected workspace metadata');
+select extensions.is((select count(*)::integer from public.workspaces), 2, 'member can list only workspaces where they have active membership');
 
 select * from extensions.finish();
 rollback;

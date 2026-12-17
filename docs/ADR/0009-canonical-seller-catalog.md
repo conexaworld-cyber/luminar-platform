@@ -58,7 +58,8 @@ As policies usam a tabela de memberships diretamente e não consultam public.wor
 - `authorize_seller_catalog_write_for_workspace(uuid)` valida `auth.uid()`, bloqueia a conta Auth com `FOR UPDATE`, bloqueia a membership específica com `FOR UPDATE` e bloqueia versões legais atuais com `FOR SHARE`.
 - `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` gravam somente no workspace autorizado; a atualização também bloqueia o produto alvo com `FOR UPDATE`.
 - O helper antigo de workspace único permanece restrito às assinaturas legadas; as novas Server Actions usam exclusivamente as RPCs com workspace explícito.
-- O commit `5aa0476` concluiu Quality com sucesso (`50062228118`). A migration de workspace explícito está em validação no CI; a aprovação final depende da suíte pgTAP e do Quality sobre o HEAD atualizado.
+- A policy de leitura de `workspaces` usa `is_current_user_active_workspace_member(uuid)`, predicado `SECURITY DEFINER` sem parâmetro de identidade, evitando recursão RLS e liberando metadados apenas a memberships ativas.
+- O HEAD `6e287b4` concluiu Quality (`50064383167`) e Database Tests (`50064383506`) com sucesso. A seleção explícita de workspace e o CRUD Seller continuam somente no branch; nada foi aplicado ao Supabase hospedado.
 
 ## Fora do escopo
 
@@ -93,7 +94,7 @@ Não criar uma linha de conexão com status active sem que um fluxo OAuth oficia
 
 A execução automatizada de pgTAP está preparada em `.github/workflows/database-tests.yml`, usando CLI 3.6.0 e PostgreSQL local 17. A aprovação da migration depende de uma execução verde dessa workflow; o banco hospedado permanece intocado.
 
-## Seleção de workspace — implementação em validação
+## Seleção de workspace — implementação validada em CI
 
 - `listSellerWorkspaces` lista somente workspaces com membership ativa do usuário autenticado.
 - `selectSellerWorkspace` valida a membership antes de persistir o seletor em cookie HttpOnly.

@@ -80,5 +80,6 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 - Server Action lista os workspaces em que o usuário possui membership ativa.
 - A UI apresenta seletor quando há mais de um workspace e exige escolha explícita.
 - A seleção é persistida em cookie HttpOnly/SameSite; toda operação server-side revalida a associação.
+- A policy de leitura de metadados permite consultar apenas workspaces com membership ativa, usando predicado interno sem recursão RLS.
 - As novas RPCs `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` fazem autorização atômica no banco.
-- A migration `20261217050000_add_explicit_seller_workspace_selection.sql` e os testes pgTAP ainda aguardam a execução verde completa de CI.
+- A migration `20261217050000_add_explicit_seller_workspace_selection.sql`, a policy de metadados e os testes pgTAP passaram em Database Tests e Quality no HEAD `6e287b4`.

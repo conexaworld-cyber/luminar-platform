@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(16);
+select extensions.plan(18);
 
 select extensions.ok(
   has_function_privilege('authenticated', 'public.create_seller_product(jsonb)', 'EXECUTE'),
@@ -9,6 +9,15 @@ select extensions.ok(
 select extensions.ok(
   has_function_privilege('authenticated', 'public.update_seller_product(uuid,jsonb)', 'EXECUTE'),
   'authenticated can invoke the narrowly scoped update RPC'
+);
+select extensions.ok(
+  has_function_privilege('authenticated', 'public.create_seller_product(uuid,jsonb)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.update_seller_product(uuid,uuid,jsonb)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.create_seller_product(uuid,jsonb)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.update_seller_product(uuid,uuid,jsonb)', 'EXECUTE')
+  and not has_function_privilege('public', 'public.create_seller_product(uuid,jsonb)', 'EXECUTE')
+  and not has_function_privilege('public', 'public.update_seller_product(uuid,uuid,jsonb)', 'EXECUTE'),
+  'explicit-workspace RPCs are executable only by authenticated sessions'
 );
 select extensions.ok(
   not has_function_privilege('anon', 'public.create_seller_product(jsonb)', 'EXECUTE')
@@ -133,10 +142,23 @@ select extensions.throws_ok(
   'user cannot create in a workspace without active membership'
 );
 select extensions.throws_ok(
-  $$select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$$,
+  $select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$,
   'P0002', 'Product not found in selected workspace',
   'selected workspace cannot update a product from another workspace'
 );
+reset role;
+update public.workspace_members set status = 'suspended' where workspace_id = current_setting('luminar.test.atomic_workspace_b')::uuid and user_id = 'a1000000-0000-4000-8000-000000000031';
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+select extensions.throws_ok(
+  $select public.create_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, '{"title":"Suspended selected workspace"}'::jsonb);$,
+  '42501', 'Active membership in the selected workspace is required',
+  'suspended membership blocks writes to that selected workspace'
+);
+reset role;
+update public.workspace_members set status = 'active' where workspace_id = current_setting('luminar.test.atomic_workspace_b')::uuid and user_id = 'a1000000-0000-4000-8000-000000000031';
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 
 select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-000000000032', true);
 select extensions.throws_ok(
