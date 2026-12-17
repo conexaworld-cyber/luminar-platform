@@ -306,8 +306,7 @@ select extensions.throws_ok($$delete from public.seller_catalog_sync_events
     where id = '40000000-0000-4000-8000-000000000021';
 $$, '55000', 'seller_catalog_sync_events is append-only', 'sync event DELETE is rejected');
 
-select extensions.throws_ok($truncate table public.seller_catalog_sync_events;
-$, '55000', 'seller_catalog_sync_events is append-only', 'sync event TRUNCATE is rejected');
+select extensions.throws_ok($truncate table public.seller_catalog_sync_events;$, '55000', 'seller_catalog_sync_events is append-only', 'sync event TRUNCATE is rejected');
 
 select extensions.throws_ok($$insert into public.seller_marketplace_listings (
       workspace_id, seller_product_id, connection_id, price_amount, currency_code, created_by_user_id
