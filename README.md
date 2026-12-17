@@ -32,6 +32,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Roadmap](docs/ROADMAP.md)
 - [Estado do desenvolvimento](docs/DEVELOPMENT_STATUS.md)
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
+- [Open Design — Luminar Core](docs/OPEN_DESIGN_LUMINAR_CORE.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
 - [Integração Supabase Auth](docs/AUTH_INTEGRATION.md)
@@ -60,9 +61,11 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 ## Estado atual
 
 - Home e entradas para Seller/Afiliado implementadas.
+- Shell compartilhado para Seller e Afiliado implementado com navegação responsiva, alternância entre hubs e links para seções reais.
+- Os hubs exibem explicitamente estados de prévia, conexão não configurada e módulos em desenvolvimento; não há métricas comerciais simuladas.
 - Fluxos de cadastro, login, recuperação e onboarding conectados a server actions Supabase atrás de flags desligadas por padrão.
 - Catálogo legal versionado e histórico append-only de aceite/ciência implementados; os documentos atuais são minutas draft, não vigentes.
-- Primeira tela responsiva do Garimpo Shopee criada, sem dados fictícios.
+- Primeira tela responsiva do Garimpo Shopee criada, sem dados fictícios; permanece prévia independente, não integração ativa.
 - Contrato de domínio define origem, período, moeda e prontidão das evidências, sem score ou ranking.
 - Projeto Supabase novo em São Paulo foi criado; profiles, workspaces e memberships iniciais estão implantados com RLS e grants mínimos.
 - SSR/Auth implementados atrás de LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false; SMTP e redirects ainda não foram configurados.

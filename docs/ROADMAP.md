@@ -16,6 +16,9 @@
 - [x] Definir arquitetura de informação e estados do Garimpo Shopee.
 - [x] Definir direção visual própria da Luminar e implementar a primeira tela responsiva do Garimpo.
 - [x] Criar navegação contextual do hub Afiliado para o Garimpo Shopee.
+- [x] Criar shell compartilhado para Seller e Afiliado, com alternância de hub e navegação responsiva.
+- [x] Definir estados explícitos de prévia, conexão e módulos em desenvolvimento, sem métricas fictícias.
+- [ ] Integrar a rota do Garimpo ao shell compartilhado e consolidar a navegação contextual de todas as telas.
 
 ## Fase 3 — Identidade e dados
 

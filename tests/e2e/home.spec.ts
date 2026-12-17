@@ -23,7 +23,7 @@ test("visitor can enter the Affiliate hub", async ({ page }) => {
   await page.getByRole("link", { name: "Conhecer o Afiliado" }).click();
   await expect(page.getByRole("heading", { name: "Luminar Afiliado" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
-  await expect(page.getByText("Disponibilidade em validação").first()).toBeVisible();
+  await expect(page.getByText("Integração não conectada").first()).toBeVisible();
 });
 
 test("visitor can access the account entry screens", async ({ page }) => {
