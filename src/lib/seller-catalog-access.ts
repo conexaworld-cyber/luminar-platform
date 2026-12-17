@@ -6,10 +6,10 @@ import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 
 export type SellerCatalogAccessResult =
-  | { status: "ready"; userId: string; role: "owner" | "admin" | "member" | "analyst"; admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>> }
+  | { status: "ready"; userId: string; workspaceId: string; role: "owner" | "admin" | "member" | "analyst"; admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>> }
   | { status: "disabled" | "unavailable" | "unauthenticated" | "legal_required" | "forbidden" };
 
-export async function getSellerCatalogAccess(workspaceId: string): Promise<SellerCatalogAccessResult> {
+export async function getSellerCatalogAccess(): Promise<SellerCatalogAccessResult> {
   if (!isAuthFeatureEnabled()) return { status: "disabled" };
 
   const supabase = await createSupabaseServerClient();
@@ -32,23 +32,30 @@ export async function getSellerCatalogAccess(workspaceId: string): Promise<Selle
       return acceptances.some((item) => item.document_version_id === document.id && item.action_type === expected);
     })) return { status: "legal_required" };
 
-    const { data: membership, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await supabase
       .from("workspace_members")
-      .select("role, status")
-      .eq("workspace_id", workspaceId)
+      .select("workspace_id, role, status")
       .eq("user_id", user.id)
-      .maybeSingle();
+      .eq("status", "active");
 
     if (membershipError) return { status: "unavailable" };
-    if (!membership || membership.status !== "active" ||
-      !["owner", "admin", "member", "analyst"].includes(membership.role)) {
+    // The initial product provisions one personal workspace. Until a workspace
+    // switcher exists, fail closed rather than choosing an arbitrary tenant.
+    if (!memberships || memberships.length !== 1 ||
+      !["owner", "admin", "member", "analyst"].includes(memberships[0].role)) {
       return { status: "forbidden" };
     }
 
     const admin = createSupabaseAdminClient();
     if (!admin) return { status: "unavailable" };
 
-    return { status: "ready", userId: user.id, role: membership.role, admin };
+    return {
+      status: "ready",
+      userId: user.id,
+      workspaceId: memberships[0].workspace_id,
+      role: memberships[0].role,
+      admin
+    };
   } catch {
     return { status: "unavailable" };
   }

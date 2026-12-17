@@ -7,7 +7,6 @@ import {
   sellerProductUpdateInputSchema
 } from "@/lib/seller-catalog-contracts";
 
-const workspaceIdSchema = z.string().uuid();
 const productIdSchema = z.string().uuid();
 
 export type SellerCatalogActionResult<T> =
@@ -23,16 +22,14 @@ const denied = (status: string): SellerCatalogActionResult<never> => ({
     : "O serviço do catálogo está indisponível. Nenhuma alteração foi realizada."
 });
 
-export async function listSellerProducts(input: unknown): Promise<SellerCatalogActionResult<unknown[]>> {
-  const parsed = z.object({ workspaceId: workspaceIdSchema }).strict().safeParse(input);
-  if (!parsed.success) return { status: "error", message: "Workspace inválido." };
-  const access = await getSellerCatalogAccess(parsed.data.workspaceId);
+export async function listSellerProducts(): Promise<SellerCatalogActionResult<unknown[]>> {
+  const access = await getSellerCatalogAccess();
   if (access.status !== "ready") return denied(access.status);
 
   const { data, error } = await access.admin
     .from("seller_products")
     .select("id, title, description, sku, brand, gtin, category_name, item_condition, status, weight_grams, length_mm, width_mm, height_mm, created_at, updated_at")
-    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("workspace_id", access.workspaceId)
     .order("updated_at", { ascending: false })
     .limit(500);
 
@@ -41,15 +38,15 @@ export async function listSellerProducts(input: unknown): Promise<SellerCatalogA
 }
 
 export async function createSellerProduct(input: unknown): Promise<SellerCatalogActionResult<{ id: string }>> {
-  const parsed = z.object({ workspaceId: workspaceIdSchema, product: sellerProductInputSchema }).strict().safeParse(input);
+  const parsed = sellerProductInputSchema.safeParse(input);
   if (!parsed.success) return { status: "error", message: "Revise os dados do produto antes de salvar." };
-  const access = await getSellerCatalogAccess(parsed.data.workspaceId);
+  const access = await getSellerCatalogAccess();
   if (access.status !== "ready") return denied(access.status);
   if (access.role === "analyst") return { status: "error", message: "Seu perfil tem permissão somente para leitura." };
 
-  const value = parsed.data.product;
+  const value = parsed.data;
   const { data, error } = await access.admin.from("seller_products").insert({
-    workspace_id: parsed.data.workspaceId,
+    workspace_id: access.workspaceId,
     title: value.title,
     description: value.description ?? null,
     sku: value.sku ?? null,
@@ -73,12 +70,11 @@ export async function createSellerProduct(input: unknown): Promise<SellerCatalog
 
 export async function updateSellerProduct(input: unknown): Promise<SellerCatalogActionResult<{ id: string }>> {
   const parsed = z.object({
-    workspaceId: workspaceIdSchema,
     productId: productIdSchema,
     changes: sellerProductUpdateInputSchema
   }).strict().safeParse(input);
   if (!parsed.success) return { status: "error", message: "Revise os campos que deseja atualizar." };
-  const access = await getSellerCatalogAccess(parsed.data.workspaceId);
+  const access = await getSellerCatalogAccess();
   if (access.status !== "ready") return denied(access.status);
   if (access.role === "analyst") return { status: "error", message: "Seu perfil tem permissão somente para leitura." };
 
@@ -98,7 +94,7 @@ export async function updateSellerProduct(input: unknown): Promise<SellerCatalog
   const { data, error } = await access.admin
     .from("seller_products")
     .update(update)
-    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("workspace_id", access.workspaceId)
     .eq("id", parsed.data.productId)
     .select("id")
     .maybeSingle();
