@@ -6,7 +6,8 @@ describe("privacy admin permissions", () => {
     expect(getPrivacyAdminPermissions({})).toEqual({
       canAccessQueue: false,
       canManageRequests: false,
-      canRecordLegalReview: false
+      canRecordLegalReview: false,
+      canValidateOperationalEvidence: false
     });
   });
 
@@ -14,7 +15,8 @@ describe("privacy admin permissions", () => {
     expect(getPrivacyAdminPermissions({ privacy_operator: true })).toEqual({
       canAccessQueue: true,
       canManageRequests: true,
-      canRecordLegalReview: false
+      canRecordLegalReview: false,
+      canValidateOperationalEvidence: false
     });
   });
 
@@ -22,18 +24,33 @@ describe("privacy admin permissions", () => {
     expect(getPrivacyAdminPermissions({ privacy_legal_reviewer: true })).toEqual({
       canAccessQueue: true,
       canManageRequests: false,
-      canRecordLegalReview: true
+      canRecordLegalReview: true,
+      canValidateOperationalEvidence: false
+    });
+  });
+
+  it("grants operational evidence validation only to its dedicated server-managed role", () => {
+    expect(getPrivacyAdminPermissions({ privacy_evidence_reviewer: true })).toEqual({
+      canAccessQueue: true,
+      canManageRequests: false,
+      canRecordLegalReview: false,
+      canValidateOperationalEvidence: true
     });
   });
 
   it("does not treat user metadata as an authorization input", () => {
     const user: { user_metadata: Record<string, boolean>; app_metadata?: unknown } = {
-      user_metadata: { privacy_operator: true, privacy_legal_reviewer: true }
+      user_metadata: {
+        privacy_operator: true,
+        privacy_legal_reviewer: true,
+        privacy_evidence_reviewer: true
+      }
     };
     expect(getPrivacyAdminPermissions(user.app_metadata)).toEqual({
       canAccessQueue: false,
       canManageRequests: false,
-      canRecordLegalReview: false
+      canRecordLegalReview: false,
+      canValidateOperationalEvidence: false
     });
   });
 
@@ -41,7 +58,8 @@ describe("privacy admin permissions", () => {
     expect(getPrivacyAdminPermissions(["privacy_operator"])).toMatchObject({
       canAccessQueue: false,
       canManageRequests: false,
-      canRecordLegalReview: false
+      canRecordLegalReview: false,
+      canValidateOperationalEvidence: false
     });
     expect(getPrivacyAdminPermissions("privacy_operator").canAccessQueue).toBe(false);
   });
