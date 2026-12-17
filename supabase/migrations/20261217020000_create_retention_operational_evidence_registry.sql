@@ -24,6 +24,7 @@ create table public.data_retention_operational_evidence_events (
       event_type = 'submitted'
       and actor_role = 'privacy_operator'
       and accountable_owner_user_id = actor_user_id
+      and accountable_owner_user_id is not null
       and evidence_reference is not null
       and evidence_reference ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$'
       and evidence_reference !~* '^https?://'
@@ -76,6 +77,7 @@ declare
   v_latest_submission_id uuid;
   v_latest_revision integer;
 begin
+  new.created_at := pg_catalog.clock_timestamp();
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(new.policy_key || ':' || new.evidence_key, 0)
   );
@@ -131,8 +133,7 @@ begin
     into v_submission
   from public.data_retention_operational_evidence_events
   where id = new.review_of_event_id
-    and event_type = 'submitted'
-  ;
+    and event_type = 'submitted';
 
   if not found
      or v_submission.policy_key is distinct from new.policy_key
