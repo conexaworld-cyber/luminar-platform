@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSellerCatalogAccess } from "@/lib/seller-catalog-access";
 import {
   sellerProductInputSchema,
@@ -25,8 +26,10 @@ const denied = (status: string): SellerCatalogActionResult<never> => ({
 export async function listSellerProducts(): Promise<SellerCatalogActionResult<unknown[]>> {
   const access = await getSellerCatalogAccess();
   if (access.status !== "ready") return denied(access.status);
+  const admin = createSupabaseAdminClient();
+  if (!admin) return { status: "error", message: "O serviço do catálogo está indisponível." };
 
-  const { data, error } = await access.admin
+  const { data, error } = await admin
     .from("seller_products")
     .select("id, title, description, sku, brand, gtin, category_name, item_condition, status, weight_grams, length_mm, width_mm, height_mm, created_at, updated_at")
     .eq("workspace_id", access.workspaceId)
@@ -45,27 +48,27 @@ export async function createSellerProduct(input: unknown): Promise<SellerCatalog
   if (access.role === "analyst") return { status: "error", message: "Seu perfil tem permissão somente para leitura." };
 
   const value = parsed.data;
-  const { data, error } = await access.admin.from("seller_products").insert({
-    workspace_id: access.workspaceId,
-    title: value.title,
-    description: value.description ?? null,
-    sku: value.sku ?? null,
-    brand: value.brand ?? null,
-    gtin: value.gtin ?? null,
-    category_name: value.categoryName ?? null,
-    item_condition: value.itemCondition,
-    status: value.status,
-    weight_grams: value.weightGrams ?? null,
-    length_mm: value.lengthMm ?? null,
-    width_mm: value.widthMm ?? null,
-    height_mm: value.heightMm ?? null,
-    created_by_user_id: access.userId
-  }).select("id").single();
+  const { data, error } = await access.client.rpc("create_seller_product", {
+    p_product: {
+      title: value.title,
+      description: value.description ?? null,
+      sku: value.sku ?? null,
+      brand: value.brand ?? null,
+      gtin: value.gtin ?? null,
+      categoryName: value.categoryName ?? null,
+      itemCondition: value.itemCondition,
+      status: value.status,
+      weightGrams: value.weightGrams ?? null,
+      lengthMm: value.lengthMm ?? null,
+      widthMm: value.widthMm ?? null,
+      heightMm: value.heightMm ?? null
+    }
+  });
 
-  if (error || !data?.id) return { status: "error", message: error?.code === "23505"
+  if (error || typeof data !== "string") return { status: "error", message: error?.code === "23505"
     ? "Já existe um produto com este SKU neste workspace."
-    : "Não foi possível criar o produto. Nenhuma alteração parcial foi confirmada." };
-  return { status: "success", data: { id: data.id } };
+    : "Não foi possível criar o produto. Nenhuma alteração foi confirmada." };
+  return { status: "success", data: { id: data } };
 }
 
 export async function updateSellerProduct(input: unknown): Promise<SellerCatalogActionResult<{ id: string }>> {
@@ -81,27 +84,25 @@ export async function updateSellerProduct(input: unknown): Promise<SellerCatalog
   const changes = parsed.data.changes;
   const columnMap = {
     title: "title", description: "description", sku: "sku", brand: "brand", gtin: "gtin",
-    categoryName: "category_name", itemCondition: "item_condition", status: "status",
-    weightGrams: "weight_grams", lengthMm: "length_mm", widthMm: "width_mm", heightMm: "height_mm"
+    categoryName: "categoryName", itemCondition: "itemCondition", status: "status",
+    weightGrams: "weightGrams", lengthMm: "lengthMm", widthMm: "widthMm", heightMm: "heightMm"
   } as const;
-  const update: Record<string, unknown> = {};
-  for (const [key, column] of Object.entries(columnMap)) {
+  const patch: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(columnMap)) {
     if (Object.prototype.hasOwnProperty.call(changes, key)) {
-      update[column] = changes[key as keyof typeof changes];
+      patch[field] = changes[key as keyof typeof changes];
     }
   }
 
-  const { data, error } = await access.admin
-    .from("seller_products")
-    .update(update)
-    .eq("workspace_id", access.workspaceId)
-    .eq("id", parsed.data.productId)
-    .select("id")
-    .maybeSingle();
+  const { data, error } = await access.client.rpc("update_seller_product", {
+    p_product_id: parsed.data.productId,
+    p_changes: patch
+  });
 
   if (error) return { status: "error", message: error.code === "23505"
     ? "Já existe um produto com este SKU neste workspace."
+    : error.code === "P0002" ? "Produto não encontrado neste workspace."
     : "Não foi possível atualizar o produto." };
-  if (!data?.id) return { status: "error", message: "Produto não encontrado neste workspace." };
-  return { status: "success", data: { id: data.id } };
+  if (typeof data !== "string") return { status: "error", message: "Produto não encontrado neste workspace." };
+  return { status: "success", data: { id: data } };
 }

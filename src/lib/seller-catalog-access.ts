@@ -1,28 +1,29 @@
 import "server-only";
 
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 
+type SellerCatalogClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
+
 export type SellerCatalogAccessResult =
-  | { status: "ready"; userId: string; workspaceId: string; role: "owner" | "admin" | "member" | "analyst"; admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>> }
+  | { status: "ready"; userId: string; workspaceId: string; role: "owner" | "admin" | "member" | "analyst"; client: SellerCatalogClient }
   | { status: "disabled" | "unavailable" | "unauthenticated" | "legal_required" | "forbidden" };
 
 export async function getSellerCatalogAccess(): Promise<SellerCatalogAccessResult> {
   if (!isAuthFeatureEnabled()) return { status: "disabled" };
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return { status: "unavailable" };
+  const client = await createSupabaseServerClient();
+  if (!client) return { status: "unavailable" };
 
   try {
-    const { data: authData, error: authError } = await supabase.auth.getUser();
+    const { data: authData, error: authError } = await client.auth.getUser();
     const user = authData.user;
     if (authError || !user || !user.email_confirmed_at) return { status: "unauthenticated" };
 
-    const documents = await getCurrentLegalDocuments(supabase);
+    const documents = await getCurrentLegalDocuments(client);
     if (!documents) return { status: "legal_required" };
-    const { data: acceptances, error: acceptanceError } = await supabase
+    const { data: acceptances, error: acceptanceError } = await client
       .from("user_legal_acceptances")
       .select("document_version_id, action_type")
       .eq("user_id", user.id)
@@ -32,29 +33,25 @@ export async function getSellerCatalogAccess(): Promise<SellerCatalogAccessResul
       return acceptances.some((item) => item.document_version_id === document.id && item.action_type === expected);
     })) return { status: "legal_required" };
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: memberships, error: membershipError } = await client
       .from("workspace_members")
       .select("workspace_id, role, status")
       .eq("user_id", user.id)
       .eq("status", "active");
 
     if (membershipError) return { status: "unavailable" };
-    // The initial product provisions one personal workspace. Until a workspace
-    // switcher exists, fail closed rather than choosing an arbitrary tenant.
+    // Until workspace selection is implemented, do not choose an arbitrary tenant.
     if (!memberships || memberships.length !== 1 ||
       !["owner", "admin", "member", "analyst"].includes(memberships[0].role)) {
       return { status: "forbidden" };
     }
 
-    const admin = createSupabaseAdminClient();
-    if (!admin) return { status: "unavailable" };
-
     return {
       status: "ready",
       userId: user.id,
       workspaceId: memberships[0].workspace_id,
-      role: memberships[0].role,
-      admin
+      role: memberships[0].role as "owner" | "admin" | "member" | "analyst",
+      client
     };
   } catch {
     return { status: "unavailable" };

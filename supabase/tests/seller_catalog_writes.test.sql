@@ -1,0 +1,143 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select extensions.plan(18);
+
+select extensions.ok(
+  has_function_privilege('authenticated', 'public.create_seller_product(jsonb)', 'EXECUTE'),
+  'authenticated can invoke the narrowly scoped create RPC'
+);
+select extensions.ok(
+  has_function_privilege('authenticated', 'public.update_seller_product(uuid,jsonb)', 'EXECUTE'),
+  'authenticated can invoke the narrowly scoped update RPC'
+);
+select extensions.ok(
+  not has_function_privilege('anon', 'public.create_seller_product(jsonb)', 'EXECUTE')
+  and not has_function_privilege('public', 'public.create_seller_product(jsonb)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'public.create_seller_product(jsonb)', 'EXECUTE'),
+  'create RPC is not executable by anon, PUBLIC or service_role'
+);
+select extensions.ok(
+  not has_function_privilege('authenticated', 'public.authorize_seller_catalog_write()', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.authorize_seller_catalog_write()', 'EXECUTE'),
+  'internal authorization helper is not exposed'
+);
+
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at, is_sso_user, is_anonymous
+) values
+('a1000000-0000-4000-8000-000000000031', 'authenticated', 'authenticated', 'atomic-a@example.invalid', '', pg_catalog.now(), '{}'::jsonb, '{}'::jsonb, pg_catalog.now(), pg_catalog.now(), false, false),
+('b2000000-0000-4000-8000-000000000032', 'authenticated', 'authenticated', 'atomic-b@example.invalid', '', pg_catalog.now(), '{}'::jsonb, '{}'::jsonb, pg_catalog.now(), pg_catalog.now(), false, false),
+('c3000000-0000-4000-8000-000000000033', 'authenticated', 'authenticated', 'atomic-c@example.invalid', '', null, '{}'::jsonb, '{}'::jsonb, pg_catalog.now(), pg_catalog.now(), false, false),
+('d4000000-0000-4000-8000-000000000034', 'authenticated', 'authenticated', 'atomic-d@example.invalid', '', pg_catalog.now(), '{}'::jsonb, '{}'::jsonb, pg_catalog.now(), pg_catalog.now(), false, false);
+
+update public.legal_document_versions
+set status = 'published', is_current = true, published_at = pg_catalog.now()
+where document_type in ('terms_of_use', 'privacy_notice');
+
+insert into public.user_legal_acceptances (user_id, document_version_id, action_type, locale)
+select u.user_id, d.id,
+  case when d.document_type = 'terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,
+  'pt-BR'
+from (values
+  ('a1000000-0000-4000-8000-000000000031'::uuid),
+  ('b2000000-0000-4000-8000-000000000032'::uuid),
+  ('c3000000-0000-4000-8000-000000000033'::uuid)
+) as u(user_id)
+cross join public.legal_document_versions as d
+where d.status = 'published' and d.is_current = true;
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+select pg_catalog.set_config('luminar.test.atomic_workspace_a', public.provision_personal_workspace('seller', 'Atomic A')::text, true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-000000000032', true);
+select pg_catalog.set_config('luminar.test.atomic_workspace_b', public.provision_personal_workspace('seller', 'Atomic B')::text, true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'c3000000-0000-4000-8000-000000000033', true);
+select pg_catalog.set_config('luminar.test.atomic_workspace_c', public.provision_personal_workspace('seller', 'Atomic C')::text, true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000034', true);
+select pg_catalog.set_config('luminar.test.atomic_workspace_d', public.provision_personal_workspace('seller', 'Atomic D')::text, true);
+reset role;
+
+update public.workspace_members
+set role = 'analyst'
+where user_id = 'b2000000-0000-4000-8000-000000000032';
+insert into public.seller_products (workspace_id, title, sku, created_by_user_id)
+values (
+  current_setting('luminar.test.atomic_workspace_b')::uuid,
+  'Produto tenant B', 'ATOMIC-B',
+  'b2000000-0000-4000-8000-000000000032'
+);
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+select pg_catalog.set_config(
+  'luminar.test.atomic_product_a',
+  public.create_seller_product('{"title":"Produto atômico A","sku":"ATOMIC-A","itemCondition":"new","status":"draft"}'::jsonb)::text,
+  true
+);
+select extensions.is(
+  (select count(*)::integer from public.seller_products
+   where id = current_setting('luminar.test.atomic_product_a')::uuid
+     and workspace_id = current_setting('luminar.test.atomic_workspace_a')::uuid
+     and created_by_user_id = auth.uid()),
+  1,
+  'create derives workspace and creator from the authenticated database context'
+);
+select extensions.is(
+  public.update_seller_product(
+    current_setting('luminar.test.atomic_product_a')::uuid,
+    '{"title":"Produto atualizado atomicamente","weightGrams":250}'::jsonb
+  ),
+  current_setting('luminar.test.atomic_product_a')::uuid,
+  'update returns the ID of the updated product'
+);
+select extensions.is(
+  (select title from public.seller_products where id = current_setting('luminar.test.atomic_product_a')::uuid),
+  'Produto atualizado atomicamente',
+  'update persists the authorized product patch'
+);
+select extensions.throws_ok(
+  $$select public.create_seller_product('{"title":"Tentativa tenant spoof","workspace_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);$$,
+  '22023', 'Unsupported product field',
+  'client cannot select or override workspace_id'
+);
+select extensions.throws_ok(
+  $$select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
+  'P0002', 'Product not found in active workspace',
+  'user cannot update a product belonging to another workspace'
+);
+select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-000000000032', true);
+select extensions.throws_ok(
+  $$select public.create_seller_product('{"title":"Analyst write"}'::jsonb);$$,
+  '42501', 'Read-only workspace role cannot write catalog products',
+  'analyst membership is read-only at the database boundary'
+);
+select pg_catalog.set_config('request.jwt.claim.sub', 'c3000000-0000-4000-8000-000000000033', true);
+select extensions.throws_ok(
+  $$select public.create_seller_product('{"title":"Unconfirmed write"}'::jsonb);$$,
+  '42501', 'A confirmed account is required',
+  'unconfirmed Auth account cannot write products'
+);
+select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000034', true);
+select extensions.throws_ok(
+  $$select public.create_seller_product('{"title":"No legal acceptance"}'::jsonb);$$,
+  '42501', 'Current legal documents must be published and accepted',
+  'missing current legal acceptances block product writes'
+);
+reset role;
+
+update public.workspace_members
+set status = 'suspended'
+where user_id = 'a1000000-0000-4000-8000-000000000031';
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+select extensions.throws_ok(
+  $$select public.create_seller_product('{"title":"Suspended write"}'::jsonb);$$,
+  '42501', 'Exactly one active workspace membership is required',
+  'suspended membership blocks product writes'
+);
+reset role;
+
+select * from extensions.finish();
+rollback;
