@@ -211,6 +211,9 @@ select extensions.throws_ok(
   'an operation without a trusted configured cost cannot reserve credits'
 );
 
+reset role;
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"service_role","sub":"a1000000-0000-4000-8000-000000000061"}', true);
 select extensions.is(
   public.settle_hub_credit_reservation(
     current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
@@ -219,6 +222,10 @@ select extensions.is(
   current_setting('luminar.test.credit_reservation_1')::uuid,
   'capture settles the reservation with actual consumed credits'
 );
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000061"}', true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 select extensions.is(
   (select available_credits from public.get_hub_credit_balance(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller')),
   100::bigint,
@@ -229,6 +236,9 @@ select extensions.is(
   0::bigint,
   'capture clears the reserved balance'
 );
+reset role;
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"service_role","sub":"a1000000-0000-4000-8000-000000000061"}', true);
 select extensions.is(
   public.settle_hub_credit_reservation(
     current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
@@ -237,22 +247,36 @@ select extensions.is(
   current_setting('luminar.test.credit_reservation_1')::uuid,
   'repeating the same capture is idempotent'
 );
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000061"}', true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 select extensions.throws_ok(
   $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0001', 1, '62000000-0000-4000-8000-000000000061');$$,
   '22023', 'Credit reservation was already settled',
   'a settled reservation idempotency key cannot be reused to start the operation again'
 );
+reset role;
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"service_role","sub":"a1000000-0000-4000-8000-000000000061"}', true);
 select extensions.throws_ok(
   $$select public.settle_hub_credit_reservation(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', current_setting('luminar.test.credit_reservation_1')::uuid, 'capture', 21);$$,
   '22023', 'Credit reservation was already settled differently',
   'settled reservation cannot be captured again with a different amount'
 );
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000061"}', true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 
 select pg_catalog.set_config('luminar.test.credit_reservation_2', public.reserve_hub_credits(
   current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
   'ai.image.generate', 'image-run-a-0003', 2,
   '62000000-0000-4000-8000-000000000063'
 )::text, true);
+reset role;
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"service_role","sub":"a1000000-0000-4000-8000-000000000061"}', true);
 select extensions.is(
   public.settle_hub_credit_reservation(
     current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
@@ -261,6 +285,10 @@ select extensions.is(
   current_setting('luminar.test.credit_reservation_2')::uuid,
   'release returns the entire unused reservation'
 );
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000061"}', true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 select extensions.is(
   (select available_credits from public.get_hub_credit_balance(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller')),
   100::bigint,
@@ -271,6 +299,9 @@ select extensions.is(
   0::bigint,
   'release clears reserved balance'
 );
+reset role;
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"service_role","sub":"a1000000-0000-4000-8000-000000000061"}', true);
 select extensions.is(
   public.settle_hub_credit_reservation(
     current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
@@ -279,6 +310,10 @@ select extensions.is(
   current_setting('luminar.test.credit_reservation_2')::uuid,
   'repeating the same release is idempotent'
 );
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000061"}', true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 
 select pg_catalog.set_config('luminar.test.credit_reservation_3', public.reserve_hub_credits(
   current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
@@ -323,6 +358,9 @@ select extensions.throws_ok(
   '42501', 'Active hub entitlement is required',
   'suspended entitlement prevents new reservations'
 );
+reset role;
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"service_role","sub":"a1000000-0000-4000-8000-000000000061"}', true);
 select extensions.is(
   public.settle_hub_credit_reservation(
     current_setting('luminar.test.credit_workspace_a')::uuid, 'seller',
@@ -331,6 +369,10 @@ select extensions.is(
   current_setting('luminar.test.credit_reservation_3')::uuid,
   'existing reservation can be settled after entitlement suspension'
 );
+reset role;
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000061"}', true);
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000061', true);
 select extensions.is(
   (select available_credits from public.get_hub_credit_balance(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller')),
   95::bigint,

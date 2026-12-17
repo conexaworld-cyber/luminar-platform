@@ -1,10 +1,7 @@
 import "server-only";
 
 import { getWorkspaceHubAccess, getWorkspaceHubContext } from "@/lib/workspace-access";
-import {
-  reserveHubCreditsSchema,
-  settleHubCreditReservationSchema
-} from "@/lib/credit-ledger-contracts";
+import { reserveHubCreditsSchema } from "@/lib/credit-ledger-contracts";
 
 export type CreditLedgerResult<T> =
   | { status: "success"; data: T }
