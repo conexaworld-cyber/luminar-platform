@@ -12,37 +12,27 @@ describe("privacy admin permissions", () => {
     });
   });
 
-  it("grants case management only to the server-managed privacy operator claim", () => {
+  it("grants request operations and retention evidence submission to the privacy operator", () => {
     expect(getPrivacyAdminPermissions({ privacy_operator: true })).toEqual({
       canAccessQueue: true,
       canManageRequests: true,
       canRecordLegalReview: false,
       canValidateOperationalEvidence: false,
-      canAccessRetentionGovernance: false
+      canAccessRetentionGovernance: true
     });
   });
 
-  it("grants legal review separately from operational case management", () => {
+  it("grants legal policy review without granting operator-only request actions", () => {
     expect(getPrivacyAdminPermissions({ privacy_legal_reviewer: true })).toEqual({
       canAccessQueue: true,
       canManageRequests: false,
       canRecordLegalReview: true,
       canValidateOperationalEvidence: false,
-      canAccessRetentionGovernance: false
-    });
-  });
-
-  it("grants operational evidence validation only to its dedicated server-managed role", () => {
-    expect(getPrivacyAdminPermissions({ privacy_evidence_reviewer: true })).toEqual({
-      canAccessQueue: true,
-      canManageRequests: false,
-      canRecordLegalReview: false,
-      canValidateOperationalEvidence: true,
       canAccessRetentionGovernance: true
     });
   });
 
-  it("keeps an operational reviewer out of the privacy request queue", () => {
+  it("grants operational evidence validation without access to the privacy request queue", () => {
     expect(getPrivacyAdminPermissions({ privacy_evidence_reviewer: true })).toEqual({
       canAccessQueue: false,
       canManageRequests: false,
