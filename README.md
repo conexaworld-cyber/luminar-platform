@@ -52,6 +52,10 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [ADR-0004 — provisionamento do workspace pessoal](docs/ADR-0004-PERSONAL-WORKSPACE-PROVISIONING.md)
 - [Guardrails atuais de Supabase](docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md)
 - [Bootstrap do banco de dados](docs/DATABASE_BOOTSTRAP.md)
+- [Governança de retenção e prontidão](docs/RETENTION_RELEASE_READINESS.md)
+- [Histórico de revisão jurídica de retenção](docs/RETENTION_POLICY_REVIEW_HISTORY.md)
+- [Provisionamento controlado dos papéis administrativos](docs/PRIVACY_ADMIN_ROLE_PROVISIONING.md)
+- [ADR-0008 — registro operacional de evidências](docs/ADR/0008-versioned-operational-retention-evidence.md)
 
 ## Estado atual
 
