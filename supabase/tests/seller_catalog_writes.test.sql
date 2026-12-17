@@ -142,7 +142,7 @@ select extensions.throws_ok(
   'user cannot create in a workspace without active membership'
 );
 select extensions.throws_ok(
-  $select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$$,
+  $$select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$$,
   'P0002', 'Product not found in selected workspace',
   'selected workspace cannot update a product from another workspace'
 );
