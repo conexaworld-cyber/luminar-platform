@@ -116,6 +116,13 @@ describe("sellerMarketplaceListingInputSchema", () => {
       priceAmount: 20,
       currencyCode: "brl"
     }).success).toBe(false);
+
+    expect(sellerMarketplaceListingInputSchema.safeParse({
+      ...productIds,
+      marketplaceKey: "mercado-livre",
+      priceAmount: 20.125,
+      currencyCode: "BRL"
+    }).success).toBe(false);
   });
 
   it("rejects non-UUID product and connection references", () => {
