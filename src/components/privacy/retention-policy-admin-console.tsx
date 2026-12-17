@@ -118,7 +118,7 @@ export function RetentionPolicyAdminConsole({
               {access === "disabled"
                 ? "A autenticação permanece desligada. Esta área não permite registrar decisões nem consultar o relatório no ambiente atual."
                 : access === "unauthenticated"
-                ? "Entre com uma conta confirmada e autorizada para revisão jurídica."
+                ? "Entre com uma conta confirmada e uma função administrativa de privacidade atribuída pelo administrador do projeto."
                 : access === "forbidden"
                 ? "A área exige uma função interna definida em app_metadata pelo administrador: privacy_operator, privacy_evidence_reviewer ou privacy_legal_reviewer."
                 : access === "reauthenticate"
