@@ -268,14 +268,14 @@ select extensions.throws_ok($insert into public.seller_marketplace_listings (
       'draft',
       'b2000000-0000-4000-8000-000000000022'
     );
-    perform extensions.ok(false, 'cross-workspace product-to-listing reference is rejected');$, '23503', 'cross-workspace product-to-listing reference is rejected');
+$, '23503', 'cross-workspace product-to-listing reference is rejected');
 
 select extensions.throws_ok($insert into public.seller_products (workspace_id, title, sku, created_by_user_id)
     values (
       current_setting('luminar.test.workspace_a')::uuid,
       'Produto duplicado', 'SKU-A', 'a1000000-0000-4000-8000-000000000021'
     );
-    perform extensions.ok(false, 'duplicate SKU in a workspace is rejected');$, '23505', 'duplicate SKU in a workspace is rejected');
+$, '23505', 'duplicate SKU in a workspace is rejected');
 
 select extensions.throws_ok($insert into public.seller_marketplace_listings (
       workspace_id, seller_product_id, connection_id, external_listing_id, listing_status, created_by_user_id
@@ -285,7 +285,7 @@ select extensions.throws_ok($insert into public.seller_marketplace_listings (
       '10000000-0000-4000-8000-000000000021',
       'listing-a', 'published', 'a1000000-0000-4000-8000-000000000021'
     );
-    perform extensions.ok(false, 'duplicate external listing ID per connection is rejected');$, '23505', 'duplicate external listing ID per connection is rejected');
+$, '23505', 'duplicate external listing ID per connection is rejected');
 
 select extensions.throws_ok($insert into public.seller_catalog_sync_events (
       workspace_id, connection_id, listing_id, event_type, source, idempotency_key
@@ -295,19 +295,19 @@ select extensions.throws_ok($insert into public.seller_catalog_sync_events (
       '30000000-0000-4000-8000-000000000021',
       'listing_updated', 'connector_poll', 'catalog-event-a-001'
     );
-    perform extensions.ok(false, 'duplicate sync event idempotency key is rejected');$, '23505', 'duplicate sync event idempotency key is rejected');
+$, '23505', 'duplicate sync event idempotency key is rejected');
 
 select extensions.throws_ok($update public.seller_catalog_sync_events
     set summary = 'attempted mutation'
     where id = '40000000-0000-4000-8000-000000000021';
-    perform extensions.ok(false, 'sync event UPDATE is rejected');$, 'sync event UPDATE is rejected');
+$, 'sync event UPDATE is rejected');
 
 select extensions.throws_ok($delete from public.seller_catalog_sync_events
     where id = '40000000-0000-4000-8000-000000000021';
-    perform extensions.ok(false, 'sync event DELETE is rejected');$, 'sync event DELETE is rejected');
+$, 'sync event DELETE is rejected');
 
 select extensions.throws_ok($execute 'truncate table public.seller_catalog_sync_events';
-    perform extensions.ok(false, 'sync event TRUNCATE is rejected');$, 'sync event TRUNCATE is rejected');
+$, 'sync event TRUNCATE is rejected');
 
 select extensions.throws_ok($insert into public.seller_marketplace_listings (
       workspace_id, seller_product_id, connection_id, price_amount, currency_code, created_by_user_id
@@ -317,7 +317,7 @@ select extensions.throws_ok($insert into public.seller_marketplace_listings (
       '10000000-0000-4000-8000-000000000021',
       12.50, null, 'a1000000-0000-4000-8000-000000000021'
     );
-    perform extensions.ok(false, 'price cannot be stored without an ISO-style currency code');$, '23514', 'price cannot be stored without an ISO-style currency code');
+$, '23514', 'price cannot be stored without an ISO-style currency code');
 
 select extensions.throws_ok($insert into public.seller_products (
       workspace_id, title, gtin, created_by_user_id
@@ -326,7 +326,7 @@ select extensions.throws_ok($insert into public.seller_products (
       'Produto GTIN inválido', '12345',
       'a1000000-0000-4000-8000-000000000021'
     );
-    perform extensions.ok(false, 'invalid GTIN length is rejected');$, '23514', 'invalid GTIN length is rejected');
+$, '23514', 'invalid GTIN length is rejected');
 
 select * from extensions.finish();
 rollback;

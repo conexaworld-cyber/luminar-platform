@@ -101,7 +101,7 @@ select extensions.throws_ok($insert into public.workspace_members (workspace_id,
       'admin',
       'active'
     );
-    raise exception 'cross-workspace membership insert unexpectedly succeeded';$, '42501', 'cross-workspace membership insert is rejected');
+$, '42501', 'cross-workspace membership insert is rejected');
 
 select * from extensions.finish();
 rollback;
