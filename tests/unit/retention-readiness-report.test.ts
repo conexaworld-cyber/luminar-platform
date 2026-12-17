@@ -87,7 +87,11 @@ describe("retention readiness report adapter", () => {
     const report = build({ operationalEvidence: allFive });
     const category = report.readiness.categoryResults.find((item) => item.policyKey === "auth_identity");
 
+    expect(report.metrics.submittedOperationalCheckCount).toBe(5);
     expect(report.metrics.validatedOperationalCheckCount).toBe(5);
+    expect(report.metrics.pendingOperationalCheckCount).toBe(0);
+    expect(report.metrics.rejectedOperationalCheckCount).toBe(0);
+    expect(report.metrics.expiredOperationalCheckCount).toBe(0);
     expect(report.metrics.technicalEvidenceCategoryCount).toBe(1);
     expect(category?.blockers).not.toContain("A implementação técnica ainda não foi verificada.");
     expect(category?.blockers).not.toContain("O inventário de dados ainda não foi reconciliado com as fontes reais.");
@@ -101,7 +105,9 @@ describe("retention readiness report adapter", () => {
     ];
     const report = build({ operationalEvidence: rows });
     expect(report.metrics.validatedOperationalCheckCount).toBe(0);
+    expect(report.metrics.submittedOperationalCheckCount).toBe(2);
     expect(report.metrics.pendingOperationalCheckCount).toBe(1);
+    expect(report.metrics.rejectedOperationalCheckCount).toBe(1);
     expect(report.readiness.categoryResults.find((item) => item.policyKey === "auth_identity")?.ready).toBe(false);
   });
 
@@ -112,6 +118,7 @@ describe("retention readiness report adapter", () => {
     const report = build({ operationalEvidence: rows });
     expect(report.metrics.validatedOperationalCheckCount).toBe(0);
     expect(report.metrics.expiredOperationalCheckCount).toBe(5);
+    expect(report.metrics.submittedOperationalCheckCount).toBe(5);
     expect(report.metrics.technicalEvidenceCategoryCount).toBe(0);
   });
 
