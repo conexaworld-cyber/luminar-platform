@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSellerCatalogItems, type SellerCatalogItem } from "@/lib/seller-catalog";
+import { filterSellerCatalogItems, type SellerCatalogItem } from "../../src/lib/seller-catalog";
 
 const items: SellerCatalogItem[] = [
   { id: "1", title: "Camiseta básica", sku: "CAM-001", marketplaceId: "shopee", status: "active" },
