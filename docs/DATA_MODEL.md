@@ -193,3 +193,10 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 - Cobrir cenários positivos e negativos entre dois usuários, workspaces e hubs.
 - Executar advisors de segurança/performance depois das migrações em ambiente de desenvolvimento.
 - Ver também docs/RLS_POLICY_MATRIX.md, docs/SECURITY_THREAT_MODEL.md e docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md.
+
+
+## Incremento versionado — catálogo Seller canônico
+
+A fundação de catálogo está proposta no ADR-0009 e na migração de branch `20261217030000_create_seller_catalog_core.sql`. As tabelas são `marketplace_connections`, `seller_products`, `seller_marketplace_listings` e `seller_catalog_sync_events`. Produto canônico não contém preço/estoque; esses atributos variam por anúncio/conexão. As FKs compostas carregam `workspace_id` para garantir integridade cross-tenant.
+
+O desenho não armazena tokens, secrets ou payloads OAuth; estes exigem schema privado e KMS/secret manager ainda pendentes. A migração não está aplicada no Supabase live. Ver ADR-0009 para constraints, estados, limites e decisões pendentes.
