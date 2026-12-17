@@ -6,7 +6,8 @@ const ALLOWED_AUTH_PATHS = new Set([
   "/update-password",
   "/login",
   "/seller",
-  "/affiliate"
+  "/affiliate",
+  "/privacy"
 ]);
 
 export type SupabasePublicConfig = {
