@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Boxes, CircleAlert, Package, Search, SlidersHorizontal, Store, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
@@ -19,11 +19,11 @@ export function SellerCatalogPage() {
   const [status, setStatus] = useState<SellerCatalogStatusFilter>("all");
   const marketplaces = getMarketplacesForHub("seller");
 
-  const filters = useMemo(() => ({ query, marketplaceId, status }), [query, marketplaceId, status]);
-  const filteredItems = useMemo(
-    () => filterSellerCatalogItems(EMPTY_CATALOG, filters),
-    [filters]
-  );
+  const filteredItems = filterSellerCatalogItems(EMPTY_CATALOG, {
+    query,
+    marketplaceId,
+    status
+  });
   const hasActiveFilters = query.trim().length > 0 || marketplaceId !== "all" || status !== "all";
 
   function clearFilters() {
