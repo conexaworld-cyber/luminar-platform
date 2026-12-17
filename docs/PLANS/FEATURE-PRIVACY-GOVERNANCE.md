@@ -54,9 +54,13 @@ Foi proposta a migração `20261217011000_create_retention_policy_review_events.
 - [ ] Revisão independente de segurança e validação jurídica.
 - [x] Contrato e preparador em memória para manifesto candidato, sem persistência.
 - [x] Modelo versionado de decisões de retenção e pgTAP rollback-only preparado.
+- [x] Console interno de revisão jurídica com gate server-side, versão sequencial e validação de documentos de aprovação.
 - [ ] Validação jurídica real dos registros de aprovação e dos períodos.
 - [ ] Aplicar migração de revisão somente após validação de código e fluxo de autorização.
 - [ ] Migração futura específica para arquivo de evidência e barreira contra exclusão.
 - [ ] Provisionamento controlado de operadores antes de qualquer uso real.
 
 Nenhum agente ECC externo foi executado; decisões e critérios permanecem documentados para revisão rastreável.
+
+
+O console `/admin/retention` está implementado, mas permanece bloqueado no ambiente atual porque Auth continua desligado. A ação server-side revalida a função jurídica, lê a última revisão e não confia em números de revisão enviados pelo browser. O formulário guarda referências e SHA-256, não o documento jurídico.
