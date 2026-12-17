@@ -1,6 +1,6 @@
 # ADR-0009 — Catálogo Seller canônico e anúncios por marketplace
 
-- Status: aprovado para implementação no branch; migração não aplicada ao Supabase live.
+- Status: implementado e validado em CI no branch; migração não aplicada ao Supabase live.
 - Data: 2026-12-17.
 - Escopo: dados de produto Seller, metadados de conexão, anúncios e histórico de sincronização.
 
@@ -47,6 +47,16 @@ As chaves de marketplace seguem exatamente os IDs presentes em src/lib/marketpla
 - O histórico é append-only para os papéis da aplicação, não inviolável contra owner/superuser do projeto. WORM ou ancoragem criptográfica externa não fazem parte desta entrega.
 
 As policies usam a tabela de memberships diretamente e não consultam public.workspaces, evitando reintroduzir o ciclo de avaliação RLS que já exigiu uma correção no baseline. A política existente de membership expõe somente a linha do próprio usuário; o predicado verifica workspace_id, user_id e status active.
+
+## CRUD e autorização implementados no branch
+
+- `listSellerProducts` consulta pelo cliente SSR autenticado e respeita RLS; `service_role` não é usado para ler o catálogo.
+- `create_seller_product` e `update_seller_product` são RPCs `SECURITY DEFINER` com `search_path` vazio, grants apenas para `authenticated` e whitelist estrita de campos.
+- `auth.uid()` determina usuário, workspace e criador. Não existe campo de workspace confiável vindo do browser.
+- A autorização ocorre dentro da mesma transação da escrita: conta confirmada/não anônima, exatamente uma membership ativa, papel não read-only, documentos legais atuais publicados e aceites correspondentes.
+- A conta Auth é bloqueada com `FOR UPDATE`; além de proteger a identidade durante a operação, esse lock conflita com o `KEY SHARE` de FK usado ao inserir uma nova membership, serializando o teste de membership única com a criação concorrente.
+- A membership ativa é bloqueada com `FOR UPDATE`; versões legais atuais com `FOR SHARE`; o produto alvo de update com `FOR UPDATE`.
+- Database Tests e Quality concluíram com sucesso no commit `f6ac302` (`50060139248` e `50060139354`). Quality incluiu TypeScript, ESLint, testes unitários, build de produção e E2E em Chromium.
 
 ## Fora do escopo
 

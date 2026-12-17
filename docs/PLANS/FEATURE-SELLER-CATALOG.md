@@ -33,6 +33,19 @@ Migração proposta: supabase/migrations/20261217030000_create_seller_catalog_co
 
 A migração e as quatro tabelas permanecem somente no branch/PR. Nada foi aplicado ao Supabase live.
 
+## Entregue no branch — CRUD server-side e autorização
+
+- Server Actions `listSellerProducts`, `createSellerProduct` e `updateSellerProduct` com contratos Zod e respostas sem detalhes internos.
+- A consulta de catálogo usa o cliente SSR autenticado e permanece sujeita ao RLS do PostgreSQL; não utiliza `service_role` para leitura.
+- Escritas usam RPCs `SECURITY DEFINER` restritas ao papel `authenticated`, com `search_path` vazio e whitelist de campos.
+- A identidade, o workspace e o criador são derivados no banco a partir de `auth.uid()`; o cliente não pode enviar `workspace_id`.
+- A autorização transacional exige conta confirmada, uma membership ativa, papel com permissão de escrita e aceite das versões legais atuais.
+- Locks de linha na conta, membership e versões legais protegem a autorização durante a transação. O lock da conta também serializa a verificação de membership contra inserções concorrentes que respeitam a FK para `auth.users`.
+- Testes pgTAP cobrem grants das RPCs, helper interno, criação/edição, spoofing de tenant, edição cross-workspace, analyst read-only, conta não confirmada, aceite legal ausente e membership suspensa.
+- A UI Seller está conectada às Server Actions, mas permanece sujeita às feature flags e ao gate legal/auth.
+
+A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das migrations e execução da suíte PostgreSQL, além de TypeScript, ESLint, unit tests, build e E2E.
+
 ## Fora do escopo desta etapa
 
 - Conectar contas ou armazenar credenciais de marketplace.

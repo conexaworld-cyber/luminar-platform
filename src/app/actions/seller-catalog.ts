@@ -1,7 +1,6 @@
 "use server";
 
 import { z } from "zod";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSellerCatalogAccess } from "@/lib/seller-catalog-access";
 import {
   sellerProductInputSchema,
@@ -26,10 +25,9 @@ const denied = (status: string): SellerCatalogActionResult<never> => ({
 export async function listSellerProducts(): Promise<SellerCatalogActionResult<unknown[]>> {
   const access = await getSellerCatalogAccess();
   if (access.status !== "ready") return denied(access.status);
-  const admin = createSupabaseAdminClient();
-  if (!admin) return { status: "error", message: "O serviço do catálogo está indisponível." };
-
-  const { data, error } = await admin
+  // Read through the authenticated session so PostgreSQL RLS remains the
+  // final authorization boundary; do not bypass it with service_role.
+  const { data, error } = await access.client
     .from("seller_products")
     .select("id, title, description, sku, brand, gtin, category_name, item_condition, status, weight_grams, length_mm, width_mm, height_mm, created_at, updated_at")
     .eq("workspace_id", access.workspaceId)

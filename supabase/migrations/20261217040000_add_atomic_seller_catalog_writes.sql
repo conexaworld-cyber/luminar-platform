@@ -31,7 +31,10 @@ begin
     into v_email_confirmed_at, v_is_anonymous
   from auth.users as u
   where u.id = v_user_id
-  for share;
+  -- FOR UPDATE conflicts with the FK KEY SHARE lock taken when a new
+  -- workspace_members row is inserted for this user. This serializes the
+  -- exactly-one-membership check against concurrent membership creation.
+  for update;
 
   if not found or v_email_confirmed_at is null or coalesce(v_is_anonymous, true) then
     raise exception using errcode = '42501', message = 'A confirmed account is required';
