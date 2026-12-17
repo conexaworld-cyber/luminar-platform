@@ -2,7 +2,7 @@
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-export const ACTIVE_WORKSPACE_COOKIE = "luminar_workspace";
+const ACTIVE_WORKSPACE_COOKIE = "luminar_workspace";
 type WorkspaceOption = { id: string; name: string; role: string };
 type WorkspaceResult = { status: "success"; workspaces: WorkspaceOption[]; selectedWorkspaceId: string | null } | { status: "disabled" | "unauthenticated" | "unavailable" };
 export async function listAvailableWorkspaces(): Promise<WorkspaceResult> {
