@@ -46,6 +46,7 @@ create table public.data_retention_operational_evidence_events (
       and decision_reference ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$'
       and decision_reference !~* '^https?://'
   )
+  )
 );
 
 create unique index data_retention_operational_submission_revision_uidx
