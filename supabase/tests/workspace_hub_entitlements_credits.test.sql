@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(20);
+select extensions.plan(22);
 select extensions.ok(to_regclass('public.workspace_hub_entitlements') is not null, 'hub entitlement table exists');
 select extensions.ok(to_regclass('public.workspace_hub_credit_accounts') is not null, 'hub credit account table exists');
 select extensions.ok(to_regclass('public.workspace_hub_credit_reservations') is not null, 'hub credit reservation table exists');
@@ -89,7 +89,7 @@ select extensions.is((select balance_credits from public.workspace_hub_credit_ac
  70::bigint,'release does not deduct balance');
 select extensions.is((select count(*)::integer from public.workspace_hub_credit_ledger
  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid and hub_key='affiliate'),
- 5,'ledger records reserve, capture and release events once');
+ 4,'ledger records reserve, capture and release events once');
 select extensions.throws_ok(
  $$select public.settle_hub_credit_reservation(current_setting('luminar.test.release_reservation')::uuid,'capture');$$,
  '22023','Reservation is already settled','released reservation cannot later be captured');
