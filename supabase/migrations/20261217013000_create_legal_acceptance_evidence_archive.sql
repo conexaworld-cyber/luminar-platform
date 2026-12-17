@@ -213,6 +213,7 @@ end;
 $function$;
 revoke all on function public.block_auth_user_deletion_until_governance_release()
  from public,anon,authenticated,service_role,supabase_auth_admin;
+grant execute on function public.block_auth_user_deletion_until_governance_release() to supabase_auth_admin;
 create trigger luminar_block_auth_user_deletion
  before delete or update of deleted_at on auth.users
  for each row execute function public.block_auth_user_deletion_until_governance_release();
