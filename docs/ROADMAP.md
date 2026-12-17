@@ -46,7 +46,8 @@
 - [ ] Configurar Supabase Auth com SSR/PKCE e e-mail.
 - [ ] Integrar confirmação de e-mail, recuperação e sessão ao frontend.
 - [ ] Ligar o signup verificado ao provisionamento idempotente do workspace.
-- [ ] Executar pgTAP local e automatizar os testes de banco na CI.
+- [x] Criar workflow independente de migrações/pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL local 17.
+- [ ] Confirmar primeiro resultado verde da workflow de banco e tratar eventuais falhas do bootstrap/migrações.
 - [ ] Rever default privileges para supabase_admin; até lá, usar REVOKE/GRANT explícitos em cada migração.
 - [ ] Implementar autorização por hub e team membership.
 
