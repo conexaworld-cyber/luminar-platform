@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(25);
+select extensions.plan(24);
 
 select extensions.ok(to_regclass('public.legal_acceptance_evidence_archive') is not null,'archive table exists');
 select extensions.ok((select relrowsecurity from pg_catalog.pg_class where oid='public.legal_acceptance_evidence_archive'::regclass),'archive RLS enabled');
