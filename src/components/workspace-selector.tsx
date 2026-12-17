@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ChangeEvent } from "react";
+import { useId, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { selectActiveWorkspace } from "@/app/actions/workspace";
 import type { WorkspaceSwitcherOptions } from "@/lib/workspace-types";
@@ -9,33 +9,25 @@ export function WorkspaceSelector({ options }: { options: WorkspaceSwitcherOptio
   const router = useRouter();
   const selectorId = useId();
   const workspaces = options?.workspaces ?? [];
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(options?.selectedWorkspaceId ?? "");
+  const selectedWorkspaceId = options?.selectedWorkspaceId ?? "";
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setSelectedWorkspaceId(options?.selectedWorkspaceId ?? "");
-  }, [options?.selectedWorkspaceId]);
 
   if (workspaces.length === 0) return null;
 
   async function handleChange(event: ChangeEvent<HTMLSelectElement>) {
     const nextWorkspaceId = event.target.value;
-    const previousWorkspaceId = selectedWorkspaceId;
-    setSelectedWorkspaceId(nextWorkspaceId);
     setError("");
     setPending(true);
 
     try {
       const result = await selectActiveWorkspace({ workspaceId: nextWorkspaceId });
       if (result.status !== "success") {
-        setSelectedWorkspaceId(previousWorkspaceId);
         setError(result.message);
         return;
       }
       router.refresh();
     } catch {
-      setSelectedWorkspaceId(previousWorkspaceId);
       setError("Não foi possível trocar de workspace. Tente novamente.");
     } finally {
       setPending(false);
