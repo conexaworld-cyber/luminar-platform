@@ -73,5 +73,7 @@ grant execute on function public.reserve_hub_action_credits(uuid, text, text, te
 
 comment on table public.workspace_hub_action_prices is
   'Versioned server-owned credit prices. No active prices are seeded by migrations.';
+comment on column public.workspace_hub_action_prices.credits_per_use is
+  'Positive credit cost resolved by action key inside the reservation transaction; never supplied by a client.';
 comment on function public.reserve_hub_action_credits(uuid, text, text, text) is
   'Reserves credits using the active server-owned price for a hub action; clients cannot choose the amount.';
