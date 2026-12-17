@@ -4,7 +4,7 @@
 
 ## Inventory versus review decisions
 
-`data_retention_policy_registry` remains the inventory of the ten data categories. A new `data_retention_policy_review_events` table records legal review decisions as immutable, sequential revisions.
+`data_retention_policy_registry` remains the inventory of the ten data categories. A new `data_retention_policy_review_events` table records legal review decisions as append-only, sequential revisions.
 
 Each review snapshot includes the category, processing purpose, reviewed retention trigger, disposition and period when approved, legal-basis reference, approval reference, approval-document SHA-256, reviewer identity/role, and database timestamps.
 
@@ -35,7 +35,7 @@ The live `ON DELETE CASCADE` on `user_legal_acceptances.user_id` is unchanged. A
 
 ## Internal review console
 
-The route `/admin/retention` is server-rendered and requires a confirmed, recent Supabase Auth session plus the server-managed `privacy_legal_reviewer` claim in `app_metadata`. Accounts with only the privacy-operator claim are denied. The server action rechecks this role and reads the category and latest review before inserting a new revision.
+The route `/admin/retention` is server-rendered and requires a confirmed, recent Supabase Auth session plus one appropriate server-managed claim in `app_metadata`. `privacy_legal_reviewer` is required to register legal decisions; `privacy_operator` may submit operational evidence; `privacy_evidence_reviewer` may independently validate/reject evidence. The operational reviewer does not gain access to the subject-request queue. Each server action rechecks its specific role.
 
 An approval requires a legal-basis reference, approval reference, SHA-256 digest of the approval document, reviewed retention trigger, disposition, and a positive bounded period. Rejections, requested changes, and withdrawals cannot carry an active period or disposition. Withdrawal is only available when the latest review is still approved.
 
@@ -51,3 +51,12 @@ The insert RPC is idempotent and rechecks the source acceptance, document hash a
 The server-only worker is implemented at `src/lib/legal/archive-acceptance-evidence.ts`. It verifies already archived rows, archives missing acceptances and verifies each new row. It requires the dedicated server-only `LEGAL_EVIDENCE_SUBJECT_HMAC_SECRET` and `LEGAL_EVIDENCE_SUBJECT_HMAC_KEY_VERSION`, neither of which is provisioned in this environment.
 
 The branch migration also blocks direct deletion of source acceptance rows and blocks both physical Auth user deletion and Auth soft deletion. This is a fail-closed guard for all accounts, not an automatic delete-after-archive flow. It remains unapplied to the live database until a separate deployment decision.
+
+
+## Operational evidence review
+
+The branch proposes a separate `data_retention_operational_evidence_events` ledger for five operational checks per category. This does not alter the legal decision history. Operators are responsible for submissions; a dedicated evidence reviewer must assess and record a decision for the exact latest revision. Only validated, non-expired submissions count toward the readiness report.
+
+The operational ledger is append-only for normal application roles and guards UPDATE/DELETE/TRUNCATE. It is not inviolable against the Supabase project owner or database superuser; external WORM/independent anchoring is not yet implemented. See ADR-0008 and the controlled role-provisioning runbook.
+
+Migration `20261217020000_create_retention_operational_evidence_registry.sql` remains branch-only and unassigned to live Auth roles.
