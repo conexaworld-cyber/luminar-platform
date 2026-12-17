@@ -7,8 +7,8 @@ test("Seller can open the product catalog from the shared navigation", async ({ 
   await expect(page).toHaveURL(/\/seller\/products$/);
   await expect(page.getByRole("heading", { name: "Catálogo de produtos" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Produtos", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Nenhum marketplace está conectado" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Seu catálogo ainda está vazio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Catálogo indisponível neste ambiente" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
 });
 
 test("catalog search and status filters respond without creating fake products", async ({ page }) => {
