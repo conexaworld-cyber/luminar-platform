@@ -1,6 +1,6 @@
 # Retention release readiness gate
 
-**Status:** Pure engineering evaluator implemented in the Luminar branch. It is not connected to a route, worker, database write, or account-deletion operation.
+**Status:** Pure evaluator and read-only administrative report connected in the Luminar branch. No retention execution, policy write from the report, or account-deletion operation is connected.
 
 ## Purpose
 
@@ -54,4 +54,18 @@ No policy is approved by this code. No retention period or legal basis is inferr
 
 The Vitest suite covers the complete ten-key inventory, current-review supersession, duplicate/missing/unexpected categories, each technical proof, approval evidence, global prerequisites, and the invariant that account deletion remains disabled.
 
-The evaluator is currently a reusable pure module; wiring authoritative live evidence into an admin report is a separate step and must preserve its fail-closed behavior.
+## Read-only administrative integration
+
+The route `/admin/retention` now loads the registry and the `data_retention_policy_latest_review` view through the server-only Supabase admin client, after the existing confirmed-session, 15-minute freshness and server-managed legal-reviewer checks.
+
+The report is built by `src/lib/privacy/retention-readiness-report.ts` and displayed above the legal review cards. It also probes availability of the source acceptance ledger and evidence archive and shows exact row counts where those queries succeed. The report never treats matching counts as proof of cryptographic integrity.
+
+No durable technical-attestation registry exists yet. The adapter therefore supplies `technicalEvidence: null` for every category and records zero categories with technical evidence. Independent security review and separate deletion-guard release review also remain unrecorded. Those controls are not inferred from code presence or CI success.
+
+If the versioned review view is missing or unavailable, the route still displays the category inventory and a fail-closed readiness report, but hides decision forms. If the inventory itself cannot be loaded, the report remains unavailable rather than fabricating categories.
+
+The current live Supabase snapshot (checked 16 December 2026, local project time) has the ten-category registry, all ten categories pending legal review, zero approved policies, zero acceptance rows, and no versioned-review or evidence-archive migration applied. Auth remains disabled, so the administrative route is not currently accessible.
+
+## Validation
+
+The Vitest suite covers the pure evaluator and its server-data adapter, including the invariant that neither matching row counts nor legal approval alone create operational readiness. Browser CI continues to verify the Auth-disabled route exposes no forms or buttons.
