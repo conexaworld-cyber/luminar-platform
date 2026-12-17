@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(22);
+select extensions.plan(23);
 select extensions.ok(to_regclass('public.workspace_hub_entitlements') is not null, 'hub entitlement table exists');
 select extensions.ok(to_regclass('public.workspace_hub_credit_accounts') is not null, 'hub credit account table exists');
 select extensions.ok(to_regclass('public.workspace_hub_credit_reservations') is not null, 'hub credit reservation table exists');
@@ -22,11 +22,12 @@ select extensions.ok(
  and not has_table_privilege('anon','public.workspace_hub_credit_ledger','SELECT'),
  'anonymous users cannot read billing records');
 select extensions.ok(
- has_function_privilege('authenticated','public.reserve_hub_credits(uuid,text,bigint,text)','EXECUTE')
+ has_function_privilege('authenticated','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.reserve_hub_credits(uuid,text,bigint,text)','EXECUTE')
  and has_function_privilege('authenticated','public.settle_hub_credit_reservation(uuid,text)','EXECUTE')
- and not has_function_privilege('anon','public.reserve_hub_credits(uuid,text,bigint,text)','EXECUTE')
- and not has_function_privilege('public','public.reserve_hub_credits(uuid,text,bigint,text)','EXECUTE'),
- 'only authenticated sessions can reserve and settle credits');
+ and not has_function_privilege('anon','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE')
+ and not has_function_privilege('public','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE'),
+ 'authenticated users can reserve only through server-priced actions');
 select extensions.ok(
  has_table_privilege('service_role','public.workspace_hub_credit_ledger','INSERT')
  and not has_table_privilege('service_role','public.workspace_hub_credit_ledger','UPDATE')
@@ -50,25 +51,32 @@ insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_c
 values(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','active','test-plan');
 insert into public.workspace_hub_credit_accounts(workspace_id,hub_key,balance_credits)
 values(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',100);
+insert into public.workspace_hub_action_prices(hub_key,action_key,version,credits_per_use,is_active)
+values
+ ('seller','affiliate.shopee.garimpo.search',1,1,true),
+ ('affiliate','affiliate.shopee.garimpo.search',1,1,true);
 
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000071',true);
 select extensions.throws_ok(
- $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace')::uuid,'seller',10,'no-entitlement');$$,
+ $select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.export','no-price-0001');$,
+ '42501','Hub action pricing is not active','action without an active server price cannot reserve credits');
+select extensions.throws_ok(
+ $select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'seller','affiliate.shopee.garimpo.search','no-entitlement');$,
  '42501','Hub entitlement is not active','hub without active entitlement cannot reserve credits');
 select pg_catalog.set_config('luminar.test.credit_reservation',
- public.reserve_hub_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',30,'search-page-0001')::text,true);
+ public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001')::text,true);
 select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts
  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid and hub_key='affiliate'),
  30::bigint,'reservation atomically increases reserved credits');
 select extensions.is(
- public.reserve_hub_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',30,'search-page-0001')::text,
+ public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001')::text,
  current_setting('luminar.test.credit_reservation'),'same idempotency key returns original reservation');
 select extensions.throws_ok(
- $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',31,'search-page-0001');$$,
+ $$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001');$$,
  '22023','Idempotency key was already used with different input','idempotency key cannot be reused with different amount');
 select extensions.throws_ok(
- $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',1000,'insufficient-credits');$$,
+ $$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','insufficient-credits');$$,
  'P0001','Insufficient hub credits','reservation cannot exceed available balance');
 select extensions.is(public.settle_hub_credit_reservation(current_setting('luminar.test.credit_reservation')::uuid,'capture'),
  'captured','capture settles reservation');
@@ -81,7 +89,7 @@ select extensions.is((select reserved_credits from public.workspace_hub_credit_a
  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid and hub_key='affiliate'),
  0::bigint,'capture releases reserved balance');
 select pg_catalog.set_config('luminar.test.release_reservation',
- public.reserve_hub_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',20,'search-page-0002')::text,true);
+ public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0002')::text,true);
 select extensions.is(public.settle_hub_credit_reservation(current_setting('luminar.test.release_reservation')::uuid,'release'),
  'released','release settles reservation');
 select extensions.is((select balance_credits from public.workspace_hub_credit_accounts
