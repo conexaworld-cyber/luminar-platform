@@ -92,7 +92,9 @@ export function RetentionPolicyAdminConsole({
       <header className={styles.header}>
         <Link className={styles.brand} href="/">luminar<span>.</span></Link>
         <nav aria-label="Navegação administrativa">
-          <Link href="/admin/privacy">Solicitações de privacidade</Link>
+          {canSubmitOperationalEvidence || canRecordReview ? (
+            <Link href="/admin/privacy">Solicitações de privacidade</Link>
+          ) : null}
           <Link href="/privacy">Central de privacidade</Link>
         </nav>
       </header>
@@ -206,7 +208,15 @@ function RetentionReadinessPanel({
       <div className={styles.readinessStats}>
         <div><span>Categorias no inventário</span><strong>{metrics.registeredCategoryCount}/10</strong></div>
         <div><span>Aprovações jurídicas atuais</span><strong>{approved}/10</strong></div>
-        <div><span>Categorias com prova técnica registrada</span><strong>{metrics.technicalEvidenceCategoryCount}/10</strong></div>
+        <div><span>Categorias com os cinco controles validados e vigentes</span><strong>{metrics.technicalEvidenceCategoryCount}/10</strong></div>
+      </div>
+
+      <div className={styles.operationalEvidenceStats} aria-label="Estado das comprovações operacionais">
+        <div><span>Últimas submissões</span><strong>{metrics.operationalEvidenceHistoryAvailable ? metrics.submittedOperationalCheckCount : "Indisponível"}</strong></div>
+        <div><span>Validadas e vigentes</span><strong>{metrics.operationalEvidenceHistoryAvailable ? metrics.validatedOperationalCheckCount : "Indisponível"}</strong></div>
+        <div><span>Pendentes de revisão</span><strong>{metrics.operationalEvidenceHistoryAvailable ? metrics.pendingOperationalCheckCount : "Indisponível"}</strong></div>
+        <div><span>Rejeitadas</span><strong>{metrics.operationalEvidenceHistoryAvailable ? metrics.rejectedOperationalCheckCount : "Indisponível"}</strong></div>
+        <div><span>Validações vencidas</span><strong>{metrics.operationalEvidenceHistoryAvailable ? metrics.expiredOperationalCheckCount : "Indisponível"}</strong></div>
       </div>
 
       <div className={styles.evidenceGrid}>
@@ -387,7 +397,7 @@ function RetentionPolicyCard({
         </form>
       ) : (
         <p className={styles.readOnlyNotice}>
-          Consulta somente leitura. O histórico de revisão versionada não está disponível para novas decisões.
+          Consulta somente leitura. Registrar decisões jurídicas exige a função privacy_legal_reviewer em app_metadata.
         </p>
       )}
     </article>
