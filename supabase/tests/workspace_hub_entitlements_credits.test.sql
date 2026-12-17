@@ -55,7 +55,8 @@ insert into public.workspace_hub_action_prices(hub_key,action_key,version,credit
 values
  ('seller','affiliate.shopee.garimpo.search',1,1,true),
  ('affiliate','affiliate.shopee.garimpo.search',1,1,true),
- ('affiliate','affiliate.shopee.garimpo.export',1,2,true);
+ ('affiliate','affiliate.shopee.garimpo.export',1,2,true),
+ ('affiliate','affiliate.shopee.garimpo.heavy',1,101,true);
 
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000071',true);
@@ -77,7 +78,7 @@ select extensions.throws_ok(
  $q$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.export','search-page-0001');$q$,
  '22023','Idempotency key was already used with different input','idempotency key cannot be reused with a differently priced action');
 select extensions.throws_ok(
- $q$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','insufficient-credits');$q$,
+ $q$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.heavy','insufficient-credits');$q$,
  'P0001','Insufficient hub credits','reservation cannot exceed available balance');
 select extensions.is(public.settle_hub_credit_reservation(current_setting('luminar.test.credit_reservation')::uuid,'capture'),
  'captured','capture settles reservation');

@@ -76,4 +76,4 @@ comment on table public.workspace_hub_action_prices is
 comment on column public.workspace_hub_action_prices.credits_per_use is
   'Positive credit cost resolved by action key inside the reservation transaction; never supplied by a client.';
 comment on function public.reserve_hub_action_credits(uuid, text, text, text) is
-  'Reserves credits using the active server-owned price for a hub action; clients cannot choose the amount. Missing or expired prices fail closed.';
+  'Reserves credits using the active server-owned price for a hub action; clients cannot choose the amount. Missing or expired prices fail closed; costs are action-specific.';
