@@ -29,7 +29,7 @@ Migração proposta: supabase/migrations/20261217030000_create_seller_catalog_co
 - RLS exige membership ativa; authenticated possui SELECT somente; service_role recebe escrita restrita e deve permanecer server-only.
 - Triggers rejeitam UPDATE, DELETE e TRUNCATE no histórico de sincronização.
 - Contratos Zod em src/lib/seller-catalog-contracts.ts validam produto, marketplace, preço/moeda e estoque.
-- Testes unitários de contrato e teste pgTAP com 48 assertions foram versionados.
+- Testes unitários de contrato e teste pgTAP com 57 assertions foram versionados.
 
 A migração e as quatro tabelas permanecem somente no branch/PR. Nada foi aplicado ao Supabase live.
 
@@ -53,7 +53,7 @@ A migração e as quatro tabelas permanecem somente no branch/PR. Nada foi aplic
 
 ## Próximos gates técnicos
 
-- Configurar execução automatizada de pgTAP no CI com Supabase CLI fixado.
+- Confirmar uma execução verde da workflow local de pgTAP com Supabase CLI 3.6.0 fixada; corrigir eventuais falhas de migração antes de liberar o backend.
 - Revisar e aprovar a migração antes de aplicá-la em ambiente de desenvolvimento.
 - Implementar autorização server-side por sessão, membership, entitlement Seller e conexão.
 - Selecionar KMS/secret manager e definir schema privado para credenciais OAuth.
