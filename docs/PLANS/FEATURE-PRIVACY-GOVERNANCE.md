@@ -76,6 +76,6 @@ O console `/admin/retention` está implementado, mas permanece bloqueado no ambi
 - Referência e SHA-256 ficam no ledger; o artefato externo precisa ser mantido e examinado no repositório documental autorizado. O produto ainda não faz upload nem valida o conteúdo do artefato.
 - Trilha é append-only para os papéis da aplicação, mas não é inviolável contra o owner/superuser do Supabase. WORM/ancoragem externa independente está fora deste incremento.
 - pgTAP: 20/20 assertions executadas em transação rollback-only. A migração e a view temporárias foram revertidas; nada foi aplicado ao banco live.
-- CI Quality #128 passou integralmente para o primeiro conjunto desta entrega. Quality #135 executa as melhorias do relatório, testes de métricas e runbook; resultado será registrado após conclusão.
+- CI Quality #128 e #135 passaram integralmente. Quality #135 concluiu TypeScript, ESLint, testes unitários, build, Chromium e E2E. Os arquivos de código, autorização e testes relevantes são idênticos entre o commit executado e o HEAD atual; commits posteriores foram documentais.
 - Runbook de provisionamento está em `docs/PRIVACY_ADMIN_ROLE_PROVISIONING.md`. Auth continua desabilitado e nenhum claim foi atribuído.
 - Nenhuma categoria foi aprovada, nenhum evento foi criado, nenhuma retenção/exclusão foi executada e `accountDeletionEnabled` permanece `false`.
