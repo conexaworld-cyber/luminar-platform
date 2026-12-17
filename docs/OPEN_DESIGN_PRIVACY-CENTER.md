@@ -1,12 +1,12 @@
 # Open Design — Privacy Center e ciclo de vida dos dados
 
-Status: contrato de dados inicial criado; interface e ações operacionais ainda não habilitadas.
+Status: primeira interface implementada em /privacy; intake server-side implementado, condicionado ao Auth global. Exportação e exclusão ainda não executam ações.
 Data: 17/12/2026.
 
 ## Objetivo
 Dar transparência sobre solicitações de privacidade e preparar a gestão de ciclo de vida sem prometer exclusões que dependam de análise jurídica ou de integrações ainda inexistentes.
 
-## Arquitetura de informação proposta
+## Arquitetura de informação implementada e planejada
 Área de conta > Privacidade e dados:
 1. **Seus dados** — explicação clara das categorias tratadas e finalidades.
 2. **Solicitações** — histórico e status de acesso, exportação, correção, exclusão, restrição e oposição.
@@ -14,7 +14,7 @@ Dar transparência sobre solicitações de privacidade e preparar a gestão de c
 4. **Excluir minha conta** — ação futura com confirmação explícita, resumo do que será apagado e do que poderá ser preservado por obrigação legal.
 5. **Documentos e preferências** — versões de termos e aviso de privacidade; consentimentos opcionais separados quando aplicáveis.
 
-## Fluxo de solicitação
+## Fluxo de solicitação\n\nImplementado nesta etapa: seleção do tipo de solicitação, validação server-side, verificação de usuário autenticado e e-mail confirmado, criação do protocolo por credencial server-only e histórico das últimas 20 solicitações sob RLS. Com Auth desligado, a página apresenta somente a prévia e não envia dados.
 - Criar solicitação autenticada.
 - Verificar identidade antes de fornecer/exportar/alterar dados.
 - Exibir status simples: Recebida, Verificando identidade, Em análise, Aguardando análise legal, Concluída ou Não atendida.
