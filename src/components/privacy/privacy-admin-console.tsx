@@ -90,7 +90,7 @@ export function PrivacyAdminConsole({
     <main className={styles.page}>
       <header className={styles.header}>
         <Link className={styles.brand} href="/">luminar<span>.</span></Link>
-        <Link className={styles.backLink} href="/privacy">Central de privacidade</Link>
+        <nav className={styles.backLinkGroup}><Link className={styles.backLink} href="/privacy">Central de privacidade</Link>{permissions?.canRecordLegalReview ? <Link className={styles.backLink} href="/admin/retention">Governança de retenção</Link> : null}</nav>
       </header>
       <div className={styles.content}>
         <p className={styles.eyebrow}>AMBIENTE RESTRITO · GOVERNANÇA</p>
