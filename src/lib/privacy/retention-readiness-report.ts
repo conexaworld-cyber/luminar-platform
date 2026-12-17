@@ -64,8 +64,10 @@ export type RetentionReadinessReport = {
     registeredCategoryCount: number;
     currentLegalApprovalCount: number;
     technicalEvidenceCategoryCount: number;
+    submittedOperationalCheckCount: number;
     validatedOperationalCheckCount: number;
     pendingOperationalCheckCount: number;
+    rejectedOperationalCheckCount: number;
     expiredOperationalCheckCount: number;
     operationalEvidenceHistoryAvailable: boolean;
     archiveSchemaAvailable: boolean;
@@ -115,8 +117,10 @@ export function buildRetentionReadinessReport(input: {
     evidenceByPolicy.set(evidence.policy_key, checks);
   }
 
+  let submittedOperationalCheckCount = 0;
   let validatedOperationalCheckCount = 0;
   let pendingOperationalCheckCount = 0;
+  let rejectedOperationalCheckCount = 0;
   let expiredOperationalCheckCount = 0;
 
   const categories: RetentionCategoryEvidence[] = input.policies.map((policy) => {
@@ -136,11 +140,15 @@ export function buildRetentionReadinessReport(input: {
     ][]) {
       const evidence = checks?.get(evidenceKey);
       if (!evidence) continue;
+      submittedOperationalCheckCount += 1;
       if (evidence.current_status === "pending_review") {
         pendingOperationalCheckCount += 1;
         continue;
       }
-      if (evidence.current_status === "rejected") continue;
+      if (evidence.current_status === "rejected") {
+        rejectedOperationalCheckCount += 1;
+        continue;
+      }
 
       const validUntil = Date.parse(evidence.valid_until);
       if (!Number.isFinite(validUntil) || validUntil <= currentTime) {
@@ -187,8 +195,10 @@ export function buildRetentionReadinessReport(input: {
         Object.values(category.technicalEvidence).length === 5 &&
         Object.values(category.technicalEvidence).every((verified) => verified === true)
       ).length,
+      submittedOperationalCheckCount,
       validatedOperationalCheckCount,
       pendingOperationalCheckCount,
+      rejectedOperationalCheckCount,
       expiredOperationalCheckCount,
       operationalEvidenceHistoryAvailable: input.operationalEvidenceHistoryAvailable,
       archiveSchemaAvailable: input.archiveSchemaAvailable,
