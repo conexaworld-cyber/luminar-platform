@@ -38,8 +38,9 @@ select extensions.ok(
  exists(select 1 from pg_catalog.pg_trigger where tgrelid='public.user_legal_acceptances'::regclass and tgname='legal_acceptance_source_deletion_guard' and not tgisinternal),
  'source acceptance ledger has a delete guard');
 select extensions.ok(
- exists(select 1 from pg_catalog.pg_trigger where tgrelid='auth.users'::regclass and tgname='luminar_block_auth_user_deletion' and not tgisinternal),
- 'Auth users has a physical and soft-delete guard');
+ exists(select 1 from pg_catalog.pg_trigger where tgrelid='auth.users'::regclass and tgname='luminar_block_auth_user_deletion' and not tgisinternal)
+ and has_function_privilege('supabase_auth_admin','public.block_auth_user_deletion_until_governance_release()','EXECUTE'),
+ 'Auth users has a physical and soft-delete guard executable by the Auth database role');
 
 insert into auth.users(id,aud,role,email,encrypted_password,created_at,updated_at)
 values('aa100000-0000-4000-8000-000000000001','authenticated','authenticated','archive-guard-test@luminar.invalid','',pg_catalog.now(),pg_catalog.now());
@@ -118,7 +119,6 @@ select extensions.is((select count(*)::integer from public.legal_acceptance_evid
 select extensions.is((select policy_revision from public.data_retention_policy_latest_review where policy_key='legal_acceptance_evidence'),2,
  'newer review becomes the current policy decision');
 
-set local role supabase_auth_admin;
 select extensions.throws_ok(
  $$delete from auth.users where id='aa100000-0000-4000-8000-000000000001'$$,'42501',
  'Luminar: Auth user deletion is blocked until all retention controls and evidence preservation are operationally verified',
@@ -127,8 +127,6 @@ select extensions.throws_ok(
  $$update auth.users set deleted_at=pg_catalog.clock_timestamp() where id='aa100000-0000-4000-8000-000000000001'$$,'42501',
  'Luminar: Auth soft deletion is blocked until all retention controls and evidence preservation are operationally verified',
  'Auth soft deletion is blocked');
-reset role;
-
 select extensions.is((select count(*)::integer from auth.users where id='aa100000-0000-4000-8000-000000000001'),1,
  'blocked Auth deletion leaves the user row intact');
 select extensions.ok(
