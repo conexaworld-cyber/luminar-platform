@@ -159,7 +159,420 @@ create table public.seller_marketplace_listings (
       price_amount is not null
       and price_amount >= 0
       and currency_code is not null
-      and currency_code ~ '^[A-Z]{3}
+      and currency_code ~ '^[A-Z]{3}    )
+  ),
+  constraint seller_marketplace_listings_quantity_nonnegative check (
+    available_quantity is null or available_quantity >= 0
+  ),
+  constraint seller_marketplace_listings_error_code_length check (
+    last_sync_error_code is null
+    or pg_catalog.char_length(pg_catalog.btrim(last_sync_error_code)) between 1 and 100
+  ),
+  constraint seller_marketplace_listings_workspace_id_id_unique unique (workspace_id, id)
+);
+
+create unique index seller_marketplace_listings_external_id_unique
+  on public.seller_marketplace_listings (connection_id, external_listing_id)
+  where external_listing_id is not null;
+
+create index seller_marketplace_listings_workspace_status_updated_idx
+  on public.seller_marketplace_listings (workspace_id, listing_status, updated_at desc);
+
+create index seller_marketplace_listings_product_idx
+  on public.seller_marketplace_listings (workspace_id, seller_product_id);
+
+create index seller_marketplace_listings_connection_idx
+  on public.seller_marketplace_listings (workspace_id, connection_id);
+
+create trigger seller_marketplace_listings_set_updated_at
+before update on public.seller_marketplace_listings
+for each row execute function public.set_updated_at();
+
+
+create table public.seller_catalog_sync_events (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete restrict,
+  connection_id uuid not null,
+  listing_id uuid,
+  event_type text not null
+    check (event_type in (
+      'listing_imported',
+      'listing_updated',
+      'listing_status_changed',
+      'sync_succeeded',
+      'sync_failed'
+    )),
+  source text not null
+    check (source in ('connector_poll', 'webhook', 'manual')),
+  idempotency_key text not null,
+  provider_event_ref text,
+  changed_fields text[] not null default '{}'::text[],
+  status_before text,
+  status_after text,
+  summary text,
+  occurred_at timestamptz not null default pg_catalog.now(),
+  created_at timestamptz not null default pg_catalog.now(),
+  constraint seller_catalog_sync_events_workspace_connection_fk
+    foreign key (workspace_id, connection_id)
+    references public.marketplace_connections (workspace_id, id)
+    on delete restrict,
+  constraint seller_catalog_sync_events_workspace_listing_fk
+    foreign key (workspace_id, listing_id)
+    references public.seller_marketplace_listings (workspace_id, id)
+    on delete restrict,
+  constraint seller_catalog_sync_events_idempotency_key_length check (
+    pg_catalog.char_length(pg_catalog.btrim(idempotency_key)) between 8 and 200
+  ),
+  constraint seller_catalog_sync_events_provider_ref_length check (
+    provider_event_ref is null
+    or pg_catalog.char_length(pg_catalog.btrim(provider_event_ref)) between 1 and 200
+  ),
+  constraint seller_catalog_sync_events_changed_fields_count check (
+    pg_catalog.cardinality(changed_fields) <= 50
+    and pg_catalog.array_position(changed_fields, null) is null
+  ),
+  constraint seller_catalog_sync_events_status_before_valid check (
+    status_before is null
+    or status_before in ('draft', 'pending', 'published', 'paused', 'rejected', 'ended', 'error')
+  ),
+  constraint seller_catalog_sync_events_status_after_valid check (
+    status_after is null
+    or status_after in ('draft', 'pending', 'published', 'paused', 'rejected', 'ended', 'error')
+  ),
+  constraint seller_catalog_sync_events_summary_length check (
+    summary is null or pg_catalog.char_length(summary) <= 1000
+  )
+);
+
+create unique index seller_catalog_sync_events_idempotency_unique
+  on public.seller_catalog_sync_events (connection_id, idempotency_key);
+
+create index seller_catalog_sync_events_workspace_created_idx
+  on public.seller_catalog_sync_events (workspace_id, created_at desc);
+
+create index seller_catalog_sync_events_listing_created_idx
+  on public.seller_catalog_sync_events (workspace_id, listing_id, created_at desc);
+
+
+create or replace function public.reject_seller_catalog_sync_event_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception using
+    errcode = '55000',
+    message = 'seller_catalog_sync_events is append-only';
+end;
+$$;
+
+create trigger seller_catalog_sync_events_reject_row_mutations
+before update or delete on public.seller_catalog_sync_events
+for each row execute function public.reject_seller_catalog_sync_event_mutation();
+
+create trigger seller_catalog_sync_events_reject_truncate
+before truncate on public.seller_catalog_sync_events
+for each statement execute function public.reject_seller_catalog_sync_event_mutation();
+
+
+alter table public.marketplace_connections enable row level security;
+alter table public.seller_products enable row level security;
+alter table public.seller_marketplace_listings enable row level security;
+alter table public.seller_catalog_sync_events enable row level security;
+
+create policy marketplace_connections_select_active_workspace_member
+  on public.marketplace_connections
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = marketplace_connections.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+create policy seller_products_select_active_workspace_member
+  on public.seller_products
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = seller_products.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+create policy seller_marketplace_listings_select_active_workspace_member
+  on public.seller_marketplace_listings
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = seller_marketplace_listings.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+create policy seller_catalog_sync_events_select_active_workspace_member
+  on public.seller_catalog_sync_events
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = seller_catalog_sync_events.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+
+revoke all on table public.marketplace_connections from anon, authenticated, public, service_role;
+revoke all on table public.seller_products from anon, authenticated, public, service_role;
+revoke all on table public.seller_marketplace_listings from anon, authenticated, public, service_role;
+revoke all on table public.seller_catalog_sync_events from anon, authenticated, public, service_role;
+
+grant usage on schema public to authenticated, service_role;
+
+-- Browser access is read-only. All writes must pass through server-side
+-- authorization and a narrowly scoped privileged backend operation.
+grant select on table public.marketplace_connections to authenticated;
+grant select on table public.seller_products to authenticated;
+grant select on table public.seller_marketplace_listings to authenticated;
+grant select on table public.seller_catalog_sync_events to authenticated;
+
+grant select, insert, update on table public.marketplace_connections to service_role;
+grant select, insert, update on table public.seller_products to service_role;
+grant select, insert, update on table public.seller_marketplace_listings to service_role;
+grant select, insert on table public.seller_catalog_sync_events to service_role;
+
+revoke all on function public.reject_seller_catalog_sync_event_mutation() from public, anon, authenticated, service_role;
+
+comment on table public.marketplace_connections is
+  'Safe metadata for a marketplace account connection. OAuth credentials and tokens are deliberately stored elsewhere and are not part of this table.';
+comment on table public.seller_products is
+  'Workspace-owned canonical Seller product data. Price and available stock are marketplace-listing attributes, not canonical product fields.';
+comment on table public.seller_marketplace_listings is
+  'A marketplace-specific offer/listing linked by composite workspace foreign keys to one canonical Seller product and one connection.';
+comment on table public.seller_catalog_sync_events is
+  'Append-only application history for connector imports and listing synchronization. Raw provider payloads and credentials must never be stored here.';
+comment on function public.reject_seller_catalog_sync_event_mutation() is
+  'Rejects UPDATE, DELETE and TRUNCATE for Seller catalog synchronization history.';
+
+    )
+  ),
+  constraint seller_marketplace_listings_quantity_nonnegative check (
+    available_quantity is null or available_quantity >= 0
+  ),
+  constraint seller_marketplace_listings_error_code_length check (
+    last_sync_error_code is null
+    or pg_catalog.char_length(pg_catalog.btrim(last_sync_error_code)) between 1 and 100
+  ),
+  constraint seller_marketplace_listings_workspace_id_id_unique unique (workspace_id, id)
+);
+
+create unique index seller_marketplace_listings_external_id_unique
+  on public.seller_marketplace_listings (connection_id, external_listing_id)
+  where external_listing_id is not null;
+
+create index seller_marketplace_listings_workspace_status_updated_idx
+  on public.seller_marketplace_listings (workspace_id, listing_status, updated_at desc);
+
+create index seller_marketplace_listings_product_idx
+  on public.seller_marketplace_listings (workspace_id, seller_product_id);
+
+create index seller_marketplace_listings_connection_idx
+  on public.seller_marketplace_listings (workspace_id, connection_id);
+
+create trigger seller_marketplace_listings_set_updated_at
+before update on public.seller_marketplace_listings
+for each row execute function public.set_updated_at();
+
+
+create table public.seller_catalog_sync_events (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete restrict,
+  connection_id uuid not null,
+  listing_id uuid,
+  event_type text not null
+    check (event_type in (
+      'listing_imported',
+      'listing_updated',
+      'listing_status_changed',
+      'sync_succeeded',
+      'sync_failed'
+    )),
+  source text not null
+    check (source in ('connector_poll', 'webhook', 'manual')),
+  idempotency_key text not null,
+  provider_event_ref text,
+  changed_fields text[] not null default '{}'::text[],
+  status_before text,
+  status_after text,
+  summary text,
+  occurred_at timestamptz not null default pg_catalog.now(),
+  created_at timestamptz not null default pg_catalog.now(),
+  constraint seller_catalog_sync_events_workspace_connection_fk
+    foreign key (workspace_id, connection_id)
+    references public.marketplace_connections (workspace_id, id)
+    on delete restrict,
+  constraint seller_catalog_sync_events_workspace_listing_fk
+    foreign key (workspace_id, listing_id)
+    references public.seller_marketplace_listings (workspace_id, id)
+    on delete restrict,
+  constraint seller_catalog_sync_events_idempotency_key_length check (
+    pg_catalog.char_length(pg_catalog.btrim(idempotency_key)) between 8 and 200
+  ),
+  constraint seller_catalog_sync_events_provider_ref_length check (
+    provider_event_ref is null
+    or pg_catalog.char_length(pg_catalog.btrim(provider_event_ref)) between 1 and 200
+  ),
+  constraint seller_catalog_sync_events_changed_fields_count check (
+    pg_catalog.cardinality(changed_fields) <= 50
+    and pg_catalog.array_position(changed_fields, null) is null
+  ),
+  constraint seller_catalog_sync_events_status_before_valid check (
+    status_before is null
+    or status_before in ('draft', 'pending', 'published', 'paused', 'rejected', 'ended', 'error')
+  ),
+  constraint seller_catalog_sync_events_status_after_valid check (
+    status_after is null
+    or status_after in ('draft', 'pending', 'published', 'paused', 'rejected', 'ended', 'error')
+  ),
+  constraint seller_catalog_sync_events_summary_length check (
+    summary is null or pg_catalog.char_length(summary) <= 1000
+  )
+);
+
+create unique index seller_catalog_sync_events_idempotency_unique
+  on public.seller_catalog_sync_events (connection_id, idempotency_key);
+
+create index seller_catalog_sync_events_workspace_created_idx
+  on public.seller_catalog_sync_events (workspace_id, created_at desc);
+
+create index seller_catalog_sync_events_listing_created_idx
+  on public.seller_catalog_sync_events (workspace_id, listing_id, created_at desc);
+
+
+create or replace function public.reject_seller_catalog_sync_event_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception using
+    errcode = '55000',
+    message = 'seller_catalog_sync_events is append-only';
+end;
+$$;
+
+create trigger seller_catalog_sync_events_reject_row_mutations
+before update or delete on public.seller_catalog_sync_events
+for each row execute function public.reject_seller_catalog_sync_event_mutation();
+
+create trigger seller_catalog_sync_events_reject_truncate
+before truncate on public.seller_catalog_sync_events
+for each statement execute function public.reject_seller_catalog_sync_event_mutation();
+
+
+alter table public.marketplace_connections enable row level security;
+alter table public.seller_products enable row level security;
+alter table public.seller_marketplace_listings enable row level security;
+alter table public.seller_catalog_sync_events enable row level security;
+
+create policy marketplace_connections_select_active_workspace_member
+  on public.marketplace_connections
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = marketplace_connections.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+create policy seller_products_select_active_workspace_member
+  on public.seller_products
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = seller_products.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+create policy seller_marketplace_listings_select_active_workspace_member
+  on public.seller_marketplace_listings
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = seller_marketplace_listings.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+create policy seller_catalog_sync_events_select_active_workspace_member
+  on public.seller_catalog_sync_events
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.workspace_members as wm
+      where wm.workspace_id = seller_catalog_sync_events.workspace_id
+        and wm.user_id = (select auth.uid())
+        and wm.status = 'active'
+    )
+  );
+
+
+revoke all on table public.marketplace_connections from anon, authenticated, public, service_role;
+revoke all on table public.seller_products from anon, authenticated, public, service_role;
+revoke all on table public.seller_marketplace_listings from anon, authenticated, public, service_role;
+revoke all on table public.seller_catalog_sync_events from anon, authenticated, public, service_role;
+
+grant usage on schema public to authenticated, service_role;
+
+-- Browser access is read-only. All writes must pass through server-side
+-- authorization and a narrowly scoped privileged backend operation.
+grant select on table public.marketplace_connections to authenticated;
+grant select on table public.seller_products to authenticated;
+grant select on table public.seller_marketplace_listings to authenticated;
+grant select on table public.seller_catalog_sync_events to authenticated;
+
+grant select, insert, update on table public.marketplace_connections to service_role;
+grant select, insert, update on table public.seller_products to service_role;
+grant select, insert, update on table public.seller_marketplace_listings to service_role;
+grant select, insert on table public.seller_catalog_sync_events to service_role;
+
+revoke all on function public.reject_seller_catalog_sync_event_mutation() from public, anon, authenticated, service_role;
+
+comment on table public.marketplace_connections is
+  'Safe metadata for a marketplace account connection. OAuth credentials and tokens are deliberately stored elsewhere and are not part of this table.';
+comment on table public.seller_products is
+  'Workspace-owned canonical Seller product data. Price and available stock are marketplace-listing attributes, not canonical product fields.';
+comment on table public.seller_marketplace_listings is
+  'A marketplace-specific offer/listing linked by composite workspace foreign keys to one canonical Seller product and one connection.';
+comment on table public.seller_catalog_sync_events is
+  'Append-only application history for connector imports and listing synchronization. Raw provider payloads and credentials must never be stored here.';
+comment on function public.reject_seller_catalog_sync_event_mutation() is
+  'Rejects UPDATE, DELETE and TRUNCATE for Seller catalog synchronization history.';
+
     )
   ),
   constraint seller_marketplace_listings_quantity_nonnegative check (
