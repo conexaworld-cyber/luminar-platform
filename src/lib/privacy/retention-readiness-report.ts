@@ -23,6 +23,23 @@ export type RetentionLatestReviewRow = {
   approved_at: string | null;
 };
 
+export type RetentionOperationalEvidenceEventRow = {
+  id: string;
+  policy_key: string;
+  evidence_key: RetentionOperationalEvidenceKey;
+  attestation_revision: number;
+  event_type: "submitted" | "validated" | "rejected";
+  actor_user_id: string;
+  actor_role: "privacy_operator" | "privacy_evidence_reviewer";
+  accountable_owner_user_id: string | null;
+  evidence_reference: string | null;
+  evidence_sha256: string | null;
+  valid_until: string | null;
+  review_of_event_id: string | null;
+  decision_reference: string | null;
+  created_at: string;
+};
+
 export type RetentionOperationalEvidenceRow = {
   submission_event_id: string;
   policy_key: string;
@@ -166,7 +183,9 @@ export function buildRetentionReadinessReport(input: {
         (category) => category.latestReview?.reviewDecision === "approved"
       ).length,
       technicalEvidenceCategoryCount: categories.filter((category) =>
-        Object.values(category.technicalEvidence ?? {}).every((verified) => verified === true)
+        category.technicalEvidence !== null &&
+        Object.values(category.technicalEvidence).length === 5 &&
+        Object.values(category.technicalEvidence).every((verified) => verified === true)
       ).length,
       validatedOperationalCheckCount,
       pendingOperationalCheckCount,
