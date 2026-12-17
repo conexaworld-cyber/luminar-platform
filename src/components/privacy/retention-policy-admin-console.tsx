@@ -4,7 +4,12 @@ import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { recordRetentionPolicyReview } from "@/app/actions/retention-policy-review";
-import type { RetentionReadinessReport } from "@/lib/privacy/retention-readiness-report";
+import { RetentionOperationalEvidencePanel } from "@/components/privacy/retention-operational-evidence-panel";
+import type {
+  RetentionOperationalEvidenceEventRow,
+  RetentionOperationalEvidenceRow,
+  RetentionReadinessReport
+} from "@/lib/privacy/retention-readiness-report";
 import styles from "./retention-policy-admin-console.module.css";
 
 type Decision = "approved" | "rejected" | "changes_requested" | "withdrawn";
@@ -61,12 +66,24 @@ export function RetentionPolicyAdminConsole({
   access,
   policies,
   readinessReport,
-  canRecordReview
+  operationalEvidenceCurrent,
+  operationalEvidenceEvents,
+  operationalEvidenceEventCount,
+  canRecordReview,
+  canSubmitOperationalEvidence,
+  canValidateOperationalEvidence,
+  operationalEvidenceHistoryAvailable
 }: {
   access: AccessState;
   policies: Policy[];
   readinessReport: RetentionReadinessReport | null;
+  operationalEvidenceCurrent: RetentionOperationalEvidenceRow[];
+  operationalEvidenceEvents: RetentionOperationalEvidenceEventRow[];
+  operationalEvidenceEventCount: number;
   canRecordReview: boolean;
+  canSubmitOperationalEvidence: boolean;
+  canValidateOperationalEvidence: boolean;
+  operationalEvidenceHistoryAvailable: boolean;
 }) {
   const showGovernanceData = access === "ready" || access === "review_history_unavailable";
 
@@ -80,17 +97,17 @@ export function RetentionPolicyAdminConsole({
         </nav>
       </header>
       <div className={styles.content}>
-        <p className={styles.eyebrow}>AMBIENTE RESTRITO · REVISÃO JURÍDICA</p>
+        <p className={styles.eyebrow}>AMBIENTE RESTRITO · GOVERNANÇA DE RETENÇÃO</p>
         <h1>Governança de retenção</h1>
         <p className={styles.intro}>
-          Histórico versionado das decisões jurídicas e comprovações operacionais por categoria de dados. O relatório de prontidão é somente leitura e não autoriza exclusões.
+          Histórico versionado das decisões jurídicas e das comprovações operacionais por categoria. A prontidão é calculada apenas com evidências vigentes e validadas por outra pessoa.
         </p>
         {!showGovernanceData ? (
           <section className={styles.notice} role="status">
             <strong>
               {access === "disabled" ? "Autenticação desativada" :
                access === "unauthenticated" ? "Sessão necessária" :
-               access === "forbidden" ? "Acesso restrito ao revisor jurídico" :
+               access === "forbidden" ? "Acesso restrito à governança de retenção" :
                access === "reauthenticate" ? "Renovação de sessão necessária" :
                access === "schema_unavailable" ? "Inventário de retenção indisponível" :
                "Serviço indisponível"}
@@ -101,7 +118,7 @@ export function RetentionPolicyAdminConsole({
                 : access === "unauthenticated"
                 ? "Entre com uma conta confirmada e autorizada para revisão jurídica."
                 : access === "forbidden"
-                ? "A área exige a função privacy_legal_reviewer definida em app_metadata pelo administrador do Supabase."
+                ? "A área exige uma função interna definida em app_metadata pelo administrador: privacy_operator, privacy_evidence_reviewer ou privacy_legal_reviewer."
                 : access === "reauthenticate"
                 ? "Por segurança, a sessão administrativa precisa ter sido renovada nos últimos 15 minutos."
                 : access === "schema_unavailable"
@@ -121,6 +138,15 @@ export function RetentionPolicyAdminConsole({
               </section>
             ) : null}
             {readinessReport ? <RetentionReadinessPanel report={readinessReport} policies={policies} /> : null}
+            <RetentionOperationalEvidencePanel
+              policies={policies.map(({ policy_key, data_category }) => ({ policy_key, data_category }))}
+              currentEvidence={operationalEvidenceCurrent}
+              events={operationalEvidenceEvents}
+              historyAvailable={operationalEvidenceHistoryAvailable}
+              historyEventCount={operationalEvidenceEventCount}
+              canSubmit={canSubmitOperationalEvidence}
+              canValidate={canValidateOperationalEvidence}
+            />
             {canRecordReview ? (
               <section className={styles.notice}>
                 <strong>Registrar decisão não ativa execução</strong>
