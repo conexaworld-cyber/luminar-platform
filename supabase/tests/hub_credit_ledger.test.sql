@@ -204,12 +204,12 @@ select extensions.throws_ok(
   $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.image.generate', 'image-run-a-0002', 4, '62000000-0000-4000-8000-000000000062');$$,
   'P0001', 'Insufficient credits',
   'reservation is rejected when available balance is insufficient'
-);,
+);
 select extensions.throws_ok(
   $$select public.reserve_hub_credits(current_setting('luminar.test.credit_workspace_a')::uuid, 'seller', 'ai.unconfigured.generate', 'image-no-cost-0001', 1, '62000000-0000-4000-8000-000000000069');$$,
   'P0002', 'Operation credit cost is not configured',
   'an operation without a trusted configured cost cannot reserve credits'
-)
+);
 
 select extensions.is(
   public.settle_hub_credit_reservation(
