@@ -26,7 +26,7 @@ export async function getPrivacyAdminContext() {
     }
 
     const permissions = getPrivacyAdminPermissions(user.app_metadata);
-    if (!permissions.canAccessQueue) {
+    if (!permissions.canAccessQueue && !permissions.canAccessRetentionGovernance) {
       return { status: "forbidden" as const };
     }
 
