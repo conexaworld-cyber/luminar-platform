@@ -1,10 +1,15 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(16);
+select extensions.plan(17);
 
 select extensions.ok(to_regclass('public.privacy_requests') is not null, 'privacy request workflow table exists');
 select extensions.ok(to_regclass('public.data_retention_policy_registry') is not null, 'retention policy registry exists');
+
+select extensions.ok(
+  to_regclass('public.privacy_requests_one_active_per_type_idx') is not null,
+  'only one active request of each type can exist per account'
+);
 
 select extensions.ok(
   (select relrowsecurity from pg_class where oid = 'public.privacy_requests'::regclass),
