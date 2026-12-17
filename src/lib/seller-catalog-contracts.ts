@@ -26,10 +26,18 @@ export const sellerProductInputSchema = z.object({
   heightMm: z.number().int().min(0).max(2_147_483_647).nullable().optional()
 }).strict();
 
-export const sellerProductUpdateInputSchema = sellerProductInputSchema.partial().strict().refine(
-  (value) => Object.keys(value).length > 0,
-  { message: "Informe ao menos um campo para atualizar." }
-);
+export const sellerProductUpdateInputSchema = sellerProductInputSchema
+  .omit({ itemCondition: true, status: true })
+  .partial()
+  .extend({
+    itemCondition: z.enum(SELLER_PRODUCT_CONDITIONS).optional(),
+    status: z.enum(SELLER_PRODUCT_STATUSES).optional()
+  })
+  .strict()
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    { message: "Informe ao menos um campo para atualizar." }
+  );
 
 export const sellerMarketplaceListingInputSchema = z.object({
   sellerProductId: z.string().uuid(),

@@ -15,7 +15,9 @@ describe("seller catalog product contracts", () => {
 
   it("requires at least one valid field for an update", () => {
     expect(sellerProductUpdateInputSchema.safeParse({}).success).toBe(false);
+    expect(sellerProductUpdateInputSchema.safeParse({ title: "   " }).success).toBe(false);
     expect(sellerProductUpdateInputSchema.safeParse({ status: "active" }).success).toBe(true);
+    expect(sellerProductUpdateInputSchema.parse({ status: "active" })).toEqual({ status: "active" });
     expect(sellerProductUpdateInputSchema.safeParse({ status: "unknown" }).success).toBe(false);
   });
 });
