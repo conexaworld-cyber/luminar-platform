@@ -2,6 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   buildLegalAcceptanceArchiveCandidate,
+  createLegalAcceptanceSubjectFingerprint,
   type LegalAcceptanceEvidencePolicyApproval,
   type LegalAcceptanceSource,
   type LegalDocumentSnapshotSource
@@ -79,6 +80,18 @@ describe("legal acceptance evidence preparation", () => {
     expect(candidate.evidence.subject_fingerprint.algorithm).toBe("HMAC-SHA-256");
     expect(candidate.evidence).not.toHaveProperty("user_id");
     expect(JSON.stringify(candidate)).not.toContain(subjectId);
+  });
+
+  it("exports a validated subject fingerprint for the server-only archive worker", () => {
+    const expected = createHmac("sha256", secret)
+      .update("luminar:legal-acceptance-evidence:subject:v1\\0", "utf8")
+      .update(subjectId.toLowerCase(), "utf8")
+      .digest("hex");
+
+    expect(createLegalAcceptanceSubjectFingerprint(subjectId, secret, "v1")).toBe(expected);
+    expect(() => createLegalAcceptanceSubjectFingerprint("not-a-uuid", secret, "v1")).toThrow(/subject user id/i);
+    expect(() => createLegalAcceptanceSubjectFingerprint(subjectId, "too-short", "v1")).toThrow(/at least 32 bytes/i);
+    expect(() => createLegalAcceptanceSubjectFingerprint(subjectId, secret, "bad version!")).toThrow(/key version/i);
   });
 
   it("uses a null-byte separated HMAC domain", () => {
