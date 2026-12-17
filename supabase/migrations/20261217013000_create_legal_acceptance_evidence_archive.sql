@@ -183,6 +183,80 @@ $function$;
 revoke all on function public.archive_legal_acceptance_evidence(uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.archive_legal_acceptance_evidence(uuid,text,text) to service_role;
 
+create or replace function public.verify_legal_acceptance_evidence_archive(
+  p_source_acceptance_id uuid
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  v_archive public.legal_acceptance_evidence_archive%rowtype;
+  v_review public.data_retention_policy_review_events%rowtype;
+  v_payload jsonb;
+  v_document_sha256 text;
+  v_record_sha256 text;
+begin
+  select * into v_archive
+  from public.legal_acceptance_evidence_archive
+  where source_acceptance_id = p_source_acceptance_id;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'legal acceptance archive record not found';
+  end if;
+
+  select * into v_review
+  from public.data_retention_policy_review_events
+  where policy_key = v_archive.policy_key
+    and policy_revision = v_archive.policy_revision;
+
+  if not found
+     or v_review.review_decision <> 'approved'
+     or v_review.disposition <> 'archive'
+     or v_review.actor_user_id is distinct from v_archive.reviewed_by_user_id
+     or v_review.actor_role is distinct from v_archive.reviewed_by_role
+     or v_review.retention_trigger is distinct from v_archive.retention_trigger
+     or v_review.retention_period_days is distinct from v_archive.retention_period_days
+     or v_review.legal_basis_reference is distinct from v_archive.legal_basis_reference
+     or v_review.approval_reference is distinct from v_archive.approval_reference
+     or v_review.approval_document_sha256 is distinct from v_archive.approval_document_sha256
+     or v_review.reviewed_at is distinct from v_archive.policy_reviewed_at
+     or v_review.approved_at is distinct from v_archive.policy_approved_at then
+    raise exception using errcode = '23514', message = 'archived legal approval snapshot verification failed';
+  end if;
+
+  v_document_sha256 := pg_catalog.encode(
+    extensions.digest(pg_catalog.convert_to(v_archive.document_content_snapshot, 'UTF8'), 'sha256'),
+    'hex'
+  );
+
+  v_payload := pg_catalog.to_jsonb(v_archive) - 'id' - 'archived_at' - 'archive_record_sha256';
+  v_record_sha256 := pg_catalog.encode(
+    extensions.digest(pg_catalog.convert_to(v_payload::text, 'UTF8'), 'sha256'),
+    'hex'
+  );
+
+  if v_document_sha256 is distinct from v_archive.document_content_sha256
+     or v_record_sha256 is distinct from v_archive.archive_record_sha256 then
+    raise exception using errcode = '23514', message = 'legal acceptance archive integrity verification failed';
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'verified', true,
+    'archive_id', v_archive.id,
+    'archive_record_sha256', v_archive.archive_record_sha256,
+    'policy_revision', v_archive.policy_revision,
+    'archived_at', v_archive.archived_at
+  );
+end;
+$function$;
+
+revoke all on function public.verify_legal_acceptance_evidence_archive(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.verify_legal_acceptance_evidence_archive(uuid)
+  to service_role;
+
 create or replace function public.prevent_legal_acceptance_source_deletion()
 returns trigger language plpgsql security invoker set search_path=''
 as $function$

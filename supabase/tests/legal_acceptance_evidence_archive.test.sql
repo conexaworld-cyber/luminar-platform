@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(24);
+select extensions.plan(26);
 
 select extensions.ok(to_regclass('public.legal_acceptance_evidence_archive') is not null,'archive table exists');
 select extensions.ok((select relrowsecurity from pg_catalog.pg_class where oid='public.legal_acceptance_evidence_archive'::regclass),'archive RLS enabled');
@@ -82,6 +82,14 @@ select extensions.ok(
  and a.archive_record_sha256=pg_catalog.encode(extensions.digest(pg_catalog.convert_to((pg_catalog.to_jsonb(a)-'id'-'archived_at'-'archive_record_sha256')::text,'UTF8'),'sha256'),'hex')),
  'archive record SHA-256 is recomputable');
 select extensions.is((select count(*)::integer from public.legal_acceptance_evidence_archive),1,'first archive request creates one row');
+set local role service_role;
+select extensions.is(
+  public.verify_legal_acceptance_evidence_archive('aa300000-0000-4000-8000-000000000001')->>'verified',
+  'true',
+  'newly archived evidence passes an independent database integrity verification'
+);
+reset role;
+
 
 set local role service_role;
 select extensions.is(
@@ -118,6 +126,14 @@ select extensions.is((select count(*)::integer from public.legal_acceptance_evid
  'existing archive evidence remains after a newer review requests changes');
 select extensions.is((select policy_revision from public.data_retention_policy_latest_review where policy_key='legal_acceptance_evidence'),2,
  'newer review becomes the current policy decision');
+set local role service_role;
+select extensions.is(
+  public.verify_legal_acceptance_evidence_archive('aa300000-0000-4000-8000-000000000001')->>'verified',
+  'true',
+  'historical archive remains verifiable after a newer review supersedes the old approval'
+);
+reset role;
+
 
 select extensions.throws_ok(
  $$delete from auth.users where id='aa100000-0000-4000-8000-000000000001'$$,'42501',
