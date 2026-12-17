@@ -10,7 +10,8 @@ describe("Supabase Auth redirect allowlist", () => {
     expect(getSafeInternalPath("/onboarding")).toBe("/onboarding");
     expect(getSafeInternalPath("/update-password")).toBe("/update-password");
     expect(getSafeInternalPath("/legal/review")).toBe("/legal/review");
-    expect(getSafeInternalPath("/affiliate")).toBe("/affiliate");\n    expect(getSafeInternalPath("/privacy")).toBe("/privacy");
+    expect(getSafeInternalPath("/affiliate")).toBe("/affiliate");
+    expect(getSafeInternalPath("/privacy")).toBe("/privacy");
   });
 
   it("rejects external and protocol-relative URLs", () => {
