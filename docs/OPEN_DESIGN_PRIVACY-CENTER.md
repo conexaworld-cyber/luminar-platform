@@ -45,5 +45,6 @@ Implementado nesta etapa: seleção do tipo de solicitação, validação server
 - [ ] Exportação contém apenas dados do titular e metadados explicativos.
 - [ ] Exclusão mostra prévia de categorias e retenções aplicáveis.
 - [ ] Legal hold impede somente os itens afetados, não bloqueia toda a conta sem justificativa.
-- [x] Logs de execução não incluem tokens, conteúdo exportado ou PII desnecessária; intake não registra texto livre.\n- [ ] Toda ação tem trilha de auditoria completa (ainda pendente).
+- [x] Logs de execução não incluem tokens, conteúdo exportado ou PII desnecessária; intake não registra texto livre.
+- [ ] Toda ação tem trilha de auditoria completa (ainda pendente).
 - [ ] Toda ação tem idempotência e trilha de auditoria.
