@@ -16,6 +16,9 @@ export default async function PrivacyAdminPage() {
   if (context.status !== "ready") {
     return <PrivacyAdminConsole access={context.status} requests={[]} events={[]} />;
   }
+  if (!context.permissions.canAccessQueue) {
+    return <PrivacyAdminConsole access="forbidden" requests={[]} events={[]} />;
+  }
 
   const { data: requests, error: requestError } = await context.admin
     .from("privacy_requests")
