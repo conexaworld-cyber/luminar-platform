@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(18);
+select extensions.plan(13);
 
 select extensions.ok(
   has_function_privilege('authenticated', 'public.create_seller_product(jsonb)', 'EXECUTE'),
@@ -61,8 +61,9 @@ reset role;
 update public.workspace_members
 set role = 'analyst'
 where user_id = 'b2000000-0000-4000-8000-000000000032';
-insert into public.seller_products (workspace_id, title, sku, created_by_user_id)
+insert into public.seller_products (id, workspace_id, title, sku, created_by_user_id)
 values (
+  '20000000-0000-4000-8000-000000000032',
   current_setting('luminar.test.atomic_workspace_b')::uuid,
   'Produto tenant B', 'ATOMIC-B',
   'b2000000-0000-4000-8000-000000000032'
