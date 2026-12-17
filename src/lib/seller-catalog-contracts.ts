@@ -55,7 +55,7 @@ export const sellerMarketplaceListingInputSchema = z
     listingTitleOverride: z.string().trim().min(2).max(200).nullable().optional(),
     listingDescriptionOverride: z.string().trim().max(10_000).nullable().optional(),
     listingStatus: z.enum(SELLER_LISTING_STATUSES).default("draft"),
-    priceAmount: z.number().finite().min(0).max(999_999_999_999.99).nullable().optional(),
+    priceAmount: z.number().finite().min(0).multipleOf(0.01).max(999_999_999_999.99).nullable().optional(),
     currencyCode: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
     availableQuantity: z.number().int().min(0).max(2_147_483_647).nullable().optional()
   })
