@@ -1,3 +1,4 @@
+import "server-only";
 import { createHash } from "node:crypto";
 
 const SHOPEE_AFFILIATE_GRAPHQL_URL =
