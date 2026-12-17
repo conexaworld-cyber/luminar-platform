@@ -1,6 +1,6 @@
 # ECC Plan — Governança, solicitações de privacidade e retenção
 
-Status: primeira camada de dados criada; execução operacional e prazos de retenção bloqueados por revisão jurídica e desenho dos demais domínios.
+Status: catálogo e workflow no banco criados; primeira interface e intake autenticado implementados, mas bloqueados pelo feature flag global de Auth. Exportação, exclusão e prazos seguem bloqueados por revisão jurídica.
 Data: 17/12/2026.
 
 ## 1. Descoberta
@@ -17,7 +17,7 @@ O projeto já possui identidade/workspaces e um ledger de aceite legal versionad
 - Identificador do usuário em solicitações usa ON DELETE SET NULL para preservar apenas o registro mínimo do fluxo sem FK direta após exclusão da conta.
 
 ## 3. Fora de escopo
-- Endpoint/API, interface do Privacy Center, exportação real ou exclusão de conta.
+- Exportação real, exclusão de conta, execução de correções/restrições/oposição e automações de retenção.
 - Jobs de retenção, pg_cron, Storage lifecycle ou apagamento em lote.
 - Definição de prazos legais, bases legais definitivas ou legal hold.
 - Mudança no ON DELETE CASCADE do ledger de aceite legal.
@@ -48,6 +48,6 @@ O projeto já possui identidade/workspaces e um ledger de aceite legal versionad
 - [ ] Testes pgTAP rollback-only versionados e executados.
 - [ ] CI do commit final.
 - [ ] Revisão jurídica e aprovação dos prazos.
-- [ ] API e UI do Privacy Center em etapa posterior.
+- [x] UI do Privacy Center e Server Action de intake criadas; intake permanece desativado enquanto Auth estiver desligado.\n- [ ] Testes E2E/CI do commit final.
 
 Nenhum agente ECC externo foi executado; plano, decisões e critérios estão registrados para revisão rastreável.
