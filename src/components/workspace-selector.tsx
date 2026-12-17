@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { selectActiveWorkspace } from "@/app/actions/workspace";
 import type { WorkspaceSwitcherOptions } from "@/lib/workspace-types";
 
 export function WorkspaceSelector({ options }: { options: WorkspaceSwitcherOptions | null }) {
   const router = useRouter();
+  const selectorId = useId();
   const workspaces = options?.workspaces ?? [];
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(options?.selectedWorkspaceId ?? "");
   const [pending, setPending] = useState(false);
@@ -52,11 +53,11 @@ export function WorkspaceSelector({ options }: { options: WorkspaceSwitcherOptio
 
   return (
     <div className="max-w-[210px] min-w-[150px]">
-      <label htmlFor="active-workspace" className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-neutral-400">
+      <label htmlFor={selectorId} className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-neutral-400">
         Workspace
       </label>
       <select
-        id="active-workspace"
+        id={selectorId}
         aria-label="Selecionar workspace"
         value={selectedWorkspaceId}
         disabled={pending}
