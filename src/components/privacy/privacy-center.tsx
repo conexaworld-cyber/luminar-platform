@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import Link from "next/link";\nimport { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { submitPrivacyRequest } from "@/app/actions/privacy";
 import styles from "./privacy-center.module.css";
 
@@ -46,7 +47,8 @@ export function PrivacyCenter({
   const [requestType, setRequestType] = useState<(typeof requestTypes)[number]["value"]>("access");
   const [message, setMessage] = useState("");
   const [protocol, setProtocol] = useState("");
-  const [isPending, startTransition] = useTransition();\n  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,7 +58,10 @@ export function PrivacyCenter({
     startTransition(() => {
       void submitPrivacyRequest({ requestType }).then((result) => {
         setMessage(result.message);
-        if (result.protocol) {\n          setProtocol(result.protocol);\n          if (result.status === "success") router.refresh();\n        }
+        if (result.protocol) {
+          setProtocol(result.protocol);
+          if (result.status === "success") router.refresh();
+        }
       }).catch(() => {
         setMessage("Não foi possível registrar sua solicitação agora. Tente novamente.");
       });
