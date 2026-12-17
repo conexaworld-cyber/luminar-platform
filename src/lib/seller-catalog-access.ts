@@ -7,6 +7,7 @@ import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 
 type SellerCatalogClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 type SellerRole = "owner" | "admin" | "member" | "analyst";
+export const WORKSPACE_COOKIE = "luminar_workspace";
 export const SELLER_WORKSPACE_COOKIE = "luminar_seller_workspace";
 
 export type SellerCatalogAccessResult =
@@ -36,7 +37,7 @@ export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Pro
     })) return { status: "legal_required" };
 
     const cookieStore = await cookies();
-    const cookieWorkspaceId = cookieStore.get(SELLER_WORKSPACE_COOKIE)?.value;
+    const cookieWorkspaceId = cookieStore.get(WORKSPACE_COOKIE)?.value ?? cookieStore.get(SELLER_WORKSPACE_COOKIE)?.value;
     const workspaceId = requestedWorkspaceId ?? cookieWorkspaceId;
     const { data: memberships, error: membershipError } = await client
       .from("workspace_members")
@@ -95,7 +96,7 @@ export async function getSellerCatalogWorkspaceOptions(): Promise<
     if (workspaceError || !workspaces) return { status: "error", message: "Não foi possível carregar seus workspaces." };
 
     const cookieStore = await cookies();
-    const cookieWorkspaceId = cookieStore.get(SELLER_WORKSPACE_COOKIE)?.value ?? null;
+    const cookieWorkspaceId = cookieStore.get(WORKSPACE_COOKIE)?.value ?? cookieStore.get(SELLER_WORKSPACE_COOKIE)?.value ?? null;
     const selectedWorkspaceId = cookieWorkspaceId && memberships.some((item) => item.workspace_id === cookieWorkspaceId)
       ? cookieWorkspaceId
       : memberships.length === 1 ? memberships[0].workspace_id : null;

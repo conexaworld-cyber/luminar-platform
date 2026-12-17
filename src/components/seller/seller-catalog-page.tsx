@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import Link from "next/link";
 import { ArrowRight, Boxes, CircleAlert, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
-import { createSellerProduct, listSellerProducts, listSellerWorkspaces, selectSellerWorkspace, updateSellerProduct } from "@/app/actions/seller-catalog";
+import { createSellerProduct, listSellerProducts, listSellerWorkspaces, updateSellerProduct } from "@/app/actions/seller-catalog";
 import {
   filterSellerCatalogItems,
   type SellerCatalogItem,
@@ -64,9 +64,6 @@ export function SellerCatalogPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SellerCatalogStatusFilter>("all");
   const [products, setProducts] = useState<ProductRow[]>([]);
-  const [workspaces, setWorkspaces] = useState<{ id: string; name: string; role: string }[]>([]);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
-  const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -104,19 +101,11 @@ export function SellerCatalogPage() {
           setLoadError(options.message);
           return;
         }
-        setWorkspaces(options.workspaces);
         const selected = options.selectedWorkspaceId;
         if (!selected) {
           setLoadError("Selecione um workspace para consultar seu catálogo.");
           return;
         }
-        const selection = await selectSellerWorkspace({ workspaceId: selected });
-        if (!active) return;
-        if (selection.status !== "success") {
-          setLoadError(selection.message);
-          return;
-        }
-        setSelectedWorkspaceId(selected);
         const result = await listSellerProducts();
         if (!active) return;
         if (result.status === "success") {
@@ -130,7 +119,6 @@ export function SellerCatalogPage() {
       } finally {
         if (active) {
           setLoading(false);
-          setWorkspaceLoading(false);
         }
       }
     }
@@ -158,31 +146,6 @@ export function SellerCatalogPage() {
     setStatus("all");
   }
 
-  async function changeWorkspace(workspaceId: string) {
-    setLoading(true);
-    setLoadError("");
-    setSelectedWorkspaceId("");
-    try {
-      const selection = await selectSellerWorkspace({ workspaceId });
-      if (selection.status !== "success") {
-        setLoadError(selection.message);
-        return;
-      }
-      setSelectedWorkspaceId(workspaceId);
-      const result = await listSellerProducts();
-      if (result.status === "success") {
-        setProducts(toProductRows(result.data));
-      } else {
-        setProducts([]);
-        setLoadError(result.message);
-      }
-    } catch {
-      setProducts([]);
-      setLoadError("Não foi possível trocar de workspace.");
-    } finally {
-      setLoading(false);
-    }
-  }
 
   function openCreateForm() {
     setEditingId(null);
@@ -246,23 +209,7 @@ export function SellerCatalogPage() {
           <span className="font-semibold text-neutral-700">Produtos</span>
         </nav>
 
-        {workspaces.length > 0 ? (
-          <section className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Workspace selecionado">
-            <div>
-              <p className="text-xs font-semibold text-neutral-500">Workspace</p>
-              <p className="text-sm text-neutral-800">{workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.name ?? "Selecione um workspace"}</p>
-            </div>
-            {workspaces.length > 1 ? (
-              <label className="flex items-center gap-2">
-                <span className="text-xs font-medium text-neutral-500">Trocar</span>
-                <select aria-label="Selecionar workspace" value={selectedWorkspaceId} disabled={workspaceLoading || loading} onChange={(event) => void changeWorkspace(event.target.value)} className="min-h-10 min-w-[190px] rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100">
-                  {!selectedWorkspaceId ? <option value="">Selecione</option> : null}
-                  {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
-                </select>
-              </label>
-            ) : null}
-          </section>
-        ) : null}
+
 
         <section aria-labelledby="catalog-title">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">

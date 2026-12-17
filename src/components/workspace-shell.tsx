@@ -15,6 +15,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HubId } from "@/lib/marketplaces";
+import { WorkspaceSelector } from "@/components/workspace-selector";
 
 type WorkspaceNavItem = {
   id: string;
@@ -195,7 +196,8 @@ export function WorkspaceShell({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
+              <WorkspaceSelector />
               <span className="hidden rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-500 sm:inline-flex">
                 Modo de prévia
               </span>
