@@ -1,0 +1,85 @@
+# Roadmap de implantação
+
+## Fase 1 — Fundação técnica
+
+- [x] Criar repositório independente.
+- [x] Registrar visão, princípios e stack.
+- [x] Estruturar Next.js, React, TypeScript, Tailwind e testes.
+- [x] Validar TypeScript, ESLint, testes unitários e build no CI.
+
+## Fase 2 — Produto e experiência
+
+- [x] Estruturar entrada para Seller e Afiliado.
+- [x] Definir jornadas de cadastro, login, recuperação, confirmação e onboarding.
+- [x] Projetar e implementar prévias interativas dos fluxos.
+- [x] Validar responsividade desktop/mobile com Playwright e capturas.
+- [x] Definir arquitetura de informação e estados do Garimpo Shopee.
+- [x] Definir direção visual própria da Luminar e implementar a primeira tela responsiva do Garimpo.
+- [x] Criar navegação contextual do hub Afiliado para o Garimpo Shopee.
+- [x] Criar shell compartilhado para Seller e Afiliado, com alternância de hub e navegação responsiva.
+- [x] Definir estados explícitos de prévia, conexão e módulos em desenvolvimento, sem métricas fictícias.
+- [x] Integrar a rota do Garimpo Shopee ao shell compartilhado do Afiliado.
+- [x] Indicar a seção ativa na navegação desktop e mobile.
+- [x] Criar a primeira versão do Catálogo de Produtos do Seller com busca, filtros e estados vazios.
+- [x] Versionar no branch a fundação do modelo canônico, os contratos de entrada e as policies RLS do Catálogo Seller.
+- [ ] Implementar as operações server-side de catálogo e sincronização por APIs oficiais, com testes de contrato por conector.
+
+## Fase 3 — Identidade e dados
+
+- [x] Definir identidade única, workspaces e membership.
+- [x] Desenhar ERD lógico, constraints, índices e operações transacionais.
+- [x] Criar o projeto Supabase novo e independente na região sa-east-1.
+- [x] Aplicar migrações para profiles, personal workspaces e memberships.
+- [x] Aplicar RLS e grants mínimos para as três tabelas iniciais.
+- [x] Aplicar e verificar provisionamento idempotente por auth.uid().
+- [x] Testar em transação o isolamento entre dois usuários e reverter os dados de teste.
+- [x] Versionar as seis migrações aplicadas e criar o teste pgTAP inicial.
+- [x] Versionar a migração proposta do Catálogo Seller e o teste pgTAP de tenancy/integridade no branch (não aplicados no banco live).
+- [ ] Revisar e aplicar a migração do Catálogo Seller em banco de desenvolvimento isolado.
+- [ ] Automatizar pgTAP na CI com versão do Supabase CLI fixada.
+- [ ] Finalizar retenção/exclusão de dados.
+- [ ] Selecionar KMS/secret manager.
+
+## Fase 4 — Backend de identidade
+
+- [ ] Fixar versões de Supabase JS/SSR/CLI e lockfile.
+- [ ] Configurar Supabase Auth com SSR/PKCE e e-mail.
+- [ ] Integrar confirmação de e-mail, recuperação e sessão ao frontend.
+- [ ] Ligar o signup verificado ao provisionamento idempotente do workspace.
+- [x] Criar workflow independente de migrações/pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL local 17.
+- [ ] Confirmar primeiro resultado verde da workflow de banco e tratar eventuais falhas do bootstrap/migrações.
+- [ ] Rever default privileges para supabase_admin; até lá, usar REVOKE/GRANT explícitos em cada migração.
+- [ ] Implementar autorização por hub e team membership.
+
+## Fase 5 — Billing, conexões e Garimpo
+
+- [ ] Definir provedor de cobrança, webhooks e idempotência.
+- [ ] Implementar entitlements, carteiras e ledger com concorrência segura.
+- [ ] Implementar camada de credenciais cifradas e OAuth por conector.
+- [ ] Confirmar o mapeamento dos sinais do Garimpo nos campos oficialmente autorizados da Shopee.
+- [ ] Aprovar janela de vendas, frescor, pesos e critérios do ranking.
+- [ ] Implementar conector Shopee com testes de contrato após autorização.
+- [ ] Mapear APIs oficiais, escopos e elegibilidade dos demais marketplaces.
+- [ ] Implementar conectores individualmente e com testes de contrato.
+
+## Fase 6 — Operação
+
+- [ ] Filas, workers, retries e idempotência.
+- [ ] Sentry, PostHog, Vitest e Playwright.
+- [ ] Avaliar Cloudflare, n8n e Rust conforme necessidade.
+
+## Regra de entrega
+
+Nenhuma funcionalidade será considerada concluída sem testes e evidências. Deploy e alterações em projetos hospedados exigem autorização expressa do usuário.
+
+## Marco de aceite legal
+
+- [x] Duas ações separadas no cadastro: aceite dos Termos e ciência da Política.
+- [x] Catálogo versionado com texto integral, hash e estado de publicação.
+- [x] Histórico append-only protegido por RLS e escrita exclusivamente server-side.
+- [x] Comprovante HMAC vinculado ao e-mail e às versões exatas, validado no callback PKCE.
+- [x] Guard de login/onboarding para exigir versões current.
+- [x] Minutas não vigentes explicitamente identificadas nas rotas legais.
+- [ ] Completar e obter aprovação jurídica dos textos.
+- [ ] Publicar versões finais e configurar SMTP/redirects no Supabase.
+- [ ] Provisionar segredos server-only e testar signup real com mailbox.

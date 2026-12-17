@@ -1,0 +1,37 @@
+POLÍTICA DE PRIVACIDADE — MINUTA INTERNA DA LUMINAR
+
+STATUS: RASCUNHO. NÃO PUBLICAR E NÃO UTILIZAR COMO AVISO DE PRIVACIDADE VIGENTE.
+VERSÃO DE TRABALHO: 2026.12-draft.1
+DATA DA MINUTA: 16 de dezembro de 2026.
+
+Esta minuta é um roteiro para elaboração e revisão jurídica. Não identifica ainda o controlador, não define as bases legais finais e não constitui uma Política de Privacidade publicada. O cadastro real permanece desabilitado.
+
+1. CONTROLADOR E CONTATO — PENDENTE
+Preencher razão social, CNPJ, endereço, canal para titulares, encarregado ou canal de privacidade e, quando aplicável, representante no Brasil.
+
+2. DADOS TRATADOS — INVENTÁRIO PENDENTE
+Mapear os dados de conta e perfil; registros de autenticação e segurança; dados de workspace; cobrança e créditos; solicitações e arquivos enviados para geração; conteúdo gerado; eventos de uso e suporte; dados recebidos por integrações autorizadas de marketplaces. Não incluir categorias que o produto não coleta.
+
+3. FINALIDADES E BASES LEGAIS — PENDENTE
+Relacionar cada categoria de dado a finalidade específica, base legal adequada e necessidade. Diferenciar execução contratual, obrigação legal/regulatória, exercício regular de direitos, legítimo interesse quando cabível e consentimentos facultativos. A ciência desta política não deve ser confundida com consentimento genérico para todo tratamento.
+
+4. COMPARTILHAMENTO E OPERADORES — PENDENTE
+Identificar os provedores efetivamente contratados (infraestrutura, banco, autenticação, e-mail, pagamentos, observabilidade e IA), papéis, finalidades, países e garantias aplicáveis. Não publicar nomes de fornecedores não confirmados.
+
+5. TRANSFERÊNCIA INTERNACIONAL — PENDENTE
+Mapear fluxos e suboperadores internacionais, mecanismo jurídico aplicável, países de destino e medidas exigidas pela regulamentação brasileira.
+
+6. RETENÇÃO E ELIMINAÇÃO — PENDENTE
+Definir prazos ou critérios por categoria: conta, billing, ledger, logs, prompts/uploads, conteúdo gerado, tokens de integração e registros de consentimento/ciência. Diferenciar exclusão, anonimização e retenção legal.
+
+7. DIREITOS DOS TITULARES — PENDENTE
+Descrever como solicitar confirmação, acesso, correção, portabilidade quando aplicável, informação sobre compartilhamento, oposição, revisão e eliminação quando cabível, incluindo canal, prazo e verificação de identidade.
+
+8. SEGURANÇA E INCIDENTES — PENDENTE
+Descrever controles proporcionais, gestão de acessos, criptografia, retenção de logs, resposta a incidentes e comunicação nos termos da legislação e regulamentação aplicáveis. Não declarar certificações ou controles que ainda não foram comprovados.
+
+9. COOKIES, TELEMETRIA E MENORES — PENDENTE
+Inventariar cookies e tecnologias de análise; definir controles e bases legais; estabelecer política sobre público menor de idade e não coletar dados desnecessários.
+
+10. ATUALIZAÇÕES E APROVAÇÃO — PENDENTE
+Definir como as alterações são comunicadas, como a versão vigente é identificada, e quais mudanças exigem novo aceite ou mera ciência. Registrar aprovação jurídica e responsável interno antes de publicar.
