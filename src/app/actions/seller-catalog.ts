@@ -17,6 +17,7 @@ const denied = (status: string): SellerCatalogActionResult<never> => ({
   status: "error",
   message: status === "disabled" ? "As operações do catálogo ainda não estão habilitadas."
     : status === "legal_required" ? "A publicação e o aceite dos documentos legais vigentes são necessários."
+    : status === "entitlement_required" ? "Este workspace não possui acesso ativo ao hub Seller."
     : status === "unauthenticated" ? "Entre com uma conta confirmada para continuar."
     : status === "forbidden" ? "Você não tem acesso ativo a este workspace."
     : status === "workspace_required" ? "Selecione um workspace para continuar."

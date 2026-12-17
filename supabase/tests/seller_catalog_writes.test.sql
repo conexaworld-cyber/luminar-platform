@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(18);
+select extensions.plan(19);
 
 select extensions.ok(
   has_function_privilege('authenticated', 'public.create_seller_product(jsonb)', 'EXECUTE'),
@@ -67,6 +67,12 @@ select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-0
 select pg_catalog.set_config('luminar.test.atomic_workspace_d', public.provision_personal_workspace('seller', 'Atomic D')::text, true);
 reset role;
 
+insert into public.hub_entitlements (workspace_id, hub_id, plan_key, source_type, status)
+values
+  (current_setting('luminar.test.atomic_workspace_a')::uuid, 'seller', 'seller_test', 'manual', 'active'),
+  (current_setting('luminar.test.atomic_workspace_b')::uuid, 'seller', 'seller_test', 'manual', 'active'),
+  (current_setting('luminar.test.atomic_workspace_d')::uuid, 'seller', 'seller_test', 'manual', 'active');
+
 update public.workspace_members
 set role = 'analyst'
 where user_id = 'b2000000-0000-4000-8000-000000000032';
@@ -106,6 +112,26 @@ select extensions.is(
   'Produto atualizado atomicamente',
   'update persists the authorized product patch'
 );
+
+reset role;
+update public.hub_entitlements
+set status = 'suspended'
+where workspace_id = current_setting('luminar.test.atomic_workspace_a')::uuid
+  and hub_id = 'seller';
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+select extensions.throws_ok(
+  $select public.create_seller_product(current_setting('luminar.test.atomic_workspace_a')::uuid, '{"title":"Sem entitlement ativo"}'::jsonb);$,
+  '42501', 'Active Seller entitlement is required',
+  'suspended Seller entitlement blocks a product write inside the database transaction'
+);
+reset role;
+update public.hub_entitlements
+set status = 'active'
+where workspace_id = current_setting('luminar.test.atomic_workspace_a')::uuid
+  and hub_id = 'seller';
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 select extensions.throws_ok(
   $$select public.create_seller_product('{"title":"Tentativa tenant spoof","workspace_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);$$,
   '22023', 'Unsupported product field',
