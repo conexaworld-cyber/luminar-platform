@@ -236,7 +236,7 @@ begin
       'TEST-EVID-WRONG-ROLE',pg_catalog.repeat('d',64),
       pg_catalog.clock_timestamp() + interval '30 days'
     );
-  exception when check_violation then v_blocked := true;
+  exception when insufficient_privilege or check_violation then v_blocked := true;
   end;
   perform extensions.ok(v_blocked, 'only privacy operators can submit evidence');
 end;
