@@ -97,7 +97,7 @@ export function RetentionPolicyAdminConsole({
             </strong>
             <p>
               {access === "disabled"
-                ? "A autenticação permanece desligada. Esta área não permite consultar nem registrar decisões no ambiente atual."
+                ? "A autenticação permanece desligada. Esta área não permite registrar decisões nem consultar o relatório no ambiente atual."
                 : access === "unauthenticated"
                 ? "Entre com uma conta confirmada e autorizada para revisão jurídica."
                 : access === "forbidden"
