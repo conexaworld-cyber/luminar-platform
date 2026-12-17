@@ -131,7 +131,7 @@ export function SellerCatalogPage() {
     query,
     marketplaceId: "all",
     status
-  }), [catalogItems, query, marketplaceId, status]);
+  }), [catalogItems, query, status]);
   const hasActiveFilters = query.trim().length > 0 || status !== "all";
 
   function clearFilters() {
