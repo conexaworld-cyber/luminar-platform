@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(15);
+select extensions.plan(17);
 
 select extensions.ok(to_regclass('public.legal_document_versions') is not null, 'legal document version registry exists');
 select extensions.ok(to_regclass('public.user_legal_acceptances') is not null, 'user legal acceptance ledger exists');
