@@ -109,7 +109,7 @@ from public.data_retention_policy_registry where policy_key='legal_acceptance_ev
 select extensions.throws_ok(
  $$select public.archive_legal_acceptance_evidence('aa300000-0000-4000-8000-000000000002',
  'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd','test-v1')$$,
- '42501','Luminar: latest approved legal acceptance archive policy is required',
+ '42501','latest approved legal acceptance archive policy is required',
  'new archive rows require the latest approved policy');
 select public.archive_legal_acceptance_evidence('aa300000-0000-4000-8000-000000000001',pg_catalog.repeat('c',64),'test-v2');
 reset role;
