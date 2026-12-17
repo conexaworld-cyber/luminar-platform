@@ -30,9 +30,9 @@ The legal reviewer can append one of two audited decisions for a deletion reques
 
 These entries are review evidence only. They do not approve or update `data_retention_policy_registry`, do not change the foreign key on `user_legal_acceptances.user_id`, and do not preserve or delete records. The current FK still uses `ON DELETE CASCADE`; a separate, reviewed migration must decide and implement how the acceptance ledger survives account closure.
 
-Other retention categories remain pending. Even after an acceptance-evidence review is recorded, a deletion request stays in legal review and cannot be resumed, authorized for manual fulfillment, or completed by this workflow.
+The new preparation layer builds an in-memory evidence candidate only after an explicit approved-policy input, verifies the exact document SHA-256, and replaces the raw subject UUID with a separate HMAC fingerprint. It does not persist the candidate or read approval from the live registry; the approval input is a forward contract because approval provenance is not yet modeled in the database. It does not calculate expiry.\n\nOther retention categories remain pending. Even after an acceptance-evidence review is recorded, a deletion request stays in legal review and cannot be resumed, authorized for manual fulfillment, or completed by this workflow.
 
-## Audit and security
+See docs/LEGAL_ACCEPTANCE_EVIDENCE_CONTRACT.md and ADR-0005 for the preparation contract and activation gates.\n\n## Audit and security
 
 - `privacy_request_events` is RLS-enabled and has no client-role grants.
 - Only the server's Supabase secret role can read or append events.

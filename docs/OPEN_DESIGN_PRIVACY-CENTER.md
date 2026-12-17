@@ -24,7 +24,7 @@ A tela permite registrar uma das decisões documentadas pelo revisor:
 
 O registro é somente evidência de revisão. A política permanece pendente, a FK do ledger continua `ON DELETE CASCADE` e nenhuma ação de apagamento fica disponível. Todos os demais conjuntos de dados ainda dependem de revisão jurídica.
 
-## Segurança e experiência
+## Preparação técnica de evidência\nO backend possui um preparador puro para manifesto candidato, em memória, com validação do hash do documento e fingerprint HMAC do titular. A tela e o fluxo administrativo não gravam nem executam esse manifesto. A política live continua pendente; não há prazo, arquivo persistido ou expiração calculada. O desenho está documentado em docs/LEGAL_ACCEPTANCE_EVIDENCE_CONTRACT.md e ADR-0005.\n\n## Segurança e experiência
 - Sessão Auth confirmada e login recente de 15 minutos.
 - `privacy_operator` e `privacy_legal_reviewer` são claims server-managed; UI e `user_metadata` não concedem acesso.
 - Eventos internos só podem ser lidos/acrescentados pelo servidor, nunca pelo browser.

@@ -26,7 +26,7 @@ O fluxo aceita apenas uma referência jurídica controlada e, quando a decisão 
 - não libera exclusão da conta;
 - não conclui uma solicitação de exclusão.
 
-A implementação efetiva depende de aprovação jurídica e de uma migração separada, com modelo que preserve a evidência e os testes de isolamento apropriados.
+Foi implementado um preparador em memória para um manifesto candidato: valida o vínculo com a versão exata do documento e seu SHA-256, exige entrada de política aprovada e gera fingerprint HMAC separado sem incluir o UUID bruto do titular. O resultado é explicitamente candidate_only_not_persisted; não consulta nem altera o registro live, não grava arquivo, não calcula expiração e não habilita exclusão. A entrada de aprovação é um contrato futuro, pois o schema atual ainda não registra a proveniência da aprovação jurídica.\n\nA implementação operacional depende de aprovação jurídica e de uma migração separada, com modelo que preserve a evidência e os testes de isolamento apropriados. Ver docs/ADR/0005-legal-acceptance-evidence-preservation.md e docs/LEGAL_ACCEPTANCE_EVIDENCE_CONTRACT.md.
 
 ## 4. Segurança
 - Auth confirmado, sign-in recente de até 15 minutos e claim de `app_metadata` server-managed.
@@ -50,7 +50,7 @@ A implementação efetiva depende de aprovação jurídica e de uma migração s
 - [ ] Testes pgTAP de fluxo administrativo executados.
 - [ ] CI completo do commit atual.
 - [ ] Revisão independente de segurança e validação jurídica.
-- [ ] Migração futura específica para preservação de aceite legal.
+- [x] Contrato e preparador em memória para manifesto candidato, sem persistência.\n- [ ] Aprovação jurídica e modelagem de sua proveniência no banco.\n- [ ] Migração futura específica para arquivo de evidência e barreira contra exclusão.
 - [ ] Provisionamento controlado de operadores antes de qualquer uso real.
 
 Nenhum agente ECC externo foi executado; decisões e critérios permanecem documentados para revisão rastreável.
