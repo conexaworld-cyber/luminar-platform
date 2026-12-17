@@ -107,7 +107,7 @@ select extensions.is(
   'update persists the authorized product patch'
 );
 select extensions.throws_ok(
-  $select public.create_seller_product('{"title":"Tentativa tenant spoof","workspace_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);$$,
+  $select public.create_seller_product('{"title":"Tentativa tenant spoof","workspace_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);$,
   '22023', 'Unsupported product field',
   'client cannot select or override workspace_id'
 );
