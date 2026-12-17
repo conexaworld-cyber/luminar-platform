@@ -14,7 +14,7 @@ Dar transparência sobre solicitações de privacidade e preparar a gestão de c
 4. **Excluir minha conta** — ação futura com confirmação explícita, resumo do que será apagado e do que poderá ser preservado por obrigação legal.
 5. **Documentos e preferências** — versões de termos e aviso de privacidade; consentimentos opcionais separados quando aplicáveis.
 
-## Fluxo de solicitação\n\nImplementado nesta etapa: seleção do tipo de solicitação, validação server-side, verificação de usuário autenticado e e-mail confirmado, criação do protocolo por credencial server-only e histórico das últimas 20 solicitações sob RLS. Com Auth desligado, a página apresenta somente a prévia e não envia dados.
+## Fluxo de solicitação\n\nImplementado nesta etapa: seleção do tipo de solicitação, validação server-side, verificação de usuário autenticado e e-mail confirmado, criação do protocolo por credencial server-only e histórico das últimas 20 solicitações sob RLS. O backend reaproveita o protocolo quando já existe pedido ativo do mesmo tipo e o índice parcial protege contra submissões concorrentes. Com Auth desligado, a página apresenta somente a prévia e não envia dados.
 - Criar solicitação autenticada.
 - Verificar identidade antes de fornecer/exportar/alterar dados.
 - Exibir status simples: Recebida, Verificando identidade, Em análise, Aguardando análise legal, Concluída ou Não atendida.
