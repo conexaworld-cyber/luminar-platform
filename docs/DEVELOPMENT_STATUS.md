@@ -118,3 +118,14 @@ Atualizado em 2026-12-16.
 - Open Design e plano ECC do Catálogo adicionados.
 - Backend do catálogo, esquema canônico, RLS, conexão OAuth e importação por APIs oficiais permanecem pendentes e não fazem parte desta entrega.
 - Nenhuma migração ou alteração no Supabase live; Auth permanece desabilitado. Sem merge ou deploy.
+
+
+## Incremento — modelo canônico e integridade do Catálogo Seller
+
+- ADR-0009 e migração branch-only para quatro tabelas: conexões marketplace (somente metadados seguros), produtos canônicos, anúncios por conexão e eventos de sincronização.
+- FKs compostas mantêm relações dentro do workspace; índices únicos cobrem SKU por workspace, anúncio externo por conexão e idempotência por conexão.
+- RLS de leitura por membership ativa; `authenticated` recebe somente SELECT; operações de escrita futuras devem validar autorização no servidor antes de usar credencial privilegiada.
+- Histórico de sincronização bloqueia UPDATE/DELETE/TRUNCATE nos papéis de aplicação. Não foi implementada retenção/WORM externo.
+- Contratos Zod e testes unitários adicionados. pgTAP com 48 assertions foi versionado, mas ainda não executado; workflow CI atual não inclui pgTAP.
+- Corrigida a regra SQL de preço/moeda para exigir explicitamente moeda quando existe preço; precisão do contrato TypeScript alinhada a duas casas decimais.
+- Migração não aplicada ao Supabase live; Auth off; nenhum conector ou segredo OAuth provisionado; sem merge/deploy.
