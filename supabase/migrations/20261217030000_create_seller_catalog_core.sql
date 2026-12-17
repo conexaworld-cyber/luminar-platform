@@ -1,5 +1,6 @@
 -- Canonical Seller catalog and marketplace listing foundation.
 -- This migration is branch-only until explicitly reviewed and applied.
+-- Database CI validates it on an isolated local PostgreSQL 17 stack.
 
 create table public.marketplace_connections (
   id uuid primary key default gen_random_uuid(),
