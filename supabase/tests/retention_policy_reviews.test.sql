@@ -113,12 +113,7 @@ select extensions.is(
 );
 
 set local role service_role;
-do $body$
-declare
-  v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_policy_review_events (
+select extensions.throws_ok($insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
       data_category, system_area, processing_purpose, retention_trigger,
       retention_period_days, disposition, legal_basis_reference, approval_reference
@@ -129,15 +124,9 @@ begin
       'TEST: invalid skipped revision trigger value', null, null,
       'TEST-LAW-REF-001', 'TEST-COUNSEL-REF-002'
     from public.data_retention_policy_registry
-    where policy_key = 'legal_acceptance_evidence';
-  exception when sqlstate '22023' then
-    v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'policy revision cannot skip a revision number');
+    where policy_key = 'legal_acceptance_evidence';$, 'approval document must include a SHA-256 digest');
 
-  v_blocked := false;
-  begin
-    insert into public.data_retention_policy_review_events (
+select extensions.throws_ok($insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
       data_category, system_area, processing_purpose, retention_trigger,
       legal_basis_reference, approval_reference
@@ -148,15 +137,9 @@ begin
       'TEST: actor role must remain legal reviewer',
       'TEST-LAW-REF-001', 'TEST-COUNSEL-REF-003'
     from public.data_retention_policy_registry
-    where policy_key = 'legal_acceptance_evidence';
-  exception when check_violation then
-    v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'ordinary privacy operator cannot author a retention policy review');
+    where policy_key = 'legal_acceptance_evidence';$, '23514', 'approval document must include a SHA-256 digest');
 
-  v_blocked := false;
-  begin
-    insert into public.data_retention_policy_review_events (
+select extensions.throws_ok($insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
       data_category, system_area, processing_purpose, retention_trigger,
       retention_period_days, disposition, legal_basis_reference,
@@ -169,13 +152,7 @@ begin
       365, 'archive', 'TEST-LAW-REF-001',
       'TEST-COUNSEL-REF-004', 'not-a-sha256'
     from public.data_retention_policy_registry
-    where policy_key = 'legal_acceptance_evidence';
-  exception when check_violation then
-    v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'approval document must include a SHA-256 digest');
-end;
-$body$;
+    where policy_key = 'legal_acceptance_evidence';$, '23514', 'approval document must include a SHA-256 digest');
 
 insert into public.data_retention_policy_review_events (
   policy_key, policy_revision, review_decision,

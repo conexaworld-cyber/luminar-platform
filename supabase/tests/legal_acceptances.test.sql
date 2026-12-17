@@ -147,10 +147,7 @@ select extensions.ok(
   'Privacy Notice is stored as acknowledged, not as blanket consent'
 );
 
-do $body$
-begin
-  begin
-    insert into public.user_legal_acceptances (
+select extensions.throws_ok($insert into public.user_legal_acceptances (
       user_id, document_version_id, action_type, locale
     )
     select
@@ -162,13 +159,7 @@ begin
     where document_type = 'terms_of_use'
       and status = 'published'
       and is_current = true;
-    raise exception 'authenticated insert unexpectedly succeeded';
-  exception
-    when insufficient_privilege then
-      perform extensions.ok(true, 'user A cannot insert legal acceptance rows directly');
-  end;
-end;
-$body$;
+    raise exception 'authenticated insert unexpectedly succeeded';$, '42501', 'user A cannot insert legal acceptance rows directly');
 
 select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000004', true);
 
@@ -202,10 +193,7 @@ select extensions.is(
   'user B can read only their own acknowledgement records'
 );
 
-do $body$
-begin
-  begin
-    insert into public.user_legal_acceptances (
+select extensions.throws_ok($insert into public.user_legal_acceptances (
       user_id, document_version_id, action_type, locale
     )
     select
@@ -217,13 +205,7 @@ begin
     where document_type = 'terms_of_use'
       and status = 'published'
       and is_current = true;
-    raise exception 'cross-user insert unexpectedly succeeded';
-  exception
-    when insufficient_privilege then
-      perform extensions.ok(true, 'user B cannot insert acceptance rows for user A');
-  end;
-end;
-$body$;
+    raise exception 'cross-user insert unexpectedly succeeded';$, '42501', 'user B cannot insert acceptance rows for user A');
 
 select * from extensions.finish();
 rollback;

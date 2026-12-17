@@ -74,12 +74,7 @@ select public.apply_privacy_request_review(
   'privacy_operator',
   'request_legal_review'
 );
-do $body$
-declare
-  v_blocked boolean := false;
-begin
-  begin
-    perform public.apply_privacy_request_review(
+select extensions.throws_ok($select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',
@@ -87,13 +82,7 @@ begin
       'preserve_acceptance_evidence',
       'test-counsel-ref-001',
       30
-    );
-  exception when insufficient_privilege then
-    v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'ordinary operator cannot record a legal acceptance-evidence decision');
-end;
-$body$;
+    );$, '42501', 'ordinary operator cannot record a legal acceptance-evidence decision');
 
 select public.apply_privacy_request_review(
   'e5000000-0000-4000-8000-000000000005',
@@ -143,25 +132,14 @@ select extensions.ok(
 );
 
 set local role service_role;
-do $body$
-declare
-  v_blocked boolean := false;
-begin
-  begin
-    perform public.apply_privacy_request_review(
+select extensions.throws_ok($select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',
       'authorize_manual_fulfillment'
-    );
-  exception when insufficient_privilege then
-    v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'deletion manual authorization is blocked at the database layer');
+    );$, '42501', 'deletion manual completion is blocked at the database layer');
 
-  v_blocked := false;
-  begin
-    perform public.apply_privacy_request_review(
+select extensions.throws_ok($select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',
@@ -170,13 +148,7 @@ begin
       null,
       null,
       'fulfilled'
-    );
-  exception when insufficient_privilege then
-    v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'deletion manual completion is blocked at the database layer');
-end;
-$body$;
+    );$, '42501', 'deletion manual completion is blocked at the database layer');
 
 select public.apply_privacy_request_review(
   'f6000000-0000-4000-8000-000000000006',

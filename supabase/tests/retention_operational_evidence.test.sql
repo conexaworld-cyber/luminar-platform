@@ -99,11 +99,7 @@ select extensions.is(
 
 set local role service_role;
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, review_of_event_id, decision_reference
     ) values (
@@ -111,12 +107,7 @@ begin
       'auth_identity','implementation_verified',1,'validated',
       'b1000000-0000-4000-8000-000000000001','privacy_evidence_reviewer',
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-SELF'
-    );
-  exception when insufficient_privilege then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'evidence owner cannot validate their own submission');
-end;
-$body$;
+    );$, '42501', 'evidence owner cannot validate their own submission');
 
 insert into public.data_retention_operational_evidence_events (
   id, policy_key, evidence_key, attestation_revision, event_type,
@@ -140,11 +131,7 @@ select extensions.is(
 
 set local role service_role;
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, review_of_event_id, decision_reference
     ) values (
@@ -152,12 +139,7 @@ begin
       'auth_identity','implementation_verified',1,'validated',
       'b1000000-0000-4000-8000-000000000005','privacy_evidence_reviewer',
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-DUP'
-    );
-  exception when unique_violation then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'a submission can receive only one administrative decision');
-end;
-$body$;
+    );$, '23505', 'a submission can receive only one administrative decision');
 
 insert into public.data_retention_operational_evidence_events (
   id, policy_key, evidence_key, attestation_revision, event_type,
@@ -180,11 +162,7 @@ select extensions.is(
   'a newer submission supersedes the prior validated revision until separately reviewed'
 );
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, accountable_owner_user_id,
       evidence_reference, evidence_sha256, valid_until
@@ -195,18 +173,9 @@ begin
       'b1000000-0000-4000-8000-000000000004',
       'TEST-EVID-003',pg_catalog.repeat('c',64),
       pg_catalog.clock_timestamp() + interval '30 days'
-    );
-  exception when object_not_in_prerequisite_state then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'a pending prior revision blocks another submission');
-end;
-$body$;
+    );$, '55000', 'a pending prior revision blocks another submission');
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, review_of_event_id, decision_reference
     ) values (
@@ -214,18 +183,9 @@ begin
       'auth_identity','implementation_verified',1,'rejected',
       'b1000000-0000-4000-8000-000000000005','privacy_evidence_reviewer',
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-OLD'
-    );
-  exception when invalid_parameter_value then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'a superseded revision cannot receive a late decision');
-end;
-$body$;
+    );$, '22023', 'a superseded revision cannot receive a late decision');
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, accountable_owner_user_id,
       evidence_reference, evidence_sha256, valid_until
@@ -236,18 +196,9 @@ begin
       'b1000000-0000-4000-8000-000000000009',
       'TEST-EVID-WRONG-ROLE',pg_catalog.repeat('d',64),
       pg_catalog.clock_timestamp() + interval '30 days'
-    );
-  exception when insufficient_privilege or check_violation then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'only privacy operators can submit evidence');
-end;
-$body$;
+    );$, '42501', 'only privacy operators can submit evidence');
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
+select extensions.throws_ok($insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
       actor_user_id, actor_role, accountable_owner_user_id,
       evidence_reference, evidence_sha256, valid_until
@@ -258,37 +209,14 @@ begin
       'b1000000-0000-4000-8000-000000000010',
       'https://example.invalid/evidence',pg_catalog.repeat('e',64),
       pg_catalog.clock_timestamp() + interval '30 days'
-    );
-  exception when check_violation then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'evidence references must use controlled identifiers rather than URLs');
-end;
-$body$;
+    );$, '23514', 'evidence references must use controlled identifiers rather than URLs');
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    update public.data_retention_operational_evidence_events
+select extensions.throws_ok($update public.data_retention_operational_evidence_events
     set evidence_reference='TEST-MUTATED'
-    where id='c1000000-0000-4000-8000-000000000001';
-  exception when insufficient_privilege then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'service role cannot update append-only operational evidence');
-end;
-$body$;
+    where id='c1000000-0000-4000-8000-000000000001';$, '42501', 'service role cannot update append-only operational evidence');
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    delete from public.data_retention_operational_evidence_events
-    where id='c1000000-0000-4000-8000-000000000001';
-  exception when insufficient_privilege then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'service role cannot delete append-only operational evidence');
-end;
-$body$;
+select extensions.throws_ok($delete from public.data_retention_operational_evidence_events
+    where id='c1000000-0000-4000-8000-000000000001';$, '42501', 'service role cannot delete append-only operational evidence');
 
 select extensions.is(
   (select count(*)::integer from public.data_retention_operational_evidence_events),
