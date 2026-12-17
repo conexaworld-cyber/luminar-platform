@@ -8,6 +8,7 @@ test("privacy center explains deletion review and pending retention decisions", 
   await expect(page.getByText("Workspaces e vínculos", { exact: true })).toBeVisible();
   await expect(page.getByText(/10 categorias\. Todas aguardam revisão jurídica/)).toBeVisible();
   await expect(page.getByText(/não encerra sua conta nem apaga dados/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /excluir conta|apagar dados/i })).toHaveCount(0);
 });
 
 test("privacy center clearly explains that request intake is disabled while Auth is off", async ({ page }) => {
