@@ -135,6 +135,26 @@ select extensions.is(
    where policy_key='auth_identity' and evidence_key='implementation_verified'),
   'validated',
   'a different operational reviewer can validate the exact submitted revision'
+
+do $body$
+declare v_blocked boolean := false;
+begin
+  begin
+    insert into public.data_retention_operational_evidence_events (
+      id, policy_key, evidence_key, attestation_revision, event_type,
+      actor_user_id, actor_role, review_of_event_id, decision_reference
+    ) values (
+      'c1000000-0000-4000-8000-000000000007',
+      'auth_identity','implementation_verified',1,'validated',
+      'b1000000-0000-4000-8000-000000000005','privacy_evidence_reviewer',
+      'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-DUP'
+    );
+  exception when unique_violation then v_blocked := true;
+  end;
+  perform extensions.ok(v_blocked, 'a submission can receive only one administrative decision');
+end;
+$body$;
+
 );
 
 set local role service_role;
@@ -201,24 +221,6 @@ begin
 end;
 $body$;
 
-do $body$
-declare v_blocked boolean := false;
-begin
-  begin
-    insert into public.data_retention_operational_evidence_events (
-      id, policy_key, evidence_key, attestation_revision, event_type,
-      actor_user_id, actor_role, review_of_event_id, decision_reference
-    ) values (
-      'c1000000-0000-4000-8000-000000000007',
-      'auth_identity','implementation_verified',1,'validated',
-      'b1000000-0000-4000-8000-000000000005','privacy_evidence_reviewer',
-      'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-DUP'
-    );
-  exception when unique_violation then v_blocked := true;
-  end;
-  perform extensions.ok(v_blocked, 'a submission can receive only one administrative decision');
-end;
-$body$;
 
 do $body$
 declare v_blocked boolean := false;
