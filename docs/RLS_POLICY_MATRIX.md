@@ -102,3 +102,15 @@ Every new table needs explicit grants, RLS and positive/negative pgTAP tests. Fu
 The ledger's authenticated INSERT policy and GRANT were removed. The earlier user-callable recording RPC was dropped. The only write path is a server-only helper after PKCE/email verification and HMAC validation. The helper verifies the existing rows after an idempotent insert. authenticated has no UPDATE/DELETE/TRUNCATE; service_role has no UPDATE/DELETE/TRUNCATE. The HMAC proof contains no email in clear text and is limited to 24 hours.
 
 The two current rows in legal_document_versions are drafts; therefore they are not visible through the Data API and cannot be accepted as current documents. Do not change a draft to published until the legal text is completed and approved.
+
+
+## Incremento versionado — Catálogo Seller (não aplicado ao banco live)
+
+| Tabela | RLS proposto | authenticated | service_role | Observação |
+|---|---:|---|---|---|
+| marketplace_connections | Enabled | SELECT somente se membership ativa | SELECT/INSERT/UPDATE | Sem tokens ou segredos OAuth |
+| seller_products | Enabled | SELECT somente se membership ativa | SELECT/INSERT/UPDATE | Produto canônico do workspace |
+| seller_marketplace_listings | Enabled | SELECT somente se membership ativa | SELECT/INSERT/UPDATE | FKs compostas vinculam produto e conexão do mesmo workspace |
+| seller_catalog_sync_events | Enabled | SELECT somente se membership ativa | SELECT/INSERT | Append-only por grants e triggers; sem UPDATE/DELETE/TRUNCATE |
+
+As quatro tabelas estão apenas na migração de branch `20261217030000_create_seller_catalog_core.sql`; não existem no Supabase live. A policy consulta `workspace_members` por `workspace_id`, `auth.uid()` e `status = active`, sem consultar `workspaces`, para evitar ciclo de RLS. O browser não tem grants de escrita. Antes de qualquer operação via `service_role`, o backend deve validar sessão, membership, entitlement Seller e conexão/capacidade exata. Testes pgTAP versionados em `supabase/tests/seller_catalog.test.sql`, ainda não executados.
