@@ -1,8 +1,0 @@
-undefined
-
-## Custo confiável por operação
-
-- `hub_operation_credit_costs` é mantida somente pelo backend confiável e começa vazia.
-- A RPC aceita hub, operation_key, idempotency_key e quantidade, nunca valor de créditos do cliente.
-- PostgreSQL consulta o preço sob `FOR SHARE`, calcula `credits_per_unit × quantity` e faz a reserva atomicamente.
-- Operação sem custo efetivo configurado é negada.
