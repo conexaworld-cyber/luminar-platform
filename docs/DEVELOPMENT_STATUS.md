@@ -138,3 +138,17 @@ Atualizado em 2026-12-16.
 - A branch contém os testes E2E do Catálogo Seller do incremento anterior, mas eles não foram reexecutados no HEAD deste incremento.
 - pgTAP seller_catalog.test.sql: 48 assertions versionadas; ainda não executadas.
 - Não declarar a fundação de banco como aplicada ou testada em ambiente Supabase. Migração segue branch-only.
+
+
+## Incremento — automação de migrações e pgTAP em CI
+
+- Criada configuração local supabase/config.jsonc com project_id isolado, PostgreSQL 17 e seeds desabilitados.
+- Criada workflow separada .github/workflows/database-tests.yml. Aciona apenas quando supabase/** ou a própria workflow mudam em PR para main ou push para main.
+- Supabase CLI instalada na versão exata 3.6.0. A Action setup-cli está pinada ao commit 689adcfb80d947100a1eab127289b97d1fb07b13 (v3.2.0).
+- Execução planejada: stack local, supabase db reset para aplicar todas as migrações do zero, supabase test db para pgTAP, encerramento da stack.
+- Workflow não recebe PAT, DB password, project ref hospedado e não executa comandos remotos. CLI v3 usa local por padrão; acesso remoto exige --remote.
+- Atualizado .gitignore para ignorar estado local supabase/.temp e supabase/.branches.
+- Auditoria estática dos arquivos SQL confirmou que o plano pgTAP corresponde à quantidade declarada em todos os oito arquivos. O teste seller_catalog passou de plano 48 incorreto para 57 assertions reconhecidas, incluindo as assertions em blocos DO.
+- Corrigida a expressão SQL de preço/moeda que estava sem a aspa final do padrão regex.
+- Configuração e workflow estão versionadas no branch. O primeiro resultado da execução automatizada ainda precisa ser observado; não afirmar que migrações/pgTAP passaram até a workflow concluir.
+- Nada foi aplicado ao Supabase live; Auth continua desabilitado; sem merge ou deploy.
