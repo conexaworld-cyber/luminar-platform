@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sellerProductInputSchema, sellerProductUpdateInputSchema } from "@/lib/seller-catalog-contracts";
+import { sellerProductInputSchema, sellerProductUpdateInputSchema } from "../../src/lib/seller-catalog-contracts";
 
 describe("seller catalog product contracts", () => {
   it("accepts a minimal product and applies safe defaults", () => {
