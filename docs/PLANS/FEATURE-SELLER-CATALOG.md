@@ -2,39 +2,61 @@
 
 ## Descoberta
 
-O hub Seller já tem uma estrutura de workspace, mas ainda não possui conectores comerciais ativos. Portanto, a primeira entrega do catálogo estabelece a experiência e o contrato de filtragem sem simular produtos nem executar operações remotas.
+A primeira tela de Catálogo Seller já oferece busca e filtros, mas o repositório ainda não tinha persistência de produtos nem conectores ativos. Um produto canônico pode originar anúncios em múltiplas contas e marketplaces; por isso, dados compartilhados do produto precisam ficar separados dos atributos comerciais de cada anúncio.
 
-## Escopo implementado
+O baseline live de identidade possui apenas profiles, workspaces e workspace_members. O primeiro release permanece limitado a workspaces pessoais.
+
+## Entregue na camada de experiência
 
 - Integrar a rota de Garimpo Shopee ao shell compartilhado do Afiliado.
-- Corrigir estado ativo da navegação por seção/rota.
+- Corrigir o estado ativo da navegação por seção/rota, desktop e mobile.
 - Criar a rota /seller/products.
-- Criar busca por nome/SKU, filtro por marketplace e filtro por status.
-- Separar estado de catálogo sem dados e estado de filtro sem correspondência.
-- Manter o catálogo vazio até uma fonte legítima ser conectada.
-- Testes unitários da filtragem e E2E desktop/mobile.
-- Atualizar Open Design e roadmap.
+- Criar busca por nome/SKU, filtro por marketplace, filtro por status e limpeza dos filtros.
+- Separar o estado de catálogo vazio do estado de filtros sem correspondência.
+- Não simular produtos ou conexões.
+- Cobrir navegação, filtros e responsividade com testes unitários e E2E.
 
-## Fora do escopo desta entrega
+## Entregue no branch — fundação de dados
+
+Migração proposta: supabase/migrations/20261217030000_create_seller_catalog_core.sql.
+
+- marketplace_connections: metadados da conta externa; não contém segredos nem tokens.
+- seller_products: produto canônico por workspace, com SKU, GTIN, marca, categoria, condição e dimensões.
+- seller_marketplace_listings: anúncio/oferta por conexão, com preço, moeda, quantidade, status e IDs externos.
+- seller_catalog_sync_events: histórico append-only de importação/sincronização com chave idempotente, campos alterados e resumo sanitizado.
+- FKs compostas incluem workspace_id para impedir relacionamentos entre tenants.
+- SKU único por workspace; ID de anúncio externo único por conexão; idempotency key única por conexão.
+- RLS exige membership ativa; authenticated possui SELECT somente; service_role recebe escrita restrita e deve permanecer server-only.
+- Triggers rejeitam UPDATE, DELETE e TRUNCATE no histórico de sincronização.
+- Contratos Zod em src/lib/seller-catalog-contracts.ts validam produto, marketplace, preço/moeda e estoque.
+- Testes unitários de contrato e teste pgTAP com 48 assertions foram versionados.
+
+A migração e as quatro tabelas permanecem somente no branch/PR. Nada foi aplicado ao Supabase live.
+
+## Fora do escopo desta etapa
 
 - Conectar contas ou armazenar credenciais de marketplace.
-- Criar ou editar produtos reais.
-- Importar, publicar, atualizar ou excluir anúncios.
-- Criar tabelas de produto no banco sem modelo canônico e revisão de tenancy/RLS.
-- Exibir produtos fictícios.
+- Criar Server Actions/rotas de CRUD ou permitir escrita direta do browser.
+- Importar, publicar, atualizar ou excluir anúncios reais.
+- Persistir tokens, respostas brutas de provedores ou headers de autorização.
+- Declarar qualquer integração ativa sem OAuth e API oficial confirmados.
+- Criar imagens, variantes, taxonomias ou histórico completo de snapshots.
 - Ativar Auth, alterar o Supabase live ou realizar deploy.
 
 ## Critérios de validação
 
-1. TypeScript e ESLint sem erros.
-2. Testes unitários cobrem busca, combinação de filtros e ausência de resultados.
-3. Build de produção concluído.
-4. E2E confirma navegação entre hubs, shell do Garimpo, acesso ao catálogo e responsividade.
-5. A UI deixa explícito que o catálogo não recebe dados até que haja conector autorizado.
+1. TypeScript, ESLint, unit tests e build sem erros.
+2. Testes unitários cobrem contratos válidos, normalização e entradas inválidas.
+3. pgTAP cobre grants, RLS, isolamento entre usuários, integridade cross-workspace, idempotência e append-only.
+4. E2E existente mantém navegação do workspace, catálogo vazio, filtros e responsividade.
+5. Catálogo não apresenta dados fictícios ou conexão ativa inexistente.
 
 ## Próximos gates técnicos
 
-- Discovery das capacidades e permissões oficiais dos conectores Seller.
-- Modelo de produto canônico e relacionamento anúncio/canal/workspace.
-- Migrações com RLS e testes pgTAP.
-- Importação idempotente, sincronização e observabilidade.
+- Configurar execução automatizada de pgTAP no CI com Supabase CLI fixado.
+- Revisar e aprovar a migração antes de aplicá-la em ambiente de desenvolvimento.
+- Implementar autorização server-side por sessão, membership, entitlement Seller e conexão.
+- Selecionar KMS/secret manager e definir schema privado para credenciais OAuth.
+- Validar escopos, APIs e regras oficiais de cada marketplace.
+- Implementar importação/upsert idempotente, atualização de estoque/preço e sincronização por worker.
+- Adicionar testes de contrato por conector antes de ativar cada marketplace.
