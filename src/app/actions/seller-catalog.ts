@@ -1,8 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { cookies } from "next/headers";
-import { getSellerCatalogAccess, getSellerCatalogWorkspaceOptions, SELLER_WORKSPACE_COOKIE } from "@/lib/seller-catalog-access";
+import { getSellerCatalogAccess } from "@/lib/seller-catalog-access";
 import {
   sellerProductInputSchema,
   sellerProductUpdateInputSchema
@@ -10,26 +9,6 @@ import {
 
 const productIdSchema = z.string().uuid();
 const workspaceIdSchema = z.string().uuid();
-
-export async function listSellerWorkspaces() {
-  return getSellerCatalogWorkspaceOptions();
-}
-
-export async function selectSellerWorkspace(input: unknown): Promise<SellerCatalogActionResult<{ workspaceId: string }>> {
-  const parsed = z.object({ workspaceId: workspaceIdSchema }).strict().safeParse(input);
-  if (!parsed.success) return { status: "error", message: "Workspace inválido." };
-  const access = await getSellerCatalogAccess(parsed.data.workspaceId);
-  if (access.status !== "ready") return denied(access.status);
-  const cookieStore = await cookies();
-  cookieStore.set(SELLER_WORKSPACE_COOKIE, access.workspaceId, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30
-  });
-  return { status: "success", data: { workspaceId: access.workspaceId } };
-}
 
 export type SellerCatalogActionResult<T> =
   | { status: "success"; data: T }

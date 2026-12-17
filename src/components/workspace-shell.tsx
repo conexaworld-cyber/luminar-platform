@@ -15,6 +15,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HubId } from "@/lib/marketplaces";
+import { WorkspaceSelector } from "@/components/workspace-selector";
+import type { WorkspaceSwitcherOptions } from "@/lib/workspace-types";
 
 type WorkspaceNavItem = {
   id: string;
@@ -108,10 +110,12 @@ function WorkspaceNavigation({
 
 function MobileNavigation({
   hub,
-  activeItem
+  activeItem,
+  workspaceOptions
 }: {
   hub: HubId;
   activeItem: string;
+  workspaceOptions: WorkspaceSwitcherOptions | null;
 }) {
   return (
     <details className="relative lg:hidden">
@@ -122,6 +126,8 @@ function MobileNavigation({
       <div className="absolute right-0 z-50 mt-2 w-[min(88vw,320px)] rounded-2xl border border-neutral-200 bg-white p-4 shadow-xl">
         <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Seu ambiente</p>
         <HubSwitcher hub={hub} />
+        <div className="my-3 border-t border-neutral-100" />
+        <WorkspaceSelector options={workspaceOptions} />
         <div className="my-3 border-t border-neutral-100" />
         <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Navegação</p>
         <WorkspaceNavigation hub={hub} activeItem={activeItem} />
@@ -138,10 +144,12 @@ function MobileNavigation({
 export function WorkspaceShell({
   hub,
   activeItem = "overview",
+  workspaceOptions = null,
   children
 }: {
   hub: HubId;
   activeItem?: string;
+  workspaceOptions?: WorkspaceSwitcherOptions | null;
   children: ReactNode;
 }) {
   const hubLabel = hub === "seller" ? "Luminar Seller" : "Luminar Afiliado";
@@ -187,7 +195,7 @@ export function WorkspaceShell({
               <Link href="/" aria-label="Luminar, página inicial" className="text-[23px] font-semibold tracking-[-0.075em] lg:hidden">
                 luminar<span className="text-violet-600">.</span>
               </Link>
-              <MobileNavigation hub={hub} activeItem={activeItem} />
+              <MobileNavigation hub={hub} activeItem={activeItem} workspaceOptions={workspaceOptions} />
               <div className="hidden min-w-0 items-center gap-2 text-sm sm:flex">
                 <span className="text-neutral-400">Workspace</span>
                 <span className="text-neutral-300" aria-hidden="true">/</span>
@@ -196,6 +204,7 @@ export function WorkspaceShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <div className="hidden sm:block"><WorkspaceSelector options={workspaceOptions} /></div>
               <span className="hidden rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-500 sm:inline-flex">
                 Modo de prévia
               </span>

@@ -4,10 +4,10 @@ import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
+import { LEGACY_SELLER_WORKSPACE_COOKIE, WORKSPACE_COOKIE } from "@/lib/workspace-access";
 
 type SellerCatalogClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 type SellerRole = "owner" | "admin" | "member" | "analyst";
-export const SELLER_WORKSPACE_COOKIE = "luminar_seller_workspace";
 
 export type SellerCatalogAccessResult =
   | { status: "ready"; userId: string; workspaceId: string; role: SellerRole; client: SellerCatalogClient }
@@ -36,8 +36,8 @@ export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Pro
     })) return { status: "legal_required" };
 
     const cookieStore = await cookies();
-    const cookieWorkspaceId = cookieStore.get(SELLER_WORKSPACE_COOKIE)?.value;
-    const workspaceId = requestedWorkspaceId ?? cookieWorkspaceId;
+    const cookieWorkspaceId = cookieStore.get(WORKSPACE_COOKIE)?.value
+      ?? cookieStore.get(LEGACY_SELLER_WORKSPACE_COOKIE)?.value;
     const { data: memberships, error: membershipError } = await client
       .from("workspace_members")
       .select("workspace_id, role")
@@ -45,6 +45,10 @@ export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Pro
       .eq("status", "active");
     if (membershipError || !memberships) return { status: "unavailable" };
 
+    const validCookieWorkspaceId = cookieWorkspaceId && memberships.some((item) => item.workspace_id === cookieWorkspaceId)
+      ? cookieWorkspaceId
+      : null;
+    const workspaceId = requestedWorkspaceId ?? validCookieWorkspaceId;
     if (!workspaceId && memberships.length > 1) return { status: "workspace_required" };
     const selectedWorkspaceId = workspaceId ?? memberships[0]?.workspace_id;
     if (!selectedWorkspaceId) return { status: "forbidden" };
@@ -66,49 +70,3 @@ export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Pro
   }
 }
 
-export async function getSellerCatalogWorkspaceOptions(): Promise<
-  | { status: "success"; workspaces: { id: string; name: string; role: SellerRole }[]; selectedWorkspaceId: string | null }
-  | { status: "error"; message: string }
-> {
-  if (!isAuthFeatureEnabled()) return { status: "error", message: "As operações do catálogo ainda não estão habilitadas." };
-  const client = await createSupabaseServerClient();
-  if (!client) return { status: "error", message: "O serviço do catálogo está indisponível." };
-
-  try {
-    const { data: authData, error: authError } = await client.auth.getUser();
-    const user = authData.user;
-    if (authError || !user || !user.email_confirmed_at) {
-      return { status: "error", message: "Entre com uma conta confirmada para continuar." };
-    }
-    const { data: memberships, error: membershipError } = await client
-      .from("workspace_members")
-      .select("workspace_id, role")
-      .eq("user_id", user.id)
-      .eq("status", "active");
-    if (membershipError || !memberships) return { status: "error", message: "Não foi possível listar seus workspaces." };
-    if (memberships.length === 0) return { status: "error", message: "Nenhum workspace com acesso ativo foi encontrado." };
-
-    const { data: workspaces, error: workspaceError } = await client
-      .from("workspaces")
-      .select("id, name")
-      .in("id", memberships.map((item) => item.workspace_id));
-    if (workspaceError || !workspaces) return { status: "error", message: "Não foi possível carregar seus workspaces." };
-
-    const cookieStore = await cookies();
-    const cookieWorkspaceId = cookieStore.get(SELLER_WORKSPACE_COOKIE)?.value ?? null;
-    const selectedWorkspaceId = cookieWorkspaceId && memberships.some((item) => item.workspace_id === cookieWorkspaceId)
-      ? cookieWorkspaceId
-      : memberships.length === 1 ? memberships[0].workspace_id : null;
-
-    return {
-      status: "success",
-      workspaces: workspaces.map((workspace) => {
-        const membership = memberships.find((item) => item.workspace_id === workspace.id)!;
-        return { id: workspace.id, name: workspace.name, role: membership.role as SellerRole };
-      }),
-      selectedWorkspaceId
-    };
-  } catch {
-    return { status: "error", message: "Não foi possível carregar seus workspaces." };
-  }
-}

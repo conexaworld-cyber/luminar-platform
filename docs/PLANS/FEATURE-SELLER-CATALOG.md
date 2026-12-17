@@ -2,7 +2,7 @@
 
 ## Descoberta
 
-A primeira tela de Catálogo Seller já oferece busca e filtros, mas o repositório ainda não tinha persistência de produtos nem conectores ativos. Um produto canônico pode originar anúncios em múltiplas contas e marketplaces; por isso, dados compartilhados do produto precisam ficar separados dos atributos comerciais de cada anúncio.
+A tela de Catálogo Seller oferece busca e filtros por status; a persistência central de produtos foi implementada, enquanto os conectores de marketplace continuam inativos. Um produto canônico pode originar anúncios em múltiplas contas e marketplaces; por isso, dados compartilhados do produto precisam ficar separados dos atributos comerciais de cada anúncio.
 
 O baseline de identidade possui profiles, workspaces e workspace_members. O provisionamento inicial cria workspace pessoal; a autorização agora admite múltiplas memberships ativas e exige seleção explícita do workspace operacional.
 
@@ -11,7 +11,7 @@ O baseline de identidade possui profiles, workspaces e workspace_members. O prov
 - Integrar a rota de Garimpo Shopee ao shell compartilhado do Afiliado.
 - Corrigir o estado ativo da navegação por seção/rota, desktop e mobile.
 - Criar a rota /seller/products.
-- Criar busca por nome/SKU, filtro por marketplace, filtro por status e limpeza dos filtros.
+- Criar busca por nome/SKU, filtro por status e limpeza dos filtros.
 - Separar o estado de catálogo vazio do estado de filtros sem correspondência.
 - Não simular produtos ou conexões.
 - Cobrir navegação, filtros e responsividade com testes unitários e E2E.
@@ -50,7 +50,6 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 ## Fora do escopo desta etapa
 
 - Conectar contas ou armazenar credenciais de marketplace.
-- Criar Server Actions/rotas de CRUD ou permitir escrita direta do browser.
 - Importar, publicar, atualizar ou excluir anúncios reais.
 - Persistir tokens, respostas brutas de provedores ou headers de autorização.
 - Declarar qualquer integração ativa sem OAuth e API oficial confirmados.
@@ -67,7 +66,6 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 
 ## Próximos gates técnicos
 
-- Corrigir os delimitadores dollar-quoted dos testes de workspace e CRUD, executar novamente a reconstrução integral e obter pgTAP verde com Supabase CLI 3.6.0 fixada.
 - Revisar e aprovar a migração antes de aplicá-la em ambiente de desenvolvimento.
 - Implementar autorização server-side por sessão, membership, entitlement Seller e conexão.
 - Selecionar KMS/secret manager e definir schema privado para credenciais OAuth.
@@ -75,11 +73,12 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 - Implementar importação/upsert idempotente, atualização de estoque/preço e sincronização por worker.
 - Adicionar testes de contrato por conector antes de ativar cada marketplace.
 
-## Seleção de workspace — implementação no branch, aguardando pgTAP verde
+## Seleção global de workspace — implementação em andamento
 
-- Server Action lista os workspaces em que o usuário possui membership ativa.
-- A UI apresenta seletor quando há mais de um workspace e exige escolha explícita.
-- A seleção é persistida em cookie HttpOnly/SameSite; toda operação server-side revalida a associação.
-- A policy de leitura de metadados permite consultar apenas workspaces com membership ativa, usando predicado interno sem recursão RLS.
-- As novas RPCs `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` fazem autorização atômica no banco.
-- A policy de metadados e a migration de seleção de workspace passam na reconstrução local; os testes pgTAP ainda precisam de uma execução verde após corrigir os delimitadores SQL no HEAD `44fd0e3`.
+- Centralizar o contexto de workspace no shell compartilhado por Seller e Afiliado, incluindo Garimpo Shopee.
+- Mostrar o seletor somente quando houver memberships ativas e a autenticação estiver habilitada; em ambiente de prévia sem Auth, a interface não inventa workspaces.
+- Persistir a seleção em cookie HttpOnly, SameSite e Secure em produção, com nome global `luminar_workspace`; aceitar temporariamente o cookie Seller legado para compatibilidade.
+- A Server Action valida o workspace contra a lista atual de memberships ativas antes de gravar o cookie. O browser nunca se torna autoridade de autorização.
+- O catálogo Seller lê a seleção global e repete os checks de sessão e membership no servidor; as RPCs continuam repetindo a autorização no PostgreSQL dentro da transação.
+- O estado de seleção deixa de ser duplicado dentro da página de Produtos.
+- O próximo gate é concluir a validação pgTAP do commit base e executar Quality/E2E após a implementação deste seletor.

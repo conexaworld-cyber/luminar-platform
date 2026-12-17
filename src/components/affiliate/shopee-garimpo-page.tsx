@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, BarChart3, CircleAlert, CircleDollarSign, ShieldCheck, UsersRound } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import styles from "./shopee-garimpo-page.module.css";
+import type { WorkspaceSwitcherOptions } from "@/lib/workspace-types";
 
 const signals = [
   { title: "Vendas recentes", description: "Volume no período informado pela fonte, com data de atualização visível.", detail: "Período e volume ainda não disponíveis", icon: BarChart3 },
@@ -9,9 +10,9 @@ const signals = [
   { title: "Concorrência", description: "Quantidade de afiliados divulgando o produto, conforme definição validada.", detail: "Concorrência ainda não disponível", icon: UsersRound }
 ];
 
-export function ShopeeGarimpoPage() {
+export function ShopeeGarimpoPage({ workspaceOptions = null }: { workspaceOptions?: WorkspaceSwitcherOptions | null }) {
   return (
-    <WorkspaceShell hub="affiliate" activeItem="garimpo">
+    <WorkspaceShell hub="affiliate" activeItem="garimpo" workspaceOptions={workspaceOptions}>
       <main className={styles.page}>
         <div className={styles.content}>
           <nav className="mb-6 flex items-center gap-2 text-xs text-neutral-400" aria-label="Navegação estrutural">

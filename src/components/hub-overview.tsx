@@ -6,6 +6,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { getMarketplacesForHub, type HubId } from "@/lib/marketplaces";
 import { WorkspaceShell } from "@/components/workspace-shell";
+import type { WorkspaceSwitcherOptions } from "@/lib/workspace-types";
 
 type HubModule = { id: string; title: string; description: string; icon: LucideIcon; href?: string };
 
@@ -75,13 +76,13 @@ function ModuleCard({ module }: { module: HubModule }) {
   );
 }
 
-export function HubOverview({ hub }: { hub: HubId }) {
+export function HubOverview({ hub, workspaceOptions = null }: { hub: HubId; workspaceOptions?: WorkspaceSwitcherOptions | null }) {
   const content = hubContent[hub];
   const marketplaces = getMarketplacesForHub(hub);
   const isAffiliate = hub === "affiliate";
 
   return (
-    <WorkspaceShell hub={hub}>
+    <WorkspaceShell hub={hub} workspaceOptions={workspaceOptions}>
       <main className="mx-auto w-full max-w-[1440px] space-y-9 px-4 py-7 sm:px-6 sm:py-9 lg:px-9 lg:py-10">
         <section id="overview" className="scroll-mt-24">
           <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
