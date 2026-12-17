@@ -47,7 +47,7 @@ O projeto já possui identidade/workspaces e um ledger de aceite legal versionad
 - [x] RLS habilitado nas duas tabelas.
 - [x] Catálogo com dez categorias pendentes, sem prazo ou disposição automática.
 - [x] Advisors security/performance/health sem findings warning/critical.
-- [ ] Testes pgTAP rollback-only versionados e executados.
+- [x] Testes pgTAP rollback-only versionados e executados (17 assertions).
 - [ ] CI do commit final.
 - [ ] Revisão jurídica e aprovação dos prazos.
 - [x] UI do Privacy Center e Server Action de intake criadas; intake permanece desativado enquanto Auth estiver desligado.
