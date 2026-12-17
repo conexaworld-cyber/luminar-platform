@@ -13,7 +13,9 @@ O projeto já possui identidade/workspaces e um ledger de aceite legal versionad
 - Tabela de solicitações LGPD: acesso, exportação, correção, exclusão, restrição e oposição.
 - Estados de fluxo, verificação de identidade, conclusão e resultado codificado.
 - Metadados mínimos, sem campo livre para dados pessoais ou documentos anexados.
-- RLS para leitura apenas das próprias solicitações; escrita reservada ao servidor.\n- Intake autenticado server-side com confirmação de e-mail e chave administrativa exclusiva no servidor.\n- Índice único parcial evita mais de uma solicitação ativa do mesmo tipo por conta; solicitações encerradas podem ser reabertas como novo pedido.
+- RLS para leitura apenas das próprias solicitações; escrita reservada ao servidor.
+- Intake autenticado server-side com confirmação de e-mail e chave administrativa exclusiva no servidor.
+- Índice único parcial evita mais de uma solicitação ativa do mesmo tipo por conta; solicitações encerradas podem ser reabertas como novo pedido.
 - Identificador do usuário em solicitações usa ON DELETE SET NULL para preservar apenas o registro mínimo do fluxo sem FK direta após exclusão da conta.
 
 ## 3. Fora de escopo
@@ -48,6 +50,7 @@ O projeto já possui identidade/workspaces e um ledger de aceite legal versionad
 - [ ] Testes pgTAP rollback-only versionados e executados.
 - [ ] CI do commit final.
 - [ ] Revisão jurídica e aprovação dos prazos.
-- [x] UI do Privacy Center e Server Action de intake criadas; intake permanece desativado enquanto Auth estiver desligado.\n- [ ] Testes E2E/CI do commit final.
+- [x] UI do Privacy Center e Server Action de intake criadas; intake permanece desativado enquanto Auth estiver desligado.
+- [ ] Testes E2E/CI do commit final.
 
 Nenhum agente ECC externo foi executado; plano, decisões e critérios estão registrados para revisão rastreável.
