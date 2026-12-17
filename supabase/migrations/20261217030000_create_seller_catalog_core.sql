@@ -159,7 +159,7 @@ create table public.seller_marketplace_listings (
       price_amount is not null
       and price_amount >= 0
       and currency_code is not null
-      and currency_code ~ '^[A-Z]{3}'
+      and currency_code ~ '^[A-Z]{3}
     )
   ),
   constraint seller_marketplace_listings_quantity_nonnegative check (
