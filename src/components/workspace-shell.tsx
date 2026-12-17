@@ -204,7 +204,7 @@ export function WorkspaceShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-              <div className="hidden sm:block"><WorkspaceSelector options={workspaceOptions} /></div>
+              <div className="hidden lg:block"><WorkspaceSelector options={workspaceOptions} /></div>
               <span className="hidden rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-500 sm:inline-flex">
                 Modo de prévia
               </span>
