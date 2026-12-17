@@ -104,3 +104,17 @@ Atualizado em 2026-12-16.
 - Auth permanece desabilitado; SMTP, redirects e secrets de produção não estão liberados. Não há eventos operacionais, aprovações jurídicas ou papéis provisionados.
 - O registro é append-only para os papéis da aplicação, mas não é inviolável contra o administrador/superuser do projeto Supabase. WORM/ancoragem externa independente não faz parte deste incremento.
 - Não foi feito deploy nem merge. PR #1 permanece draft e aberto.
+
+
+## Incremento de produto — Garimpo integrado e Catálogo Seller
+
+- Shell do workspace indica a seção ativa por chave de navegação, tanto no desktop quanto no menu móvel.
+- A rota /affiliate/shopee/garimpo utiliza o shell comum do Luminar Afiliado; removido o cabeçalho independente duplicado.
+- Criada a rota /seller/products e o primeiro módulo Catálogo de Produtos.
+- Busca por nome/SKU, filtro por marketplace, filtro por status e limpeza de filtros implementados na camada client-side sobre uma função pura de domínio.
+- Nenhum produto de demonstração é criado ou exibido. O estado vazio informa que não há marketplace conectado e que ainda não existem dados carregados.
+- O modelo de filtragem foi isolado em src/lib/seller-catalog.ts, com testes unitários para busca e combinação de filtros.
+- Testes E2E cobrem navegação entre o workspace e o catálogo, filtros, estados vazios e responsividade mobile.
+- Open Design e plano ECC do Catálogo adicionados.
+- Backend do catálogo, esquema canônico, RLS, conexão OAuth e importação por APIs oficiais permanecem pendentes e não fazem parte desta entrega.
+- Nenhuma migração ou alteração no Supabase live; Auth permanece desabilitado. Sem merge ou deploy.

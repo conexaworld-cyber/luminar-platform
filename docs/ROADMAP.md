@@ -18,7 +18,10 @@
 - [x] Criar navegação contextual do hub Afiliado para o Garimpo Shopee.
 - [x] Criar shell compartilhado para Seller e Afiliado, com alternância de hub e navegação responsiva.
 - [x] Definir estados explícitos de prévia, conexão e módulos em desenvolvimento, sem métricas fictícias.
-- [ ] Integrar a rota do Garimpo ao shell compartilhado e consolidar a navegação contextual de todas as telas.
+- [x] Integrar a rota do Garimpo Shopee ao shell compartilhado do Afiliado.
+- [x] Indicar a seção ativa na navegação desktop e mobile.
+- [x] Criar a primeira versão do Catálogo de Produtos do Seller com busca, filtros e estados vazios.
+- [ ] Implementar backend do catálogo, modelo canônico, RLS e importação pelos conectores oficiais.
 
 ## Fase 3 — Identidade e dados
 
