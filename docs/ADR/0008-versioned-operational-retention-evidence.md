@@ -22,7 +22,9 @@ Propor uma tabela append-only `data_retention_operational_evidence_events` que r
 - Nova submissão supera imediatamente o estado anterior; até nova validação, o controle fica pendente.
 - Referências devem ser identificadores internos controlados, nunca URLs. O documento permanece no repositório corporativo autorizado; a plataforma conserva referência e hash, não o conteúdo do artefato.
 
-A tabela usa RLS e grants server-only: `service_role` recebe apenas SELECT/INSERT, sem UPDATE/DELETE/TRUNCATE; anon e authenticated não recebem acesso. Triggers impedem mutações e validam a máquina de estados. O ator e o responsável são registrados como UUIDs de auditoria sem FK para `auth.users`, evitando exclusão em cascata do histórico. A view de estado atual usa `security_invoker = true` e só é consultável pelo backend.
+A tabela usa RLS e grants server-only: `service_role` recebe apenas SELECT/INSERT, sem UPDATE/DELETE/TRUNCATE; anon e authenticated não recebem acesso. Triggers impedem mutações pela aplicação e validam a máquina de estados. O ator e o responsável são registrados como UUIDs de auditoria sem FK para `auth.users`, evitando exclusão em cascata do histórico. A view de estado atual usa `security_invoker = true` e só é consultável pelo backend.
+
+**Limite de imutabilidade:** esta é uma trilha append-only protegida contra os papéis e caminhos normais da aplicação. Um administrador com privilégios de proprietário/superusuário do projeto ainda pode alterar schema, desabilitar triggers ou modificar a tabela. O desenho atual não oferece WORM externo, assinatura independente nem ancoragem criptográfica fora do mesmo domínio administrativo. Por isso, o sistema não declara o ledger inviolável contra o próprio operador da infraestrutura; uma exigência forense mais forte requer exportação/ancoragem em armazenamento ou auditoria independente.
 
 O console interno apresenta estado atual e últimos eventos, com os identificadores de atores abreviados. A lista visual é limitada aos 500 eventos recentes, mantendo a contagem total e o ledger completo no banco.
 
