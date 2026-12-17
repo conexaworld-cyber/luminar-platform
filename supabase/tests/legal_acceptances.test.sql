@@ -4,7 +4,22 @@ create extension if not exists pgtap with schema extensions;
 select extensions.plan(17);
 
 select extensions.ok(to_regclass('public.legal_document_versions') is not null, 'legal document version registry exists');
-select extensions.ok(to_regclass('public.user_legal_acceptances') is not null, 'user legal acceptance ledger exists');\n\nselect extensions.ok(\n  exists (\n    select 1\n    from pg_catalog.pg_constraint c\n    join pg_catalog.pg_attribute a\n      on a.attrelid = c.conrelid and a.attnum = c.conkey[1]\n    where c.conrelid = 'public.user_legal_acceptances'::regclass\n      and c.confrelid = 'auth.users'::regclass\n      and c.contype = 'f'\n      and c.confdeltype = 'c'\n      and a.attname = 'user_id'\n  ),\n  'the current Auth cascade remains an explicit deletion risk until reviewed evidence preservation is deployed'\n);
+select extensions.ok(to_regclass('public.user_legal_acceptances') is not null, 'user legal acceptance ledger exists');
+
+select extensions.ok(
+  exists (
+    select 1
+    from pg_catalog.pg_constraint c
+    join pg_catalog.pg_attribute a
+      on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    where c.conrelid = 'public.user_legal_acceptances'::regclass
+      and c.confrelid = 'auth.users'::regclass
+      and c.contype = 'f'
+      and c.confdeltype = 'c'
+      and a.attname = 'user_id'
+  ),
+  'the current Auth cascade remains an explicit deletion risk until reviewed evidence preservation is deployed'
+);
 
 select extensions.ok(
   (select c.relrowsecurity from pg_class c where c.oid = 'public.legal_document_versions'::regclass),
