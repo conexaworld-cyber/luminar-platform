@@ -66,8 +66,8 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 
 ## Próximos gates técnicos
 
-- Revisar e aprovar a migração antes de aplicá-la em ambiente de desenvolvimento.
-- Implementar autorização server-side por sessão, membership, entitlement Seller e conexão.
+- Revisar e aprovar as migrations e a política de retenção antes de qualquer aplicação em ambiente remoto.
+- Integrar entitlements de assinatura e permissões por conexão às operações que acessam contas externas de marketplace.
 - Selecionar KMS/secret manager e definir schema privado para credenciais OAuth.
 - Validar escopos, APIs e regras oficiais de cada marketplace.
 - Implementar importação/upsert idempotente, atualização de estoque/preço e sincronização por worker.
@@ -81,4 +81,4 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 - A Server Action valida o workspace contra a lista atual de memberships ativas antes de gravar o cookie. O browser nunca se torna autoridade de autorização.
 - O catálogo Seller lê a seleção global e repete os checks de sessão e membership no servidor; as RPCs continuam repetindo a autorização no PostgreSQL dentro da transação.
 - O estado de seleção deixa de ser duplicado dentro da página de Produtos.
-- O próximo gate é concluir a validação pgTAP do commit base e executar Quality/E2E após a implementação deste seletor.
+- O gate desta entrega é obter Quality/E2E verde nesta PR; a implementação não altera o schema e se apoia na base com reconstrução local e pgTAP já aprovados.
