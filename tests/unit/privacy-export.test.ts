@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPersonalDataExport } from "@/lib/privacy/export";
+import { buildPersonalDataExport } from "../../src/lib/privacy/export";
 
 describe("buildPersonalDataExport", () => {
   it("creates a versioned bundle with only the supplied account-scoped collections", () => {
