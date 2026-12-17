@@ -1,13 +1,34 @@
 "use server";
 
 import { z } from "zod";
-import { getSellerCatalogAccess } from "@/lib/seller-catalog-access";
+import { cookies } from "next/headers";\nimport { getSellerCatalogAccess, getSellerCatalogWorkspaceOptions, SELLER_WORKSPACE_COOKIE } from "@/lib/seller-catalog-access";
 import {
   sellerProductInputSchema,
   sellerProductUpdateInputSchema
 } from "@/lib/seller-catalog-contracts";
 
 const productIdSchema = z.string().uuid();
+const workspaceIdSchema = z.string().uuid();
+
+export async function listSellerWorkspaces() {
+  return getSellerCatalogWorkspaceOptions();
+}
+
+export async function selectSellerWorkspace(input: unknown): Promise<SellerCatalogActionResult<{ workspaceId: string }>> {
+  const parsed = z.object({ workspaceId: workspaceIdSchema }).strict().safeParse(input);
+  if (!parsed.success) return { status: "error", message: "Workspace inválido." };
+  const access = await getSellerCatalogAccess(parsed.data.workspaceId);
+  if (access.status !== "ready") return denied(access.status);
+  const cookieStore = await cookies();
+  cookieStore.set(SELLER_WORKSPACE_COOKIE, access.workspaceId, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30
+  });
+  return { status: "success", data: { workspaceId: access.workspaceId } };
+}
 
 export type SellerCatalogActionResult<T> =
   | { status: "success"; data: T }
@@ -19,6 +40,7 @@ const denied = (status: string): SellerCatalogActionResult<never> => ({
     : status === "legal_required" ? "A publicação e o aceite dos documentos legais vigentes são necessários."
     : status === "unauthenticated" ? "Entre com uma conta confirmada para continuar."
     : status === "forbidden" ? "Você não tem acesso ativo a este workspace."
+    : status === "workspace_required" ? "Selecione um workspace para continuar."
     : "O serviço do catálogo está indisponível. Nenhuma alteração foi realizada."
 });
 
