@@ -94,7 +94,7 @@ export function SellerCatalogPage({ workspaceOptions = null }: { workspaceOption
 
   useEffect(() => {
     void loadProducts();
-  }, [loadProducts]);
+  }, [loadProducts, workspaceOptions?.selectedWorkspaceId]);
 
   const catalogItems = useMemo<SellerCatalogItem[]>(() => products.map((product) => ({
     id: product.id,
