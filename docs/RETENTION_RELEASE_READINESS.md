@@ -62,9 +62,9 @@ The report is built by `src/lib/privacy/retention-readiness-report.ts` and displ
 
 No durable technical-attestation registry exists yet. The adapter therefore supplies `technicalEvidence: null` for every category and records zero categories with technical evidence. Independent security review and separate deletion-guard release review also remain unrecorded. Those controls are not inferred from code presence or CI success.
 
-If the versioned review view is missing or unavailable, the route still displays the category inventory and a fail-closed readiness report, but hides decision forms. If the inventory itself cannot be loaded, the report remains unavailable rather than fabricating categories.
+If the versioned review view is missing or unavailable but the service role can read the inventory, the route displays the categories with no verifiable current review and hides decision forms. If inventory access is unavailable, the report remains unavailable rather than fabricating categories. The current live project also lacks service-role SELECT on the legacy registry; the branch review-history migration adds that grant, but until that migration is applied the app cannot read the registry through its runtime client.
 
-The current live Supabase snapshot (checked 16 December 2026, local project time) has the ten-category registry, all ten categories pending legal review, zero approved policies, zero acceptance rows, and no versioned-review or evidence-archive migration applied. Auth remains disabled, so the administrative route is not currently accessible.
+The current live Supabase snapshot (checked 16 December 2026, local project time) has the ten-category registry, all ten categories pending legal review, zero approved policies, zero acceptance rows, and no versioned-review or evidence-archive migration applied. The runtime service role cannot yet SELECT the legacy registry; migration `20261217011000` in the branch grants the required server-side read. Auth remains disabled, so the administrative route is not currently accessible.
 
 ## Validation
 
