@@ -31,3 +31,12 @@ The backend must validate the reviewer from server-managed `app_metadata` before
 The inventory table remains unchanged and pending. Recording a review is not an archive, does not calculate expiry, does not create a retention job, and does not permit account deletion. The evidence preparation module requires the latest approved review row, but still only returns an in-memory candidate.
 
 The live `ON DELETE CASCADE` on `user_legal_acceptances.user_id` is unchanged. Account deletion remains blocked.
+
+
+## Internal review console
+
+The route `/admin/retention` is server-rendered and requires a confirmed, recent Supabase Auth session plus the server-managed `privacy_legal_reviewer` claim in `app_metadata`. Accounts with only the privacy-operator claim are denied. The server action rechecks this role and reads the category and latest review before inserting a new revision.
+
+An approval requires a legal-basis reference, approval reference, SHA-256 digest of the approval document, reviewed retention trigger, disposition, and a positive bounded period. Rejections, requested changes, and withdrawals cannot carry an active period or disposition. Withdrawal is only available when the latest review is still approved.
+
+The form stores references and hashes, never the legal document itself. No reviewer role is provisioned by this change. With Auth disabled or the migration absent, the route remains blocked and shows no active form.
