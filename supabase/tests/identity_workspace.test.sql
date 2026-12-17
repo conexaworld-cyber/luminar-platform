@@ -101,7 +101,7 @@ select extensions.throws_ok($$insert into public.workspace_members (workspace_id
       'admin',
       'active'
     );
-$$, '42501', 'cross-workspace membership insert is rejected');
+$, '42501', 'new row violates row-level security policy for table "workspace_members"', 'cross-workspace membership insert is rejected');
 
 select * from extensions.finish();
 rollback;
