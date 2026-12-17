@@ -3,6 +3,7 @@ import {
   type RetentionCategoryEvidence,
   type RetentionReleaseReadiness
 } from "./retention-release-readiness";
+import type { RetentionOperationalEvidenceKey } from "./retention-operational-evidence-input";
 
 export type RetentionRegistryRow = {
   policy_key: string;
@@ -22,12 +23,34 @@ export type RetentionLatestReviewRow = {
   approved_at: string | null;
 };
 
+export type RetentionOperationalEvidenceRow = {
+  submission_event_id: string;
+  policy_key: string;
+  evidence_key: RetentionOperationalEvidenceKey;
+  attestation_revision: number;
+  accountable_owner_user_id: string;
+  evidence_reference: string;
+  evidence_sha256: string;
+  valid_until: string;
+  submitted_at: string;
+  current_status: "pending_review" | "validated" | "rejected";
+  decision_event_id: string | null;
+  reviewer_user_id: string | null;
+  reviewer_role: string | null;
+  decision_reference: string | null;
+  reviewed_at: string | null;
+};
+
 export type RetentionReadinessReport = {
   readiness: RetentionReleaseReadiness;
   metrics: {
     registeredCategoryCount: number;
     currentLegalApprovalCount: number;
-    technicalEvidenceCategoryCount: 0;
+    technicalEvidenceCategoryCount: number;
+    validatedOperationalCheckCount: number;
+    pendingOperationalCheckCount: number;
+    expiredOperationalCheckCount: number;
+    operationalEvidenceHistoryAvailable: boolean;
     archiveSchemaAvailable: boolean;
     acceptanceLedgerAvailable: boolean;
     sourceAcceptanceCount: number | null;
@@ -38,29 +61,80 @@ export type RetentionReadinessReport = {
   };
 };
 
+const TECHNICAL_EVIDENCE_MAP: Record<RetentionOperationalEvidenceKey, keyof NonNullable<RetentionCategoryEvidence["technicalEvidence"]>> = {
+  implementation_verified: "implementationVerified",
+  data_inventory_reconciled: "dataInventoryReconciled",
+  lifecycle_tests_passed: "lifecycleTestsPassed",
+  accountable_owner_assigned: "accountableOwnerAssigned",
+  monitoring_enabled: "monitoringEnabled"
+};
+
 /**
- * Builds a truthful report from the inventory and the latest-review view.
- *
- * There is currently no persisted operational-attestation registry. Therefore
- * this adapter never manufactures technical evidence, even for approved
- * policies. Global sign-off controls remain false until their evidence has an
- * independently reviewable source.
+ * Builds a conservative report from the source inventory, latest legal review
+ * and the latest submitted operational-evidence revision per check.
+ * Only independently validated, non-expired evidence is treated as true.
  */
 export function buildRetentionReadinessReport(input: {
   policies: readonly RetentionRegistryRow[];
   latestReviews: readonly RetentionLatestReviewRow[];
+  operationalEvidence: readonly RetentionOperationalEvidenceRow[];
+  operationalEvidenceHistoryAvailable: boolean;
   archiveSchemaAvailable: boolean;
   acceptanceLedgerAvailable: boolean;
   sourceAcceptanceCount: number | null;
   archivedEvidenceCount: number | null;
+  now?: Date;
 }): RetentionReadinessReport {
   const latestByPolicy = new Map<string, RetentionLatestReviewRow>();
   for (const review of input.latestReviews) {
     latestByPolicy.set(review.policy_key, review);
   }
 
+  const currentTime = (input.now ?? new Date()).getTime();
+  const evidenceByPolicy = new Map<string, Map<RetentionOperationalEvidenceKey, RetentionOperationalEvidenceRow>>();
+  for (const evidence of input.operationalEvidence) {
+    const checks = evidenceByPolicy.get(evidence.policy_key) ?? new Map();
+    checks.set(evidence.evidence_key, evidence);
+    evidenceByPolicy.set(evidence.policy_key, checks);
+  }
+
+  let validatedOperationalCheckCount = 0;
+  let pendingOperationalCheckCount = 0;
+  let expiredOperationalCheckCount = 0;
+
   const categories: RetentionCategoryEvidence[] = input.policies.map((policy) => {
     const review = latestByPolicy.get(policy.policy_key);
+    const checks = evidenceByPolicy.get(policy.policy_key);
+    const technicalEvidence: NonNullable<RetentionCategoryEvidence["technicalEvidence"]> = {
+      implementationVerified: false,
+      dataInventoryReconciled: false,
+      lifecycleTestsPassed: false,
+      accountableOwnerAssigned: false,
+      monitoringEnabled: false
+    };
+
+    for (const [evidenceKey, field] of Object.entries(TECHNICAL_EVIDENCE_MAP) as [
+      RetentionOperationalEvidenceKey,
+      keyof typeof technicalEvidence
+    ][]) {
+      const evidence = checks?.get(evidenceKey);
+      if (!evidence) continue;
+      if (evidence.current_status === "pending_review") {
+        pendingOperationalCheckCount += 1;
+        continue;
+      }
+      if (evidence.current_status === "rejected") continue;
+
+      const validUntil = Date.parse(evidence.valid_until);
+      if (!Number.isFinite(validUntil) || validUntil <= currentTime) {
+        expiredOperationalCheckCount += 1;
+        continue;
+      }
+
+      technicalEvidence[field] = true;
+      validatedOperationalCheckCount += 1;
+    }
+
     return {
       policyKey: policy.policy_key,
       latestReview: review
@@ -71,8 +145,7 @@ export function buildRetentionReadinessReport(input: {
             approvalDocumentSha256: review.approval_document_sha256
           }
         : null,
-      // No durable, independently reviewable technical attestation store exists yet.
-      technicalEvidence: null
+      technicalEvidence: input.operationalEvidenceHistoryAvailable ? technicalEvidence : null
     };
   });
 
@@ -92,7 +165,13 @@ export function buildRetentionReadinessReport(input: {
       currentLegalApprovalCount: categories.filter(
         (category) => category.latestReview?.reviewDecision === "approved"
       ).length,
-      technicalEvidenceCategoryCount: 0,
+      technicalEvidenceCategoryCount: categories.filter((category) =>
+        Object.values(category.technicalEvidence ?? {}).every((verified) => verified === true)
+      ).length,
+      validatedOperationalCheckCount,
+      pendingOperationalCheckCount,
+      expiredOperationalCheckCount,
+      operationalEvidenceHistoryAvailable: input.operationalEvidenceHistoryAvailable,
       archiveSchemaAvailable: input.archiveSchemaAvailable,
       acceptanceLedgerAvailable: input.acceptanceLedgerAvailable,
       sourceAcceptanceCount: input.sourceAcceptanceCount,
