@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(22);
+select extensions.plan(20);
 
 select extensions.ok(
   to_regclass('public.data_retention_operational_evidence_events') is not null,
