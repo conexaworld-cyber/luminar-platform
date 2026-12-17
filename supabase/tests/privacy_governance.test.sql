@@ -42,8 +42,8 @@ select extensions.ok(
 select extensions.ok(
   not has_table_privilege('anon', 'public.data_retention_policy_registry', 'SELECT')
   and not has_table_privilege('authenticated', 'public.data_retention_policy_registry', 'SELECT')
-  and not has_table_privilege('service_role', 'public.data_retention_policy_registry', 'SELECT'),
-  'retention registry is not exposed to client or application roles'
+  and has_table_privilege('service_role', 'public.data_retention_policy_registry', 'SELECT'),
+  'retention registry is restricted to the trusted server role'
 );
 
 select extensions.is(

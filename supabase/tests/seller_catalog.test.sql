@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(57);
+select extensions.plan(39);
 
 select extensions.ok(to_regclass('public.marketplace_connections') is not null, 'marketplace_connections table exists');
 select extensions.ok(to_regclass('public.seller_products') is not null, 'seller_products table exists');

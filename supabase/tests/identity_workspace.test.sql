@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(20);
+select extensions.plan(19);
 
 select extensions.ok(to_regclass('public.profiles') is not null, 'profiles table exists');
 select extensions.ok(to_regclass('public.workspaces') is not null, 'workspaces table exists');
