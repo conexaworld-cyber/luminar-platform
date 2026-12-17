@@ -42,7 +42,10 @@ export default async function PrivacyNoticePage() {
           <p>Esta página não representa uma política publicada nem solicita consentimento genérico para tratamentos de dados.</p>
         </div>
       )}
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap gap-4">
+        <Link className="text-sm font-semibold text-violet-700 hover:text-violet-900" href="/privacy">
+          Privacidade e seus dados
+        </Link>
         <Link className="text-sm font-semibold text-violet-700 hover:text-violet-900" href="/register">
           Voltar ao cadastro
         </Link>
