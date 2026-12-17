@@ -53,10 +53,12 @@ As policies usam a tabela de memberships diretamente e não consultam public.wor
 - `listSellerProducts` consulta pelo cliente SSR autenticado e respeita RLS; `service_role` não é usado para ler o catálogo.
 - `create_seller_product` e `update_seller_product` são RPCs `SECURITY DEFINER` com `search_path` vazio, grants apenas para `authenticated` e whitelist estrita de campos.
 - `auth.uid()` determina usuário, workspace e criador. Não existe campo de workspace confiável vindo do browser.
-- A autorização ocorre dentro da mesma transação da escrita: conta confirmada/não anônima, exatamente uma membership ativa, papel não read-only, documentos legais atuais publicados e aceites correspondentes.
-- A conta Auth é bloqueada com `FOR UPDATE`; além de proteger a identidade durante a operação, esse lock conflita com o `KEY SHARE` de FK usado ao inserir uma nova membership, serializando o teste de membership única com a criação concorrente.
-- A membership ativa é bloqueada com `FOR UPDATE`; versões legais atuais com `FOR SHARE`; o produto alvo de update com `FOR UPDATE`.
-- Database Tests e Quality concluíram com sucesso no commit `f6ac302` (`50060139248` e `50060139354`). Quality incluiu TypeScript, ESLint, testes unitários, build de produção e E2E em Chromium.
+- A autorização ocorre dentro da mesma transação da escrita: conta confirmada/não anônima, membership ativa no workspace explicitamente selecionado, papel não read-only, documentos legais atuais publicados e aceites correspondentes.
+- O ID selecionado é guardado em cookie HttpOnly/SameSite e é tratado como entrada não confiável; o servidor volta a validar a membership e o banco repete a autorização atomicamente na RPC.
+- `authorize_seller_catalog_write_for_workspace(uuid)` valida `auth.uid()`, bloqueia a conta Auth com `FOR UPDATE`, bloqueia a membership específica com `FOR UPDATE` e bloqueia versões legais atuais com `FOR SHARE`.
+- `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` gravam somente no workspace autorizado; a atualização também bloqueia o produto alvo com `FOR UPDATE`.
+- O helper antigo de workspace único permanece restrito às assinaturas legadas; as novas Server Actions usam exclusivamente as RPCs com workspace explícito.
+- O commit `5aa0476` concluiu Quality com sucesso (`50062228118`). A migration de workspace explícito está em validação no CI; a aprovação final depende da suíte pgTAP e do Quality sobre o HEAD atualizado.
 
 ## Fora do escopo
 
@@ -90,3 +92,12 @@ Não criar uma linha de conexão com status active sem que um fluxo OAuth oficia
 ## Gate CI do banco
 
 A execução automatizada de pgTAP está preparada em `.github/workflows/database-tests.yml`, usando CLI 3.6.0 e PostgreSQL local 17. A aprovação da migration depende de uma execução verde dessa workflow; o banco hospedado permanece intocado.
+
+## Seleção de workspace — implementação em validação
+
+- `listSellerWorkspaces` lista somente workspaces com membership ativa do usuário autenticado.
+- `selectSellerWorkspace` valida a membership antes de persistir o seletor em cookie HttpOnly.
+- Com múltiplas memberships, nenhuma é escolhida arbitrariamente; a interface exige seleção.
+- O cookie não substitui autorização: leituras usam cliente SSR autenticado + RLS e escritas usam as novas RPCs transacionais com workspace ID explícito.
+- `supabase/migrations/20261217050000_add_explicit_seller_workspace_selection.sql` adiciona as RPCs; `seller_catalog_writes.test.sql` inclui cobertura de múltiplas memberships, workspace sem membership e tentativa de update cross-workspace sob outro seletor.
+- A migration permanece branch-only até revisão; nenhuma alteração no Supabase hospedado.

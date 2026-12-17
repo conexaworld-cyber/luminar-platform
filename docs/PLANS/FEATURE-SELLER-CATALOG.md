@@ -4,7 +4,7 @@
 
 A primeira tela de Catálogo Seller já oferece busca e filtros, mas o repositório ainda não tinha persistência de produtos nem conectores ativos. Um produto canônico pode originar anúncios em múltiplas contas e marketplaces; por isso, dados compartilhados do produto precisam ficar separados dos atributos comerciais de cada anúncio.
 
-O baseline live de identidade possui apenas profiles, workspaces e workspace_members. O primeiro release permanece limitado a workspaces pessoais.
+O baseline de identidade possui profiles, workspaces e workspace_members. O provisionamento inicial cria workspace pessoal; a autorização agora admite múltiplas memberships ativas e exige seleção explícita do workspace operacional.
 
 ## Entregue na camada de experiência
 
@@ -39,9 +39,10 @@ A migração e as quatro tabelas permanecem somente no branch/PR. Nada foi aplic
 - A consulta de catálogo usa o cliente SSR autenticado e permanece sujeita ao RLS do PostgreSQL; não utiliza `service_role` para leitura.
 - Escritas usam RPCs `SECURITY DEFINER` restritas ao papel `authenticated`, com `search_path` vazio e whitelist de campos.
 - A identidade, o workspace e o criador são derivados no banco a partir de `auth.uid()`; o cliente não pode enviar `workspace_id`.
-- A autorização transacional exige conta confirmada, uma membership ativa, papel com permissão de escrita e aceite das versões legais atuais.
-- Locks de linha na conta, membership e versões legais protegem a autorização durante a transação. O lock da conta também serializa a verificação de membership contra inserções concorrentes que respeitam a FK para `auth.users`.
-- Testes pgTAP cobrem grants das RPCs, helper interno, criação/edição, spoofing de tenant, edição cross-workspace, analyst read-only, conta não confirmada, aceite legal ausente e membership suspensa.
+- A autorização transacional exige conta confirmada, membership ativa no workspace selecionado, papel com permissão de escrita e aceite das versões legais atuais.
+- O workspace selecionado fica em cookie HttpOnly e é sempre revalidado contra a membership do usuário; o cookie não é credencial de autorização.
+- RPCs com workspace explícito repetem os checks no PostgreSQL e bloqueiam a conta, membership selecionada e versões legais durante a transação.
+- Testes pgTAP cobrem grants das RPCs, helper interno, criação/edição, spoofing de tenant, edição cross-workspace, analyst read-only, conta não confirmada, aceite legal ausente, membership suspensa, múltiplas memberships, workspace sem membership e troca de workspace sem autorização.
 - A UI Seller está conectada às Server Actions, mas permanece sujeita às feature flags e ao gate legal/auth.
 
 A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das migrations e execução da suíte PostgreSQL, além de TypeScript, ESLint, unit tests, build e E2E.
@@ -73,3 +74,11 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 - Validar escopos, APIs e regras oficiais de cada marketplace.
 - Implementar importação/upsert idempotente, atualização de estoque/preço e sincronização por worker.
 - Adicionar testes de contrato por conector antes de ativar cada marketplace.
+
+## Seleção de workspace — implementação em validação
+
+- Server Action lista os workspaces em que o usuário possui membership ativa.
+- A UI apresenta seletor quando há mais de um workspace e exige escolha explícita.
+- A seleção é persistida em cookie HttpOnly/SameSite; toda operação server-side revalida a associação.
+- As novas RPCs `create_seller_product(uuid,jsonb)` e `update_seller_product(uuid,uuid,jsonb)` fazem autorização atômica no banco.
+- A migration `20261217050000_add_explicit_seller_workspace_selection.sql` e os testes pgTAP ainda aguardam a execução verde completa de CI.
