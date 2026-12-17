@@ -107,9 +107,11 @@ select extensions.throws_ok(
   'P0002', 'Product not found in active workspace',
   'user cannot update a product belonging to another workspace'
 );
-select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
+reset role;
 insert into public.workspace_members (workspace_id, user_id, role, status)
 values (current_setting('luminar.test.atomic_workspace_b')::uuid, 'a1000000-0000-4000-8000-000000000031', 'member', 'active');
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 
 select pg_catalog.set_config(
   'luminar.test.atomic_product_b_selected',
@@ -126,19 +128,19 @@ select extensions.is(
   'user with multiple active memberships creates in the explicitly selected workspace'
 );
 select extensions.throws_ok(
-  $select public.create_seller_product('c3000000-0000-4000-8000-000000000033'::uuid, '{"title":"Workspace sem membership"}'::jsonb);$,
+  $$select public.create_seller_product('c3000000-0000-4000-8000-000000000033'::uuid, '{"title":"Workspace sem membership"}'::jsonb);$$,
   '42501', 'Active membership in the selected workspace is required',
   'user cannot create in a workspace without active membership'
 );
 select extensions.throws_ok(
-  $select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$,
+  $$select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$$,
   'P0002', 'Product not found in selected workspace',
   'selected workspace cannot update a product from another workspace'
 );
 
 select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-000000000032', true);
 select extensions.throws_ok(
-  $select public.create_seller_product('{"title":"Analyst write"}'::jsonb);$,
+  $$select public.create_seller_product('{"title":"Analyst write"}'::jsonb);$$,
   '42501', 'Read-only workspace role cannot write catalog products',
   'analyst membership is read-only at the database boundary'
 );
