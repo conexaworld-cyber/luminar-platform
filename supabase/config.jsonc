@@ -1,9 +1,0 @@
-{
-  "project_id": "luminar-platform-ci",
-  "db": {
-    "major_version": 17,
-    "seed": {
-      "enabled": false
-    }
-  }
-}

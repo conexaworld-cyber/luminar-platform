@@ -112,7 +112,7 @@ select extensions.throws_ok(
   'client cannot select or override workspace_id'
 );
 select extensions.throws_ok(
-  $$select$select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
+  $select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
   'P0002', 'Product not found in active workspace',
   'user cannot update a product belonging to another workspace'
 );
