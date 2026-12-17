@@ -100,6 +100,22 @@ export function PrivacyCenter({
           </section>
         ) : (
           <>
+            <section className={styles.panel} aria-labelledby="export-heading">
+              <div className={styles.sectionHeading}>
+                <div>
+                  <p className={styles.sectionEyebrow}>CÓPIA DOS SEUS DADOS</p>
+                  <h2 id="export-heading">Baixar meus dados</h2>
+                </div>
+              </div>
+              <p className={styles.helper}>
+                Gere um arquivo JSON com os dados atualmente associados à sua conta. Por segurança, é necessário
+                entrar novamente antes da exportação. O arquivo é entregue diretamente, sem ficar armazenado na Luminar.
+              </p>
+              <a className={styles.submitButton} href="/api/privacy/export">
+                Baixar cópia dos meus dados
+              </a>
+            </section>
+
             <section className={styles.panel} aria-labelledby="new-request-heading">
               <div className={styles.sectionHeading}>
                 <div>
@@ -175,8 +191,8 @@ export function PrivacyCenter({
             preservação ao necessário.
           </p>
           <p>
-            Esta central ainda não executa exportações nem exclusões automáticas. Registrar um pedido não significa
-            que dados foram alterados ou apagados.
+            A exportação direta inclui apenas as fontes de dados atualmente implementadas. Solicitações de exclusão,
+            correção, restrição ou oposição continuam sujeitas à análise e não executam alterações automáticas.
           </p>
           <Link href="/legal/privacy">Consultar a Política de Privacidade</Link>
         </section>
