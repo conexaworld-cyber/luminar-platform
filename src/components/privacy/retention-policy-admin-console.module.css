@@ -86,3 +86,11 @@
   .readinessStats, .evidenceGrid { grid-template-columns: 1fr; }
   .categoryHeading { align-items: flex-start; flex-direction: column; }
 }
+
+.operationalEvidenceStats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.operationalEvidenceStats div { min-width: 0; display: flex; flex-direction: column; gap: 5px; border: 1px solid #ededed; border-radius: 8px; padding: 10px; background: #fdfdfd; }
+.operationalEvidenceStats span { color: #777; font-size: 8px; line-height: 1.45; }
+.operationalEvidenceStats strong { font-size: 16px; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .operationalEvidenceStats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
