@@ -12,13 +12,22 @@ export function WorkspaceSelector() {
   useEffect(() => {
     let active = true;
     void listAvailableWorkspaces().then((result) => {
-      if (!active || result.status !== "success") return;
-      setWorkspaces(result.workspaces);
-      setSelectedId(result.selectedWorkspaceId ?? "");
+      if (!active) return;
+      if (result.status === "success") {
+        setWorkspaces(result.workspaces);
+        setSelectedId(result.selectedWorkspaceId ?? "");
+      } else if (result.status === "unavailable") {
+        setError("Não foi possível carregar seus workspaces.");
+      }
+    }).catch(() => {
+      if (active) setError("Não foi possível carregar seus workspaces.");
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  if (loading || workspaces.length === 0) return null;
+  if (loading) return null;
+  if (workspaces.length === 0) {
+    return error ? <span role="alert" className="max-w-[190px] text-xs text-red-600">{error}</span> : null;
+  }
   const selected = workspaces.find((workspace) => workspace.id === selectedId);
   async function changeWorkspace(workspaceId: string) {
     setSaving(true);
@@ -44,6 +53,6 @@ export function WorkspaceSelector() {
           {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
         </select><ChevronDown size={13} className="pointer-events-none -ml-4 shrink-0 text-neutral-400" aria-hidden="true" />
       </label>}
-    {error ? <span role="alert" className="sr-only">{error}</span> : null}
+    {error ? <span role="alert" className="max-w-[190px] text-xs text-red-600">{error}</span> : null}
   </div>;
 }

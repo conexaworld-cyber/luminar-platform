@@ -2,6 +2,7 @@
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { resolveActiveWorkspaceId } from "@/lib/workspace-selection";
 const ACTIVE_WORKSPACE_COOKIE = "luminar_workspace";
 type WorkspaceOption = { id: string; name: string; role: string };
 type WorkspaceResult = { status: "success"; workspaces: WorkspaceOption[]; selectedWorkspaceId: string | null } | { status: "disabled" | "unauthenticated" | "unavailable" };
@@ -20,7 +21,7 @@ export async function listAvailableWorkspaces(): Promise<WorkspaceResult> {
     if (workspaceError || !workspaces) return { status: "unavailable" };
     const cookieStore = await cookies();
     const cookieValue = cookieStore.get(ACTIVE_WORKSPACE_COOKIE)?.value ?? null;
-    const selectedWorkspaceId = cookieValue && memberships.some((m) => m.workspace_id === cookieValue) ? cookieValue : memberships.length === 1 ? memberships[0].workspace_id : null;
+    const selectedWorkspaceId = resolveActiveWorkspaceId(memberships, cookieValue);
     return { status: "success", workspaces: workspaces.map((workspace) => ({ id: workspace.id, name: workspace.name, role: memberships.find((m) => m.workspace_id === workspace.id)?.role ?? "member" })), selectedWorkspaceId };
   } catch { return { status: "unavailable" }; }
 }
