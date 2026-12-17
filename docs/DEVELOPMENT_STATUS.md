@@ -136,7 +136,7 @@ Atualizado em 2026-12-16.
 - Quality #161 concluiu TypeScript, ESLint, testes unitários e build de produção com sucesso; foi cancelada durante a instalação do Chromium. E2E e evidência de navegador não foram executados nesta tentativa.
 - Quality #162 foi cancelada durante `npm ci`, antes dos checks estáticos.
 - A branch contém os testes E2E do Catálogo Seller do incremento anterior, mas eles não foram reexecutados no HEAD deste incremento.
-- pgTAP seller_catalog.test.sql: 48 assertions versionadas; ainda não executadas.
+- pgTAP seller_catalog.test.sql: 57 assertions versionadas; ainda não executadas.
 - Não declarar a fundação de banco como aplicada ou testada em ambiente Supabase. Migração segue branch-only.
 
 
