@@ -217,7 +217,7 @@ export function RetentionOperationalEvidencePanel({
           </div>
 
           <details className={styles.history}>
-            <summary>Histórico imutável ({historyEventCount} eventos)</summary>
+            <summary>Histórico de auditoria append-only ({historyEventCount} eventos)</summary>
             {historyEventCount > events.length ? (
               <p className={styles.muted}>Exibindo os {events.length} eventos mais recentes de {historyEventCount}. O histórico completo permanece no banco.</p>
             ) : null}
