@@ -82,3 +82,8 @@ A interface de busca, o cliente GraphQL server-only e a Server Action foram impl
 As credenciais configuradas na Vercel não equivalem a entitlement nem autorizam ativar a busca. O modelo atual do banco não possui assinatura/entitlement por hub ou carteira de créditos. O campo starting_hub é apenas preferência de navegação. Não habilitar o release gate para testar credenciais.
 
 Critérios ainda pendentes: entitlement do Afiliado; planos, créditos e custo por uso; reserva idempotente e transacional; limites de chamadas; validação dos campos da API; teste real controlado. Não há evidência autorizada de quantidade de afiliados concorrentes por produto; esse indicador não deve ser inventado.
+
+
+## Atualização de reserva de créditos — 2026-12-17
+
+A Server Action agora resolve a autorização do workspace, solicita reserva de créditos pela RPC `reserve_hub_action_credits` (preço obtido no banco, nunca enviado pelo navegador), chama o provedor e captura a reserva após sucesso. Em falha do provedor, solicita liberação; se a captura falhar depois de uma resposta bem-sucedida, mantém a reserva pendente para conciliação, em vez de liberar consumo já realizado. O gate de release continua fechado por padrão. Ainda faltam rate limiting, política comercial e mapeamento oficial autenticado dos campos da API; portanto, não habilitar a busca.
