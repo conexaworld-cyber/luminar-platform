@@ -1,12 +1,12 @@
 import "server-only";
 
 import { getWorkspaceHubAccess } from "@/lib/workspace-access";
-import { marketplaceCapabilityInputSchema } from "@/lib/marketplace-access-contracts";
+import { canRoleUseMarketplaceOperation, marketplaceCapabilityInputSchema } from "@/lib/marketplace-access-contracts";
 import type { HubId } from "@/lib/marketplaces";
 
 export type MarketplaceCapabilityAccessResult =
   | { status: "authorized"; workspaceId: string; userId: string; hub: HubId; role: "owner" | "admin" | "member" | "analyst" }
-  | { status: "invalid_input" | "disabled" | "unavailable" | "unauthenticated" | "forbidden" | "workspace_required" | "legal_required" | "entitlement_required" | "capability_denied" };
+  | { status: "invalid_input" | "disabled" | "unavailable" | "unauthenticated" | "forbidden" | "workspace_required" | "legal_required" | "entitlement_required" | "capability_denied" | "role_denied" };
 
 /**
  * Call immediately before each marketplace API operation. PostgreSQL checks
@@ -18,6 +18,7 @@ export async function authorizeMarketplaceCapability(input: unknown): Promise<Ma
 
   const access = await getWorkspaceHubAccess(parsed.data.hub);
   if (access.status !== "ready") return { status: access.status };
+  if (!canRoleUseMarketplaceOperation(access.role, parsed.data.operation)) return { status: "role_denied" };
 
   try {
     const { data, error } = await access.client.rpc("has_marketplace_connection_capability", {

@@ -121,7 +121,7 @@ where workspace_id = current_setting('luminar.test.atomic_workspace_a')::uuid
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 select extensions.throws_ok(
-  $select public.create_seller_product(current_setting('luminar.test.atomic_workspace_a')::uuid, '{"title":"Sem entitlement ativo"}'::jsonb);$,
+  $$select public.create_seller_product(current_setting('luminar.test.atomic_workspace_a')::uuid, '{"title":"Sem entitlement ativo"}'::jsonb);$$,
   '42501', 'Active Seller entitlement is required',
   'suspended Seller entitlement blocks a product write inside the database transaction'
 );

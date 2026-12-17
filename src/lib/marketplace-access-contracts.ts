@@ -7,7 +7,16 @@ export const marketplaceCapabilityKeySchema = z
 export const marketplaceCapabilityInputSchema = z.object({
   hub: z.enum(["seller", "affiliate"]),
   connectionId: z.string().uuid(),
-  capabilityKey: marketplaceCapabilityKeySchema
+  capabilityKey: marketplaceCapabilityKeySchema,
+  operation: z.enum(["read", "write"])
 }).strict();
 
 export type MarketplaceCapabilityInput = z.infer<typeof marketplaceCapabilityInputSchema>;
+
+
+export function canRoleUseMarketplaceOperation(
+  role: "owner" | "admin" | "member" | "analyst",
+  operation: "read" | "write"
+): boolean {
+  return operation === "read" || role !== "analyst";
+}

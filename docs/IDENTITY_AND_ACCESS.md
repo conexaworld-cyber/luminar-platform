@@ -1,6 +1,6 @@
 # Identity, Workspaces and Access Model
 
-Status: proposed architecture with reviewed data-model baseline; no database objects or authentication provider configuration have been deployed.
+Status: identity/workspace baseline is deployed; hub subscriptions, effective entitlements and marketplace grants are implemented in a branch-only migration and are not applied to the hosted project.
 
 ## Goals
 - One Luminar identity per person.
@@ -84,3 +84,12 @@ See docs/DATA_MODEL.md for the ERD, constraints, indexes, table boundaries and t
 - Enabling OAuth providers or marketplace API credentials.
 - Payment processing, team invitations and role-management screens.
 - Reusing the legacy project's database, Auth users, secrets or storage.
+
+
+## Effective entitlements and connection capabilities (branch-only)
+
+A escolha de hub no onboarding é uma preferência de navegação e nunca concede acesso comercial. Cada workspace recebe entitlements independentes para Seller e Affiliate. A projeção effective access é mantida por um backend confiável e validada por status e janela temporal; a referência da assinatura fica no schema private, não exposto pelo Data API.
+
+Uma operação de marketplace exige, simultaneamente, membership ativa, entitlement vigente do hub, conexão ativa no mesmo workspace e grant explícito para a capability exata. Um grant de Seller não pode ser usado no Affiliate, nem uma capability pode ser inferida de uma conexão ativa. O papel analyst permanece somente leitura para operações server-side.
+
+As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). A tabela de entitlements não possui grants diretos para browser roles. Os webhooks de billing, deduplicação de eventos, catálogo de planos, preços, cotas e créditos continuam pendentes; não foram ativados integrações ou processamentos externos.
