@@ -12,11 +12,26 @@ export type ExportCollections = {
   privacyRequests: Record<string, unknown>[];
 };
 
+const ROW_LIMIT = 1000;
+
 export function buildPersonalDataExport(
   subject: ExportSubject,
   collections: ExportCollections,
   generatedAt = new Date().toISOString()
 ) {
+  const bounded = {
+    ownedWorkspaces: collections.ownedWorkspaces.slice(0, ROW_LIMIT),
+    memberships: collections.memberships.slice(0, ROW_LIMIT),
+    legalAcceptances: collections.legalAcceptances.slice(0, ROW_LIMIT),
+    privacyRequests: collections.privacyRequests.slice(0, ROW_LIMIT)
+  };
+  const truncatedCollections = Object.entries({
+    workspaces_created_by_you: collections.ownedWorkspaces,
+    your_workspace_memberships: collections.memberships,
+    legal_acceptances: collections.legalAcceptances,
+    privacy_requests: collections.privacyRequests
+  }).filter(([, rows]) => rows.length > ROW_LIMIT).map(([name]) => name);
+
   return {
     format: "luminar-personal-data-export",
     format_version: 1,
@@ -28,10 +43,10 @@ export function buildPersonalDataExport(
     },
     data: {
       profile: collections.profile,
-      workspaces_created_by_you: collections.ownedWorkspaces,
-      your_workspace_memberships: collections.memberships,
-      legal_acceptances: collections.legalAcceptances,
-      privacy_requests: collections.privacyRequests
+      workspaces_created_by_you: bounded.ownedWorkspaces,
+      your_workspace_memberships: bounded.memberships,
+      legal_acceptances: bounded.legalAcceptances,
+      privacy_requests: bounded.privacyRequests
     },
     coverage: {
       included_sources: [
@@ -50,8 +65,9 @@ export function buildPersonalDataExport(
         "marketplace operational data",
         "analytics and external-provider logs"
       ],
+      truncated_collections: truncatedCollections,
       privacy: "No passwords, session tokens, API keys, secrets, document bodies, or other workspace members' personal data are included.",
-      row_limit_per_collection: 1000
+      row_limit_per_collection: ROW_LIMIT
     }
   };
 }
