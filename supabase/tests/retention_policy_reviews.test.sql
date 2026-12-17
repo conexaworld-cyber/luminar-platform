@@ -124,7 +124,7 @@ select extensions.throws_ok($$insert into public.data_retention_policy_review_ev
       'TEST: invalid skipped revision trigger value', null, null,
       'TEST-LAW-REF-001', 'TEST-COUNSEL-REF-002'
     from public.data_retention_policy_registry
-    where policy_key = 'legal_acceptance_evidence';$, '22023', 'policy revision cannot skip a revision number');
+    where policy_key = 'legal_acceptance_evidence';$$, '22023', 'policy revision cannot skip a revision number');
 
 select extensions.throws_ok($$insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
@@ -137,7 +137,7 @@ select extensions.throws_ok($$insert into public.data_retention_policy_review_ev
       'TEST: actor role must remain legal reviewer',
       'TEST-LAW-REF-001', 'TEST-COUNSEL-REF-003'
     from public.data_retention_policy_registry
-    where policy_key = 'legal_acceptance_evidence';$, '23514', 'ordinary privacy operator cannot author a retention policy review');
+    where policy_key = 'legal_acceptance_evidence';$$, '23514', 'ordinary privacy operator cannot author a retention policy review');
 
 select extensions.throws_ok($$insert into public.data_retention_policy_review_events (
       policy_key, policy_revision, review_decision, actor_user_id, actor_role,
@@ -152,7 +152,7 @@ select extensions.throws_ok($$insert into public.data_retention_policy_review_ev
       365, 'archive', 'TEST-LAW-REF-001',
       'TEST-COUNSEL-REF-004', 'not-a-sha256'
     from public.data_retention_policy_registry
-    where policy_key = 'legal_acceptance_evidence';$, '23514', 'approval document must include a SHA-256 digest');
+    where policy_key = 'legal_acceptance_evidence';$$, '23514', 'approval document must include a SHA-256 digest');
 
 insert into public.data_retention_policy_review_events (
   policy_key, policy_revision, review_decision,

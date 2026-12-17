@@ -107,7 +107,7 @@ select extensions.throws_ok($$insert into public.data_retention_operational_evid
       'auth_identity','implementation_verified',1,'validated',
       'b1000000-0000-4000-8000-000000000001','privacy_evidence_reviewer',
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-SELF'
-    );$, '42501', 'evidence owner cannot validate their own submission');
+    );$$, '42501', 'evidence owner cannot validate their own submission');
 
 insert into public.data_retention_operational_evidence_events (
   id, policy_key, evidence_key, attestation_revision, event_type,
@@ -139,7 +139,7 @@ select extensions.throws_ok($$insert into public.data_retention_operational_evid
       'auth_identity','implementation_verified',1,'validated',
       'b1000000-0000-4000-8000-000000000005','privacy_evidence_reviewer',
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-DUP'
-    );$, '23505', 'a submission can receive only one administrative decision');
+    );$$, '23505', 'a submission can receive only one administrative decision');
 
 insert into public.data_retention_operational_evidence_events (
   id, policy_key, evidence_key, attestation_revision, event_type,
@@ -173,7 +173,7 @@ select extensions.throws_ok($$insert into public.data_retention_operational_evid
       'b1000000-0000-4000-8000-000000000004',
       'TEST-EVID-003',pg_catalog.repeat('c',64),
       pg_catalog.clock_timestamp() + interval '30 days'
-    );$, '55000', 'a pending prior revision blocks another submission');
+    );$$, '55000', 'a pending prior revision blocks another submission');
 
 select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
@@ -183,7 +183,7 @@ select extensions.throws_ok($$insert into public.data_retention_operational_evid
       'auth_identity','implementation_verified',1,'rejected',
       'b1000000-0000-4000-8000-000000000005','privacy_evidence_reviewer',
       'c1000000-0000-4000-8000-000000000001','TEST-REVIEW-OLD'
-    );$, '22023', 'a superseded revision cannot receive a late decision');
+    );$$, '22023', 'a superseded revision cannot receive a late decision');
 
 select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
@@ -196,7 +196,7 @@ select extensions.throws_ok($$insert into public.data_retention_operational_evid
       'b1000000-0000-4000-8000-000000000009',
       'TEST-EVID-WRONG-ROLE',pg_catalog.repeat('d',64),
       pg_catalog.clock_timestamp() + interval '30 days'
-    );$, '42501', 'only privacy operators can submit evidence');
+    );$$, '42501', 'only privacy operators can submit evidence');
 
 select extensions.throws_ok($$insert into public.data_retention_operational_evidence_events (
       id, policy_key, evidence_key, attestation_revision, event_type,
@@ -209,14 +209,14 @@ select extensions.throws_ok($$insert into public.data_retention_operational_evid
       'b1000000-0000-4000-8000-000000000010',
       'https://example.invalid/evidence',pg_catalog.repeat('e',64),
       pg_catalog.clock_timestamp() + interval '30 days'
-    );$, '23514', 'evidence references must use controlled identifiers rather than URLs');
+    );$$, '23514', 'evidence references must use controlled identifiers rather than URLs');
 
 select extensions.throws_ok($$update public.data_retention_operational_evidence_events
     set evidence_reference='TEST-MUTATED'
-    where id='c1000000-0000-4000-8000-000000000001';$, '42501', 'service role cannot update append-only operational evidence');
+    where id='c1000000-0000-4000-8000-000000000001';$$, '42501', 'service role cannot update append-only operational evidence');
 
 select extensions.throws_ok($$delete from public.data_retention_operational_evidence_events
-    where id='c1000000-0000-4000-8000-000000000001';$, '42501', 'service role cannot delete append-only operational evidence');
+    where id='c1000000-0000-4000-8000-000000000001';$$, '42501', 'service role cannot delete append-only operational evidence');
 
 select extensions.is(
   (select count(*)::integer from public.data_retention_operational_evidence_events),

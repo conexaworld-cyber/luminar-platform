@@ -159,7 +159,7 @@ select extensions.throws_ok($$insert into public.user_legal_acceptances (
     where document_type = 'terms_of_use'
       and status = 'published'
       and is_current = true;
-$, '42501', 'permission denied for table user_legal_acceptances', 'user A cannot insert legal acceptance rows directly');
+$$, '42501', 'permission denied for table user_legal_acceptances', 'user A cannot insert legal acceptance rows directly');
 
 select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000004', true);
 
@@ -205,7 +205,7 @@ select extensions.throws_ok($$insert into public.user_legal_acceptances (
     where document_type = 'terms_of_use'
       and status = 'published'
       and is_current = true;
-$, '42501', 'permission denied for table user_legal_acceptances', 'user B cannot insert acceptance rows for user A');
+$$, '42501', 'permission denied for table user_legal_acceptances', 'user B cannot insert acceptance rows for user A');
 
 select * from extensions.finish();
 rollback;

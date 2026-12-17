@@ -268,14 +268,14 @@ select extensions.throws_ok($$insert into public.seller_marketplace_listings (
       'draft',
       'b2000000-0000-4000-8000-000000000022'
     );
-$, '23503', 'insert or update on table "seller_marketplace_listings" violates foreign key constraint "seller_marketplace_listings_workspace_product_fk"', 'cross-workspace product-to-listing reference is rejected');
+$$, '23503', 'insert or update on table "seller_marketplace_listings" violates foreign key constraint "seller_marketplace_listings_workspace_product_fk"', 'cross-workspace product-to-listing reference is rejected');
 
 select extensions.throws_ok($$insert into public.seller_products (workspace_id, title, sku, created_by_user_id)
     values (
       current_setting('luminar.test.workspace_a')::uuid,
       'Produto duplicado', 'SKU-A', 'a1000000-0000-4000-8000-000000000021'
     );
-$, '23505', 'duplicate key value violates unique constraint "seller_products_workspace_sku_unique"', 'duplicate SKU in a workspace is rejected');
+$$, '23505', 'duplicate key value violates unique constraint "seller_products_workspace_sku_unique"', 'duplicate SKU in a workspace is rejected');
 
 select extensions.throws_ok($$insert into public.seller_marketplace_listings (
       workspace_id, seller_product_id, connection_id, external_listing_id, listing_status, created_by_user_id
@@ -285,7 +285,7 @@ select extensions.throws_ok($$insert into public.seller_marketplace_listings (
       '10000000-0000-4000-8000-000000000021',
       'listing-a', 'published', 'a1000000-0000-4000-8000-000000000021'
     );
-$, '23505', 'duplicate key value violates unique constraint "seller_marketplace_listings_external_id_unique"', 'duplicate external listing ID per connection is rejected');
+$$, '23505', 'duplicate key value violates unique constraint "seller_marketplace_listings_external_id_unique"', 'duplicate external listing ID per connection is rejected');
 
 select extensions.throws_ok($$insert into public.seller_catalog_sync_events (
       workspace_id, connection_id, listing_id, event_type, source, idempotency_key
@@ -295,18 +295,18 @@ select extensions.throws_ok($$insert into public.seller_catalog_sync_events (
       '30000000-0000-4000-8000-000000000021',
       'listing_updated', 'connector_poll', 'catalog-event-a-001'
     );
-$, '23505', 'duplicate key value violates unique constraint "seller_catalog_sync_events_idempotency_unique"', 'duplicate sync event idempotency key is rejected');
+$$, '23505', 'duplicate key value violates unique constraint "seller_catalog_sync_events_idempotency_unique"', 'duplicate sync event idempotency key is rejected');
 
 select extensions.throws_ok($$update public.seller_catalog_sync_events
     set summary = 'attempted mutation'
     where id = '40000000-0000-4000-8000-000000000021';
-$, '55000', 'seller_catalog_sync_events is append-only', 'sync event UPDATE is rejected');
+$$, '55000', 'seller_catalog_sync_events is append-only', 'sync event UPDATE is rejected');
 
 select extensions.throws_ok($$delete from public.seller_catalog_sync_events
     where id = '40000000-0000-4000-8000-000000000021';
-$, '55000', 'seller_catalog_sync_events is append-only', 'sync event DELETE is rejected');
+$$, '55000', 'seller_catalog_sync_events is append-only', 'sync event DELETE is rejected');
 
-select extensions.throws_ok($$execute 'truncate table public.seller_catalog_sync_events';
+select extensions.throws_ok($truncate table public.seller_catalog_sync_events;
 $$, 'sync event TRUNCATE is rejected');
 
 select extensions.throws_ok($$insert into public.seller_marketplace_listings (
@@ -317,7 +317,7 @@ select extensions.throws_ok($$insert into public.seller_marketplace_listings (
       '10000000-0000-4000-8000-000000000021',
       12.50, null, 'a1000000-0000-4000-8000-000000000021'
     );
-$, '23514', 'new row for relation "seller_marketplace_listings" violates check constraint "seller_marketplace_listings_price_currency_pair"', 'price cannot be stored without an ISO-style currency code');
+$$, '23514', 'new row for relation "seller_marketplace_listings" violates check constraint "seller_marketplace_listings_price_currency_pair"', 'price cannot be stored without an ISO-style currency code');
 
 select extensions.throws_ok($$insert into public.seller_products (
       workspace_id, title, gtin, created_by_user_id
@@ -326,7 +326,7 @@ select extensions.throws_ok($$insert into public.seller_products (
       'Produto GTIN inválido', '12345',
       'a1000000-0000-4000-8000-000000000021'
     );
-$, '23514', 'new row for relation "seller_products" violates check constraint "seller_products_gtin_format"', 'invalid GTIN length is rejected');
+$$, '23514', 'new row for relation "seller_products" violates check constraint "seller_products_gtin_format"', 'invalid GTIN length is rejected');
 
 select * from extensions.finish();
 rollback;
