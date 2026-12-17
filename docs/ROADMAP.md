@@ -21,7 +21,8 @@
 - [x] Integrar a rota do Garimpo Shopee ao shell compartilhado do Afiliado.
 - [x] Indicar a seção ativa na navegação desktop e mobile.
 - [x] Criar a primeira versão do Catálogo de Produtos do Seller com busca, filtros e estados vazios.
-- [ ] Implementar backend do catálogo, modelo canônico, RLS e importação pelos conectores oficiais.
+- [x] Versionar no branch a fundação do modelo canônico, os contratos de entrada e as policies RLS do Catálogo Seller.
+- [ ] Implementar as operações server-side de catálogo e sincronização por APIs oficiais, com testes de contrato por conector.
 
 ## Fase 3 — Identidade e dados
 
@@ -33,6 +34,9 @@
 - [x] Aplicar e verificar provisionamento idempotente por auth.uid().
 - [x] Testar em transação o isolamento entre dois usuários e reverter os dados de teste.
 - [x] Versionar as seis migrações aplicadas e criar o teste pgTAP inicial.
+- [x] Versionar a migração proposta do Catálogo Seller e o teste pgTAP de tenancy/integridade no branch (não aplicados no banco live).
+- [ ] Revisar e aplicar a migração do Catálogo Seller em banco de desenvolvimento isolado.
+- [ ] Automatizar pgTAP na CI com versão do Supabase CLI fixada.
 - [ ] Finalizar retenção/exclusão de dados.
 - [ ] Selecionar KMS/secret manager.
 
@@ -66,7 +70,6 @@
 ## Regra de entrega
 
 Nenhuma funcionalidade será considerada concluída sem testes e evidências. Deploy e alterações em projetos hospedados exigem autorização expressa do usuário.
-
 
 ## Marco de aceite legal
 
