@@ -112,7 +112,7 @@ select extensions.throws_ok(
   'client cannot select or override workspace_id'
 );
 select extensions.throws_ok(
-  $select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
+  $$select public.update_seller_product('20000000-0000-4000-8000-000000000032', '{"title":"Alteração cruzada"}'::jsonb);$$,
   'P0002', 'Product not found in active workspace',
   'user cannot update a product belonging to another workspace'
 );
@@ -142,7 +142,7 @@ select extensions.throws_ok(
   'user cannot create in a workspace without active membership'
 );
 select extensions.throws_ok(
-  $select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$,
+  $select public.update_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, current_setting('luminar.test.atomic_product_a')::uuid, '{"title":"Cross selected update"}'::jsonb);$$,
   'P0002', 'Product not found in selected workspace',
   'selected workspace cannot update a product from another workspace'
 );
@@ -151,7 +151,7 @@ update public.workspace_members set status = 'suspended' where workspace_id = cu
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 select extensions.throws_ok(
-  $select public.create_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, '{"title":"Suspended selected workspace"}'::jsonb);$,
+  $$select public.create_seller_product(current_setting('luminar.test.atomic_workspace_b')::uuid, '{"title":"Suspended selected workspace"}'::jsonb);$$,
   '42501', 'Active membership in the selected workspace is required',
   'suspended membership blocks writes to that selected workspace'
 );
