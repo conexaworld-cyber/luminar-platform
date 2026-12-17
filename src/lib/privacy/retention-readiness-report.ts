@@ -2,7 +2,7 @@ import {
   evaluateRetentionReleaseReadiness,
   type RetentionCategoryEvidence,
   type RetentionReleaseReadiness
-} from "@/lib/privacy/retention-release-readiness";
+} from "./retention-release-readiness";
 
 export type RetentionRegistryRow = {
   policy_key: string;
