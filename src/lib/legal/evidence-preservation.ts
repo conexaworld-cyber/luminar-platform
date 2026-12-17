@@ -22,15 +22,21 @@ export type LegalDocumentSnapshotSource = {
 };
 
 /**
- * Forward contract only. The current retention registry does not yet store
- * the approval reference/provenance required by this type.
+ * Mirrors an approved row from the latest server-only retention review.
+ * Never use an older approval if a newer revision is present.
  */
 export type LegalAcceptanceEvidencePolicyApproval = {
   policy_key: "legal_acceptance_evidence";
+  policy_revision: number;
+  review_decision: "approved";
+  actor_user_id: string;
+  actor_role: "privacy_legal_reviewer";
   approval_status: "approved";
   disposition: "archive";
+  retention_trigger: string;
   legal_basis_reference: string;
   approval_reference: string;
+  approval_document_sha256: string;
   retention_period_days: number;
   approved_at: string;
 };
@@ -58,9 +64,14 @@ export type LegalAcceptanceArchiveCandidate = {
   };
   approved_policy: {
     policy_key: "legal_acceptance_evidence";
+    policy_revision: number;
+    reviewed_by_user_id: string;
+    reviewed_by_role: "privacy_legal_reviewer";
     disposition: "archive";
+    retention_trigger: string;
     legal_basis_reference: string;
     approval_reference: string;
+    approval_document_sha256: string;
     retention_period_days: number;
     approved_at: string;
   };
@@ -97,18 +108,15 @@ function assertFingerprintSecret(secret: string): void {
 
 function fingerprintSubject(userId: string, secret: string): string {
   return createHmac("sha256", secret)
-    .update("luminar:legal-acceptance-evidence:subject:v1\\0", "utf8")
+    .update("luminar:legal-acceptance-evidence:subject:v1\0", "utf8")
     .update(userId.toLowerCase(), "utf8")
     .digest("hex");
 }
 
 /**
- * Builds an in-memory archive candidate after validating evidence and an
- * independently approved retention decision. It has no database, filesystem,
+ * Builds an in-memory archive candidate after validating evidence and the
+ * latest approved retention decision. It has no database, filesystem,
  * network, or deletion side effects.
- *
- * The supplied policy approval is a forward contract, not a row that can be
- * read from the current database schema yet.
  */
 export function buildLegalAcceptanceArchiveCandidate(
   acceptance: LegalAcceptanceSource,
@@ -149,10 +157,18 @@ export function buildLegalAcceptanceArchiveCandidate(
 
   if (
     policy.policy_key !== "legal_acceptance_evidence" ||
+    policy.review_decision !== "approved" ||
     policy.approval_status !== "approved" ||
     policy.disposition !== "archive"
   ) {
-    throw new Error("An approved archive policy for legal acceptance evidence is required.");
+    throw new Error("The latest approved archive policy for legal acceptance evidence is required.");
+  }
+  assertUuid(policy.actor_user_id, "legal reviewer id");
+  if (policy.actor_role !== "privacy_legal_reviewer") {
+    throw new Error("A legal reviewer must approve the retention policy.");
+  }
+  if (!Number.isInteger(policy.policy_revision) || policy.policy_revision < 1) {
+    throw new Error("A valid approved policy revision is required.");
   }
   if (
     !Number.isInteger(policy.retention_period_days) ||
@@ -161,8 +177,18 @@ export function buildLegalAcceptanceArchiveCandidate(
   ) {
     throw new Error("The approved retention period is missing or invalid.");
   }
+  if (
+    typeof policy.retention_trigger !== "string" ||
+    policy.retention_trigger.trim().length < 8 ||
+    policy.retention_trigger.length > 1000
+  ) {
+    throw new Error("The approved retention trigger is missing or invalid.");
+  }
   assertControlledReference(policy.legal_basis_reference, "legal basis reference");
   assertControlledReference(policy.approval_reference, "legal approval reference");
+  if (!SHA256_PATTERN.test(policy.approval_document_sha256)) {
+    throw new Error("The legal approval document SHA-256 digest is missing or invalid.");
+  }
   assertTimestamp(policy.approved_at, "policy approval timestamp");
   assertTimestamp(preparedAt, "candidate preparation timestamp");
   assertFingerprintSecret(subjectFingerprintSecret);
@@ -193,9 +219,14 @@ export function buildLegalAcceptanceArchiveCandidate(
     },
     approved_policy: {
       policy_key: policy.policy_key,
+      policy_revision: policy.policy_revision,
+      reviewed_by_user_id: policy.actor_user_id,
+      reviewed_by_role: policy.actor_role,
       disposition: policy.disposition,
+      retention_trigger: policy.retention_trigger,
       legal_basis_reference: policy.legal_basis_reference,
       approval_reference: policy.approval_reference,
+      approval_document_sha256: policy.approval_document_sha256,
       retention_period_days: policy.retention_period_days,
       approved_at: policy.approved_at
     },

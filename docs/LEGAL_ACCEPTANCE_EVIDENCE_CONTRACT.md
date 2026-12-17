@@ -48,7 +48,7 @@ The live category remains pending_legal_review with no approved period. The live
 ## Required before operational archive
 
 1. Legal approval of the purpose, legal basis, retention trigger, and period.
-2. A reviewed database representation of approval provenance and policy version.
+2. Apply and security-review the versioned approval-history migration after the application authorization flow is ready.
 3. A server-only, append-only archive table with no cascading Auth-user FK and no client grants.
 4. Independent key storage, rotation, recovery, and retirement procedures.
 5. Transactional or otherwise verifiable archive-before-delete orchestration, with completeness and digest verification.

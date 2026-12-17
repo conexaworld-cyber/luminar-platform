@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   buildLegalAcceptanceArchiveCandidate,
@@ -10,6 +10,7 @@ import {
 const subjectId = "c3000000-0000-4000-8000-000000000003";
 const acceptanceId = "c3111111-1111-4111-8111-111111111111";
 const documentId = "d4222222-2222-4222-8222-222222222222";
+const reviewerId = "b2000000-0000-4000-8000-000000000002";
 const secret = "test-only-subject-fingerprint-secret-0001";
 const content = "Termos de Uso — versão publicada de teste.";
 
@@ -33,10 +34,16 @@ const document: LegalDocumentSnapshotSource = {
 
 const policy: LegalAcceptanceEvidencePolicyApproval = {
   policy_key: "legal_acceptance_evidence",
+  policy_revision: 1,
+  review_decision: "approved",
+  actor_user_id: reviewerId,
+  actor_role: "privacy_legal_reviewer",
   approval_status: "approved",
   disposition: "archive",
+  retention_trigger: "After the approved account closure event is completed.",
   legal_basis_reference: "LGPD.ART.16",
   approval_reference: "LEGAL-OPINION-2026-001",
+  approval_document_sha256: "c".repeat(64),
   retention_period_days: 365,
   approved_at: "2026-12-17T12:00:00.000Z"
 };
@@ -66,10 +73,20 @@ describe("legal acceptance evidence preparation", () => {
     expect(candidate.document.content_snapshot).toBe(content);
     expect(candidate.document.content_sha256).toBe(document.content_sha256);
     expect(candidate.approved_policy.retention_period_days).toBe(365);
+    expect(candidate.approved_policy.policy_revision).toBe(1);
+    expect(candidate.approved_policy.reviewed_by_user_id).toBe(reviewerId);
     expect(candidate.evidence.subject_fingerprint.value).toMatch(/^[0-9a-f]{64}$/);
     expect(candidate.evidence.subject_fingerprint.algorithm).toBe("HMAC-SHA-256");
     expect(candidate.evidence).not.toHaveProperty("user_id");
     expect(JSON.stringify(candidate)).not.toContain(subjectId);
+  });
+
+  it("uses a null-byte separated HMAC domain", () => {
+    const expected = createHmac("sha256", secret)
+      .update("luminar:legal-acceptance-evidence:subject:v1\0", "utf8")
+      .update(subjectId.toLowerCase(), "utf8")
+      .digest("hex");
+    expect(build().evidence.subject_fingerprint.value).toBe(expected);
   });
 
   it("produces a stable fingerprint for the same subject and key", () => {
@@ -85,13 +102,12 @@ describe("legal acceptance evidence preparation", () => {
     );
   });
 
-  it("requires an approved archive policy rather than a pending legal review", () => {
+  it("requires an approved latest review rather than a pending decision", () => {
     const pending = {
       ...policy,
-      approval_status: "pending_legal_review"
+      review_decision: "changes_requested"
     } as unknown as LegalAcceptanceEvidencePolicyApproval;
-
-    expect(() => build(acceptance, document, pending)).toThrow(/approved archive policy/i);
+    expect(() => build(acceptance, document, pending)).toThrow(/latest approved archive policy/i);
   });
 
   it("rejects missing legal approval references and retention periods", () => {
@@ -108,8 +124,27 @@ describe("legal acceptance evidence preparation", () => {
       ...policy,
       disposition: "manual_review"
     } as unknown as LegalAcceptanceEvidencePolicyApproval;
+    expect(() => build(acceptance, document, notArchive)).toThrow(/latest approved archive policy/i);
+  });
 
-    expect(() => build(acceptance, document, notArchive)).toThrow(/approved archive policy/i);
+  it("requires a legal reviewer identity and role", () => {
+    expect(() => build(acceptance, document, { ...policy, actor_user_id: "not-a-uuid" })).toThrow(
+      /legal reviewer id/i
+    );
+    expect(() =>
+      build(acceptance, document, { ...policy, actor_role: "privacy_operator" } as unknown as LegalAcceptanceEvidencePolicyApproval)
+    ).toThrow(/legal reviewer must approve/i);
+  });
+
+  it("requires a positive revision and a defined trigger", () => {
+    expect(() => build(acceptance, document, { ...policy, policy_revision: 0 })).toThrow(/policy revision/i);
+    expect(() => build(acceptance, document, { ...policy, retention_trigger: " " })).toThrow(/retention trigger/i);
+  });
+
+  it("rejects a missing or invalid digest for the legal approval document", () => {
+    expect(() => build(acceptance, document, { ...policy, approval_document_sha256: "bad" })).toThrow(
+      /approval document SHA-256/i
+    );
   });
 
   it("rejects document content whose digest does not match the registered version", () => {

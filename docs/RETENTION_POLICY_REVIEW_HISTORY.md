@@ -1,0 +1,33 @@
+# Retention policy review history
+
+**Status:** Schema proposal in the Luminar branch; migration not applied to the live Supabase database.
+
+## Inventory versus review decisions
+
+`data_retention_policy_registry` remains the inventory of the ten data categories. A new `data_retention_policy_review_events` table records legal review decisions as immutable, sequential revisions.
+
+Each review snapshot includes the category, processing purpose, reviewed retention trigger, disposition and period when approved, legal-basis reference, approval reference, approval-document SHA-256, reviewer identity/role, and database timestamps.
+
+## Review decisions
+
+The allowed decisions are `approved`, `rejected`, `changes_requested`, and `withdrawn`. A decision applies to one policy revision. The next review must use the next sequential revision. The latest decision is exposed only through a server-only `security_invoker` view.
+
+A later non-approved revision supersedes an earlier approval for current-policy purposes. Do not use an old approved revision after a newer decision exists.
+
+## Security
+
+- RLS is enabled.
+- `anon` and `authenticated` receive no grants.
+- `service_role` receives only SELECT and INSERT.
+- The history has append-only update/delete protection; TRUNCATE is not granted.
+- Reviewer UUID is audit metadata and has no cascading FK to `auth.users`.
+- A database trigger checks that the recorded category snapshot matches the inventory and serializes revision allocation.
+- The view has `security_invoker = true` and is accessible only to `service_role`.
+
+The backend must validate the reviewer from server-managed `app_metadata` before inserting. The database role alone does not authenticate the human reviewer; this migration does not add an admin route or assign roles.
+
+## Separation from execution
+
+The inventory table remains unchanged and pending. Recording a review is not an archive, does not calculate expiry, does not create a retention job, and does not permit account deletion. The evidence preparation module requires the latest approved review row, but still only returns an in-memory candidate.
+
+The live `ON DELETE CASCADE` on `user_legal_acceptances.user_id` is unchanged. Account deletion remains blocked.

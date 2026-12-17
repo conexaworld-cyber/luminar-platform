@@ -26,7 +26,9 @@ O fluxo aceita apenas uma referência jurídica controlada e, quando a decisão 
 - não libera exclusão da conta;
 - não conclui uma solicitação de exclusão.
 
-Foi implementado um preparador em memória para um manifesto candidato: valida o vínculo com a versão exata do documento e seu SHA-256, exige entrada de política aprovada e gera fingerprint HMAC separado sem incluir o UUID bruto do titular. O resultado é explicitamente candidate_only_not_persisted; não consulta nem altera o registro live, não grava arquivo, não calcula expiração e não habilita exclusão. A entrada de aprovação é um contrato futuro, pois o schema atual ainda não registra a proveniência da aprovação jurídica.\n\nA implementação operacional depende de aprovação jurídica e de uma migração separada, com modelo que preserve a evidência e os testes de isolamento apropriados. Ver docs/ADR/0005-legal-acceptance-evidence-preservation.md e docs/LEGAL_ACCEPTANCE_EVIDENCE_CONTRACT.md.
+Foi implementado um preparador em memória para um manifesto candidato: valida o vínculo com a versão exata do documento e seu SHA-256, exige entrada de política aprovada e gera fingerprint HMAC separado sem incluir o UUID bruto do titular. O resultado é explicitamente candidate_only_not_persisted; não consulta nem altera o registro live, não grava arquivo, não calcula expiração e não habilita exclusão. A entrada de aprovação é um contrato futuro, pois o schema atual ainda não registra a proveniência da aprovação jurídica.
+
+Foi proposta a migração `20261217011000_create_retention_policy_review_events.sql`, com histórico versionado, snapshot da categoria, revisor, referência e hash do documento de aprovação. A tabela é append-only e server-only; o legado permanece pendente e não é atualizado automaticamente. O preparador em memória agora exige a última revisão aprovada. A migração está no branch e será testada em transação rollback-only, mas não será aplicada ao projeto live.
 
 ## 4. Segurança
 - Auth confirmado, sign-in recente de até 15 minutos e claim de `app_metadata` server-managed.
@@ -50,7 +52,11 @@ Foi implementado um preparador em memória para um manifesto candidato: valida o
 - [ ] Testes pgTAP de fluxo administrativo executados.
 - [ ] CI completo do commit atual.
 - [ ] Revisão independente de segurança e validação jurídica.
-- [x] Contrato e preparador em memória para manifesto candidato, sem persistência.\n- [ ] Aprovação jurídica e modelagem de sua proveniência no banco.\n- [ ] Migração futura específica para arquivo de evidência e barreira contra exclusão.
+- [x] Contrato e preparador em memória para manifesto candidato, sem persistência.
+- [x] Modelo versionado de decisões de retenção e pgTAP rollback-only preparado.
+- [ ] Validação jurídica real dos registros de aprovação e dos períodos.
+- [ ] Aplicar migração de revisão somente após validação de código e fluxo de autorização.
+- [ ] Migração futura específica para arquivo de evidência e barreira contra exclusão.
 - [ ] Provisionamento controlado de operadores antes de qualquer uso real.
 
 Nenhum agente ECC externo foi executado; decisões e critérios permanecem documentados para revisão rastreável.
