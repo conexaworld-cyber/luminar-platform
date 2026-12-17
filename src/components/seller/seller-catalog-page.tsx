@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Boxes, CircleAlert, Package, Search, SlidersHorizontal, Store, X } from "lucide-react";
+import { ArrowRight, Boxes, CircleAlert, Package, Plus, Search, SlidersHorizontal, Store, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
+import { createSellerProduct, listSellerProducts, updateSellerProduct } from "@/app/actions/seller-catalog";
 import { getMarketplacesForHub } from "@/lib/marketplaces";
 import {
   filterSellerCatalogItems,
@@ -11,25 +12,153 @@ import {
   type SellerCatalogStatusFilter
 } from "@/lib/seller-catalog";
 
-const EMPTY_CATALOG: SellerCatalogItem[] = [];
+type ProductRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  sku: string | null;
+  brand: string | null;
+  category_name: string | null;
+  item_condition: "new" | "used" | "refurbished";
+  status: "draft" | "active" | "archived";
+};
+
+type ProductForm = {
+  title: string;
+  sku: string;
+  brand: string;
+  categoryName: string;
+  description: string;
+  itemCondition: "new" | "used" | "refurbished";
+  status: "draft" | "active" | "archived";
+};
+
+const EMPTY_FORM: ProductForm = {
+  title: "",
+  sku: "",
+  brand: "",
+  categoryName: "",
+  description: "",
+  itemCondition: "new",
+  status: "draft"
+};
+
+function toProductRows(value: unknown[]): ProductRow[] {
+  return value.filter((item): item is ProductRow => {
+    if (!item || typeof item !== "object") return false;
+    const row = item as Partial<ProductRow>;
+    return typeof row.id === "string" && typeof row.title === "string" &&
+      (row.status === "draft" || row.status === "active" || row.status === "archived");
+  }).map((row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description ?? null,
+    sku: row.sku ?? null,
+    brand: row.brand ?? null,
+    category_name: row.category_name ?? null,
+    item_condition: row.item_condition ?? "new",
+    status: row.status
+  }));
+}
 
 export function SellerCatalogPage() {
   const [query, setQuery] = useState("");
   const [marketplaceId, setMarketplaceId] = useState("all");
   const [status, setStatus] = useState<SellerCatalogStatusFilter>("all");
+  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
   const marketplaces = getMarketplacesForHub("seller");
 
-  const filteredItems = filterSellerCatalogItems(EMPTY_CATALOG, {
+  async function loadProducts() {
+    setLoading(true);
+    const result = await listSellerProducts();
+    if (result.status === "success") {
+      setProducts(toProductRows(result.data));
+      setLoadError("");
+    } else {
+      setProducts([]);
+      setLoadError(result.message);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    void loadProducts();
+  }, []);
+
+  const catalogItems = useMemo<SellerCatalogItem[]>(() => products.map((product) => ({
+    id: product.id,
+    title: product.title,
+    sku: product.sku ?? "",
+    marketplaceId: "catalog",
+    status: product.status === "active" ? "active" : "inactive"
+  })), [products]);
+
+  const filteredItems = useMemo(() => filterSellerCatalogItems(catalogItems, {
     query,
     marketplaceId,
     status
-  });
+  }), [catalogItems, query, marketplaceId, status]);
   const hasActiveFilters = query.trim().length > 0 || marketplaceId !== "all" || status !== "all";
 
   function clearFilters() {
     setQuery("");
     setMarketplaceId("all");
     setStatus("all");
+  }
+
+  function openCreateForm() {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setFeedback("");
+    setEditorOpen(true);
+  }
+
+  function openEditForm(product: ProductRow) {
+    setEditingId(product.id);
+    setForm({
+      title: product.title,
+      sku: product.sku ?? "",
+      brand: product.brand ?? "",
+      categoryName: product.category_name ?? "",
+      description: product.description ?? "",
+      itemCondition: product.item_condition,
+      status: product.status
+    });
+    setFeedback("");
+    setEditorOpen(true);
+  }
+
+  async function submitProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setFeedback("");
+    const payload = {
+      title: form.title,
+      sku: form.sku || null,
+      brand: form.brand || null,
+      categoryName: form.categoryName || null,
+      description: form.description || null,
+      itemCondition: form.itemCondition,
+      status: form.status
+    };
+    const result = editingId
+      ? await updateSellerProduct({ productId: editingId, changes: payload })
+      : await createSellerProduct(payload);
+    if (result.status === "success") {
+      setEditorOpen(false);
+      setFeedback(editingId ? "Produto atualizado." : "Produto cadastrado.");
+      await loadProducts();
+    } else {
+      setFeedback(result.message);
+    }
+    setSaving(false);
   }
 
   return (
@@ -52,162 +181,182 @@ export function SellerCatalogPage() {
                 Catálogo de produtos
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-500">
-                Reúna e organize os produtos dos seus canais em um só lugar. A importação será habilitada após a conexão oficial dos marketplaces.
+                Cadastre e organize seus produtos em um catálogo central. A publicação nos marketplaces será habilitada após a conexão oficial de cada canal.
               </p>
             </div>
-            <span className="inline-flex min-h-9 items-center gap-2 self-start rounded-full border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-500 sm:self-auto">
-              <span className="size-1.5 rounded-full bg-neutral-300" aria-hidden="true" />
-              Catálogo em preparação
-            </span>
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700 sm:self-auto"
+            >
+              <Plus size={16} aria-hidden="true" />
+              Novo produto
+            </button>
           </div>
         </section>
 
-        <section className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 sm:flex-row sm:items-start sm:p-5" aria-label="Estado das integrações">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-amber-700 ring-1 ring-amber-200/80">
-            <CircleAlert size={18} aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-neutral-900">Nenhum marketplace está conectado</h2>
-            <p className="mt-1 text-sm leading-6 text-neutral-600">
-              Esta tela já possui busca e filtros, mas ainda não recebe produtos. Não exibimos itens de demonstração como se fossem dados da sua loja.
-            </p>
-          </div>
-          <Link
-            href="/seller#marketplaces"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600"
-          >
-            Ver marketplaces
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </section>
+        {loadError ? (
+          <section className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 sm:flex-row sm:items-start sm:p-5" aria-live="polite">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-amber-700 ring-1 ring-amber-200/80">
+              <CircleAlert size={18} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold text-neutral-900">Catálogo indisponível neste ambiente</h2>
+              <p className="mt-1 text-sm leading-6 text-neutral-600">{loadError}</p>
+              <p className="mt-1 text-xs leading-5 text-neutral-500">A interface está conectada às operações seguras do servidor. A autenticação e a liberação do catálogo permanecem protegidas até a conclusão da configuração.</p>
+            </div>
+            <button type="button" onClick={() => void loadProducts()} className="min-h-9 self-start text-sm font-semibold text-violet-700 hover:text-violet-900">
+              Tentar novamente
+            </button>
+          </section>
+        ) : null}
+
+        {!loadError && products.length === 0 && !loading ? (
+          <section className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 sm:flex-row sm:items-start sm:p-5" aria-label="Estado das integrações">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-amber-700 ring-1 ring-amber-200/80">
+              <CircleAlert size={18} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold text-neutral-900">Nenhum marketplace está conectado</h2>
+              <p className="mt-1 text-sm leading-6 text-neutral-600">
+                Você pode cadastrar produtos no catálogo central. A importação e publicação dependem da conexão oficial e da autorização de cada marketplace.
+              </p>
+            </div>
+            <Link href="/seller#marketplaces" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start text-sm font-semibold text-violet-700 hover:text-violet-900">
+              Ver marketplaces <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </section>
+        ) : null}
+
+        {editorOpen ? (
+          <section className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="product-editor-title">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="product-editor-title" className="text-lg font-semibold text-neutral-950">{editingId ? "Editar produto" : "Cadastrar produto"}</h2>
+                <p className="mt-1 text-sm text-neutral-500">Os dados serão salvos no workspace autorizado pela sua sessão.</p>
+              </div>
+              <button type="button" onClick={() => setEditorOpen(false)} aria-label="Fechar formulário" className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={submitProduct} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="space-y-1.5 sm:col-span-2">
+                  <span className="text-xs font-semibold text-neutral-700">Nome do produto *</span>
+                  <input required minLength={2} maxLength={200} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="min-h-11 w-full rounded-lg border border-neutral-200 px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Ex.: Camiseta básica algodão" />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-neutral-700">SKU</span>
+                  <input maxLength={100} value={form.sku} onChange={(event) => setForm({ ...form, sku: event.target.value })} className="min-h-11 w-full rounded-lg border border-neutral-200 px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Código interno" />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-neutral-700">Marca</span>
+                  <input maxLength={120} value={form.brand} onChange={(event) => setForm({ ...form, brand: event.target.value })} className="min-h-11 w-full rounded-lg border border-neutral-200 px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Marca do produto" />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-neutral-700">Categoria</span>
+                  <input maxLength={120} value={form.categoryName} onChange={(event) => setForm({ ...form, categoryName: event.target.value })} className="min-h-11 w-full rounded-lg border border-neutral-200 px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Categoria" />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-neutral-700">Condição</span>
+                  <select value={form.itemCondition} onChange={(event) => setForm({ ...form, itemCondition: event.target.value as ProductForm["itemCondition"] })} className="min-h-11 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100">
+                    <option value="new">Novo</option><option value="used">Usado</option><option value="refurbished">Recondicionado</option>
+                  </select>
+                </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-neutral-700">Status</span>
+                  <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as ProductForm["status"] })} className="min-h-11 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100">
+                    <option value="draft">Rascunho</option><option value="active">Ativo</option><option value="archived">Arquivado</option>
+                  </select>
+                </label>
+                <label className="space-y-1.5 sm:col-span-2">
+                  <span className="text-xs font-semibold text-neutral-700">Descrição</span>
+                  <textarea maxLength={10000} rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="w-full rounded-lg border border-neutral-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Detalhes do produto (opcional)" />
+                </label>
+              </div>
+              {feedback ? <p role="alert" className="text-sm text-rose-700">{feedback}</p> : null}
+              <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-100 pt-4">
+                <button type="button" onClick={() => setEditorOpen(false)} className="min-h-10 rounded-lg border border-neutral-200 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50">Cancelar</button>
+                <button type="submit" disabled={saving} className="min-h-10 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-60">{saving ? "Salvando..." : editingId ? "Salvar alterações" : "Cadastrar produto"}</button>
+              </div>
+            </form>
+          </section>
+        ) : null}
+
+        {feedback && !editorOpen ? <p role="status" className="text-sm font-medium text-emerald-700">{feedback}</p> : null}
 
         <section className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5" aria-label="Buscar e filtrar catálogo">
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
             <label className="relative block">
               <span className="sr-only">Buscar produtos</span>
               <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar por nome ou SKU"
-                className="min-h-11 w-full rounded-xl border border-neutral-200 bg-white pl-10 pr-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
-              />
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nome ou SKU" className="min-h-11 w-full rounded-xl border border-neutral-200 bg-white pl-10 pr-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
             </label>
             <label className="flex min-h-11 items-center gap-2 rounded-xl border border-neutral-200 px-3.5 focus-within:border-violet-400 focus-within:ring-4 focus-within:ring-violet-100">
               <Store size={16} className="shrink-0 text-neutral-400" aria-hidden="true" />
               <span className="sr-only">Filtrar por marketplace</span>
-              <select
-                value={marketplaceId}
-                onChange={(event) => setMarketplaceId(event.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-sm text-neutral-700 outline-none"
-                aria-label="Filtrar por marketplace"
-              >
+              <select value={marketplaceId} onChange={(event) => setMarketplaceId(event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm text-neutral-700 outline-none" aria-label="Filtrar por marketplace">
                 <option value="all">Todos os marketplaces</option>
-                {marketplaces.map((marketplace) => (
-                  <option key={marketplace.id} value={marketplace.id}>{marketplace.name}</option>
-                ))}
+                <option value="catalog">Catálogo próprio</option>
+                {marketplaces.map((marketplace) => <option key={marketplace.id} value={marketplace.id}>{marketplace.name}</option>)}
               </select>
             </label>
           </div>
-
           <div className="mt-4 flex flex-col gap-3 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por status">
-              <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500">
-                <SlidersHorizontal size={14} aria-hidden="true" />
-                Status
-              </span>
-              {([
-                { id: "all", label: "Todos" },
-                { id: "active", label: "Ativos" },
-                { id: "inactive", label: "Inativos" }
-              ] as const).map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={status === option.id}
-                  onClick={() => setStatus(option.id)}
-                  className={status === option.id
-                    ? "min-h-8 rounded-lg bg-violet-50 px-3 text-xs font-semibold text-violet-800 ring-1 ring-violet-200"
-                    : "min-h-8 rounded-lg px-3 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-900"}
-                >
-                  {option.label}
-                </button>
+              <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500"><SlidersHorizontal size={14} aria-hidden="true" />Status</span>
+              {([{ id: "all", label: "Todos" }, { id: "active", label: "Ativos" }, { id: "inactive", label: "Inativos" }] as const).map((option) => (
+                <button key={option.id} type="button" aria-pressed={status === option.id} onClick={() => setStatus(option.id)} className={status === option.id ? "min-h-8 rounded-lg bg-violet-50 px-3 text-xs font-semibold text-violet-800 ring-1 ring-violet-200" : "min-h-8 rounded-lg px-3 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-900"}>{option.label}</button>
               ))}
             </div>
-
             {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="inline-flex min-h-8 items-center gap-1.5 self-start text-xs font-semibold text-neutral-500 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600 sm:self-auto"
-              >
-                <X size={13} aria-hidden="true" />
-                Limpar filtros
-              </button>
-            ) : (
-              <span className="text-xs text-neutral-400">Busca e filtros prontos para o catálogo conectado</span>
-            )}
+              <button type="button" onClick={clearFilters} className="inline-flex min-h-8 items-center gap-1.5 self-start text-xs font-semibold text-neutral-500 hover:text-violet-800 sm:self-auto"><X size={13} aria-hidden="true" />Limpar filtros</button>
+            ) : <span className="text-xs text-neutral-400">Busca e filtros do catálogo central</span>}
           </div>
         </section>
 
         <section aria-labelledby="results-title" aria-live="polite">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 id="results-title" className="text-base font-semibold text-neutral-900">Produtos</h2>
-            <span className="text-xs text-neutral-400">{filteredItems.length} resultados</span>
+            <span className="text-xs text-neutral-400">{loading ? "Carregando..." : `${filteredItems.length} resultados`}</span>
           </div>
-
-          {filteredItems.length > 0 ? (
+          {loading ? (
+            <div className="flex min-h-[220px] items-center justify-center rounded-2xl border border-neutral-200 bg-white text-sm text-neutral-500" role="status">Carregando catálogo...</div>
+          ) : filteredItems.length > 0 ? (
             <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
               <ul className="divide-y divide-neutral-100">
-                {filteredItems.map((item) => (
-                  <li key={item.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-neutral-900">{item.title}</p>
-                      <p className="mt-1 text-xs text-neutral-500">SKU: {item.sku}</p>
-                    </div>
-                    <span className="text-xs text-neutral-500">{item.marketplaceId} · {item.status}</span>
-                  </li>
-                ))}
+                {filteredItems.map((item) => {
+                  const product = products.find((candidate) => candidate.id === item.id);
+                  return (
+                    <li key={item.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-neutral-900">{item.title}</p>
+                        <p className="mt-1 text-xs text-neutral-500">SKU: {item.sku || "Não informado"} · {product?.brand || "Sem marca"} · {product?.category_name || "Sem categoria"}</p>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 sm:justify-end">
+                        <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-600">{product?.status === "active" ? "Ativo" : product?.status === "archived" ? "Arquivado" : "Rascunho"}</span>
+                        <button type="button" onClick={() => product && openEditForm(product)} className="min-h-9 rounded-lg border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 hover:border-violet-200 hover:text-violet-800">Editar</button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : (
             <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-300 bg-white px-5 py-10 text-center sm:min-h-[340px]">
-              <span className="flex size-12 items-center justify-center rounded-2xl bg-neutral-50 text-neutral-400 ring-1 ring-neutral-200">
-                {hasActiveFilters ? <Search size={21} aria-hidden="true" /> : <Boxes size={21} aria-hidden="true" />}
-              </span>
-              <h3 className="mt-5 text-base font-semibold text-neutral-900">
-                {hasActiveFilters ? "Nenhum produto corresponde aos filtros atuais" : "Seu catálogo ainda está vazio"}
-              </h3>
-              <p className="mt-2 max-w-md text-sm leading-6 text-neutral-500">
-                {hasActiveFilters
-                  ? "Não há produtos carregados para esta busca. Limpe os filtros ou conecte um marketplace para importar seu catálogo."
-                  : "Conecte um marketplace para começar a importar e organizar seus produtos. A disponibilidade dependerá da autorização e dos recursos oficiais de cada canal."}
-              </p>
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-neutral-50 text-neutral-400 ring-1 ring-neutral-200">{hasActiveFilters ? <Search size={21} aria-hidden="true" /> : <Boxes size={21} aria-hidden="true" />}</span>
+              <h3 className="mt-5 text-base font-semibold text-neutral-900">{hasActiveFilters ? "Nenhum produto corresponde aos filtros atuais" : "Seu catálogo ainda está vazio"}</h3>
+              <p className="mt-2 max-w-md text-sm leading-6 text-neutral-500">{hasActiveFilters ? "Não há produtos para esta busca. Limpe os filtros ou cadastre um novo produto." : "Cadastre seu primeiro produto no catálogo central. Você poderá associá-lo a canais após conectar as integrações oficiais."}</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {hasActiveFilters ? (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="inline-flex min-h-10 items-center justify-center rounded-lg border border-neutral-200 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-                  >
-                    Limpar filtros
-                  </button>
-                ) : null}
-                <Link
-                  href="/seller#marketplaces"
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
-                >
-                  Ver conexões disponíveis
-                  <ArrowRight size={15} aria-hidden="true" />
-                </Link>
+                {hasActiveFilters ? <button type="button" onClick={clearFilters} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-neutral-200 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50">Limpar filtros</button> : null}
+                <button type="button" onClick={openCreateForm} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800"><Plus size={15} />Cadastrar produto</button>
               </div>
             </div>
           )}
         </section>
 
         <footer className="border-t border-neutral-200 py-5 text-xs leading-5 text-neutral-400">
-          O catálogo não está conectado a fontes comerciais neste ambiente. Nenhum produto foi importado ou simulado.
+          Os produtos exibidos vêm do catálogo central do workspace autorizado. Nenhum dado de marketplace é presumido ou simulado.
         </footer>
       </main>
     </WorkspaceShell>
