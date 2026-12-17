@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
@@ -54,7 +55,8 @@ function safeImageUrl(value: unknown): string {
 }
 
 async function authorizeAffiliateWorkspace(): Promise<
-  { status: "ready" } | { status: "error"; message: string }
+  | { status: "ready"; workspaceId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
+  | { status: "error"; message: string }
 > {
   if (!isAuthFeatureEnabled()) {
     return { status: "error", message: "A área Afiliado ainda não está habilitada para operações autenticadas." };
@@ -104,7 +106,7 @@ async function authorizeAffiliateWorkspace(): Promise<
       return { status: "error", message: "Você não tem acesso ativo a este workspace." };
     }
 
-    return { status: "ready" };
+    return { status: "ready", workspaceId: selectedId, client };
   } catch {
     return { status: "error", message: "Não foi possível validar sua autorização." };
   }
@@ -126,36 +128,37 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const access = await authorizeAffiliateWorkspace();
   if (access.status !== "ready") return access;
 
+  const idempotencyKey = randomUUID();
+  const { data: reservationId, error: reservationError } = await access.client.rpc(
+    "reserve_hub_action_credits",
+    {
+      p_workspace_id: access.workspaceId,
+      p_hub_key: "affiliate",
+      p_action_key: "affiliate.shopee.garimpo.search",
+      p_idempotency_key: idempotencyKey
+    }
+  );
+  if (reservationError || !reservationId) {
+    return {
+      status: "error",
+      message: "A busca ainda não está liberada para este workspace. Verifique o plano e a disponibilidade de créditos."
+    };
+  }
+
+  let response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>;
   try {
-    const response = await searchShopeeAffiliateProducts({
+    response = await searchShopeeAffiliateProducts({
       keyword: parsed.data.keyword,
       page: parsed.data.page ?? 1,
       limit: 20
     });
-
-    const products = response.productOfferV2.nodes.map((product) => ({
-      itemId: String(product.itemId),
-      productName: product.productName,
-      productLink: safeShopeeUrl(product.productLink),
-      offerLink: safeShopeeUrl(product.offerLink),
-      imageUrl: safeImageUrl(product.imageUrl),
-      priceMin: product.priceMin,
-      priceMax: product.priceMax,
-      sales: Number.isFinite(product.sales) ? product.sales : null,
-      ratingStar: Number.isFinite(product.ratingStar) ? product.ratingStar : null,
-      commissionRate: product.commissionRate,
-      commission: product.commission,
-      periodStartTime: product.periodStartTime ?? null,
-      periodEndTime: product.periodEndTime ?? null
-    }));
-
-    return {
-      status: "success",
-      products,
-      page: response.productOfferV2.pageInfo.page,
-      hasNextPage: response.productOfferV2.pageInfo.hasNextPage
-    };
   } catch (error) {
+    // A provider failure releases the reservation. If release itself fails,
+    // the reservation remains visible for reconciliation instead of being lost.
+    await access.client.rpc("settle_hub_credit_reservation", {
+      p_reservation_id: reservationId,
+      p_action: "release"
+    });
     const message = error instanceof Error ? error.message : "";
     return {
       status: "error",
@@ -164,4 +167,40 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
         : "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes."
     };
   }
+
+  const { error: settlementError } = await access.client.rpc(
+    "settle_hub_credit_reservation",
+    { p_reservation_id: reservationId, p_action: "capture" }
+  );
+  if (settlementError) {
+    // Do not release a successful provider operation after a capture failure:
+    // leave it reserved for an auditable reconciliation.
+    return {
+      status: "error",
+      message: "A consulta foi processada, mas a confirmação do consumo está pendente. Tente novamente mais tarde."
+    };
+  }
+
+  const products = response.productOfferV2.nodes.map((product) => ({
+    itemId: String(product.itemId),
+    productName: product.productName,
+    productLink: safeShopeeUrl(product.productLink),
+    offerLink: safeShopeeUrl(product.offerLink),
+    imageUrl: safeImageUrl(product.imageUrl),
+    priceMin: product.priceMin,
+    priceMax: product.priceMax,
+    sales: Number.isFinite(product.sales) ? product.sales : null,
+    ratingStar: Number.isFinite(product.ratingStar) ? product.ratingStar : null,
+    commissionRate: product.commissionRate,
+    commission: product.commission,
+    periodStartTime: product.periodStartTime ?? null,
+    periodEndTime: product.periodEndTime ?? null
+  }));
+
+  return {
+    status: "success",
+    products,
+    page: response.productOfferV2.pageInfo.page,
+    hasNextPage: response.productOfferV2.pageInfo.hasNextPage
+  };
 }
