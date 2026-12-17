@@ -178,7 +178,7 @@ function RetentionReadinessPanel({
       </div>
 
       <div className={styles.readinessStats}>
-        <div><span>Categorias avaliadas</span><strong>{total}/10</strong></div>
+        <div><span>Categorias no inventário</span><strong>{metrics.registeredCategoryCount}/10</strong></div>
         <div><span>Aprovações jurídicas atuais</span><strong>{approved}/10</strong></div>
         <div><span>Categorias com prova técnica registrada</span><strong>{metrics.technicalEvidenceCategoryCount}/10</strong></div>
       </div>
@@ -186,7 +186,7 @@ function RetentionReadinessPanel({
       <div className={styles.evidenceGrid}>
         <div className={styles.evidenceItem}>
           <span>Arquivo de aceites legais</span>
-          <strong>{metrics.archiveSchemaAvailable ? "Tabela disponível" : "Migração ausente"}</strong>
+          <strong>{metrics.archiveSchemaAvailable ? "Tabela acessível" : "Não disponível"}</strong>
           <p>Registros no arquivo: {metrics.archivedEvidenceCount === null ? "indisponível" : metrics.archivedEvidenceCount}</p>
         </div>
         <div className={styles.evidenceItem}>
