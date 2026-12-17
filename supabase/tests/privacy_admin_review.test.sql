@@ -137,7 +137,7 @@ select extensions.throws_ok($select public.apply_privacy_request_review(
       'a1000000-0000-4000-8000-000000000001',
       'privacy_operator',
       'authorize_manual_fulfillment'
-    );$, '42501', 'deletion manual completion is blocked at the database layer');
+     );$, '42501', 'deletion manual authorization is blocked at the database layer');
 
 select extensions.throws_ok($select public.apply_privacy_request_review(
       'e5000000-0000-4000-8000-000000000005',
