@@ -3,6 +3,7 @@ export type PrivacyAdminPermissions = {
   canManageRequests: boolean;
   canRecordLegalReview: boolean;
   canValidateOperationalEvidence: boolean;
+  canAccessRetentionGovernance: boolean;
 };
 
 export function getPrivacyAdminPermissions(appMetadata: unknown): PrivacyAdminPermissions {
@@ -11,7 +12,8 @@ export function getPrivacyAdminPermissions(appMetadata: unknown): PrivacyAdminPe
       canAccessQueue: false,
       canManageRequests: false,
       canRecordLegalReview: false,
-      canValidateOperationalEvidence: false
+      canValidateOperationalEvidence: false,
+      canAccessRetentionGovernance: false
     };
   }
 
@@ -19,11 +21,13 @@ export function getPrivacyAdminPermissions(appMetadata: unknown): PrivacyAdminPe
   const canManageRequests = metadata.privacy_operator === true;
   const canRecordLegalReview = metadata.privacy_legal_reviewer === true;
   const canValidateOperationalEvidence = metadata.privacy_evidence_reviewer === true;
+  const canAccessRetentionGovernance = canManageRequests || canRecordLegalReview || canValidateOperationalEvidence;
 
   return {
-    canAccessQueue: canManageRequests || canRecordLegalReview || canValidateOperationalEvidence,
+    canAccessQueue: canManageRequests || canRecordLegalReview,
     canManageRequests,
     canRecordLegalReview,
-    canValidateOperationalEvidence
+    canValidateOperationalEvidence,
+    canAccessRetentionGovernance
   };
 }
