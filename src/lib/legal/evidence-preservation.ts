@@ -113,6 +113,19 @@ function fingerprintSubject(userId: string, secret: string): string {
     .digest("hex");
 }
 
+export function createLegalAcceptanceSubjectFingerprint(
+  userId: string,
+  secret: string,
+  keyVersion: string
+): string {
+  assertUuid(userId, "subject user id");
+  assertFingerprintSecret(secret);
+  if (!KEY_VERSION_PATTERN.test(keyVersion)) {
+    throw new Error("Invalid subject fingerprint key version.");
+  }
+  return fingerprintSubject(userId, secret);
+}
+
 /**
  * Builds an in-memory archive candidate after validating evidence and the
  * latest approved retention decision. It has no database, filesystem,
@@ -207,7 +220,7 @@ export function buildLegalAcceptanceArchiveCandidate(
       subject_fingerprint: {
         algorithm: "HMAC-SHA-256",
         key_version: fingerprintKeyVersion,
-        value: fingerprintSubject(acceptance.user_id, subjectFingerprintSecret)
+        value: createLegalAcceptanceSubjectFingerprint(acceptance.user_id, subjectFingerprintSecret, fingerprintKeyVersion)
       }
     },
     document: {
