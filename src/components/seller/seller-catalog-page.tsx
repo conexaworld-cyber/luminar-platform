@@ -92,8 +92,32 @@ export function SellerCatalogPage({ workspaceOptions = null }: { workspaceOption
   }, []);
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts, workspaceOptions?.selectedWorkspaceId]);
+    let active = true;
+
+    async function initializeCatalog() {
+      try {
+        const result = await listSellerProducts();
+        if (!active) return;
+        if (result.status === "success") {
+          setProducts(toProductRows(result.data));
+          setLoadError("");
+        } else {
+          setProducts([]);
+          setLoadError(result.message);
+        }
+      } catch {
+        if (active) {
+          setProducts([]);
+          setLoadError("O serviço do catálogo está indisponível. Tente novamente.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void initializeCatalog();
+    return () => { active = false; };
+  }, [workspaceOptions?.selectedWorkspaceId]);
 
   const catalogItems = useMemo<SellerCatalogItem[]>(() => products.map((product) => ({
     id: product.id,
