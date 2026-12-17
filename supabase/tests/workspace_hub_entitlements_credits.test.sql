@@ -54,8 +54,8 @@ values(current_setting('luminar.test.credit_workspace')::uuid,'affiliate',100);
 insert into public.workspace_hub_action_prices(hub_key,action_key,version,credits_per_use,is_active)
 values
  ('seller','affiliate.shopee.garimpo.search',1,1,true),
- ('affiliate','affiliate.shopee.garimpo.search',1,1,true),
- ('affiliate','affiliate.shopee.garimpo.export',1,2,true),
+ ('affiliate','affiliate.shopee.garimpo.search',1,30,true),
+ ('affiliate','affiliate.shopee.garimpo.export',1,31,true),
  ('affiliate','affiliate.shopee.garimpo.heavy',1,101,true);
 
 set local role authenticated;
