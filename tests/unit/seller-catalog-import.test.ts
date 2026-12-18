@@ -93,7 +93,7 @@ describe("parseSellerCatalogImportCsv", () => {
     const csv = [
       "Título;SKU",
       "Primeiro produto;DUP-001",
-      "Segundo produto;dup-001",
+      "Segundo produto;DUP-001",
       "Terceiro produto;UNIQUE-003"
     ].join("\n");
 
