@@ -1,19 +1,23 @@
-export type SellerCatalogExportRow = {
-  title: string;
-  description: string | null;
-  sku: string | null;
-  brand: string | null;
-  gtin: string | null;
-  category_name: string | null;
-  item_condition: "new" | "used" | "refurbished";
-  status: "draft" | "active" | "archived";
-  weight_grams: number | null;
-  length_mm: number | null;
-  width_mm: number | null;
-  height_mm: number | null;
-  created_at: string;
-  updated_at: string;
-};
+import { z } from "zod";
+
+export const sellerCatalogExportRowSchema = z.object({
+  title: z.string(),
+  description: z.string().nullable(),
+  sku: z.string().nullable(),
+  brand: z.string().nullable(),
+  gtin: z.string().nullable(),
+  category_name: z.string().nullable(),
+  item_condition: z.enum(["new", "used", "refurbished"]),
+  status: z.enum(["draft", "active", "archived"]),
+  weight_grams: z.number().nullable(),
+  length_mm: z.number().nullable(),
+  width_mm: z.number().nullable(),
+  height_mm: z.number().nullable(),
+  created_at: z.string(),
+  updated_at: z.string()
+}).strict();
+
+export type SellerCatalogExportRow = z.infer<typeof sellerCatalogExportRowSchema>;
 
 const HEADERS = [
   "Título",
