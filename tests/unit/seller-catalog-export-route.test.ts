@@ -10,6 +10,9 @@ vi.mock("@/lib/seller-catalog-access", () => ({
 
 import { GET } from "@/app/api/seller/products/export/route";
 
+const exportRequest = (search = "") =>
+  new Request(`https://luminar.test/api/seller/products/export${search}`);
+
 const workspaceId = "10000000-0000-4000-8000-000000000001";
 
 const product = {
@@ -39,6 +42,8 @@ function prepareAccess(
   const query = {
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
+    in: vi.fn(() => query),
+    or: vi.fn(() => query),
     order: vi.fn(() => query),
     range
   };
@@ -64,7 +69,7 @@ describe("GET /api/seller/products/export", () => {
       error: null
     }));
 
-    const response = await GET();
+    const response = await GET(exportRequest());
     const bytes = new Uint8Array(await response.arrayBuffer());
     const csv = new TextDecoder().decode(bytes.slice(3));
 
@@ -81,6 +86,46 @@ describe("GET /api/seller/products/export", () => {
     expect(range).toHaveBeenCalledWith(0, 499);
   });
 
+  it("applies active status and a sanitized search to the database query", async () => {
+    const { query } = prepareAccess(() => ({
+      data: [product],
+      error: null
+    }));
+
+    const response = await GET(exportRequest("?q=Camiseta%2C%20%28azul%29%25&status=active"));
+
+    expect(response.status).toBe(200);
+    expect(query.eq).toHaveBeenCalledWith("workspace_id", workspaceId);
+    expect(query.eq).toHaveBeenCalledWith("status", "active");
+    expect(query.or).toHaveBeenCalledWith("title.ilike.%Camiseta azul%,sku.ilike.%Camiseta azul%");
+  });
+
+  it("maps inactive status to draft and archived products", async () => {
+    const { query } = prepareAccess(() => ({
+      data: [],
+      error: null
+    }));
+
+    const response = await GET(exportRequest("?status=inactive"));
+
+    expect(response.status).toBe(200);
+    expect(query.in).toHaveBeenCalledWith("status", ["draft", "archived"]);
+  });
+
+  it("rejects invalid or oversized export filters before querying products", async () => {
+    const { from } = prepareAccess(() => ({
+      data: [product],
+      error: null
+    }));
+
+    const invalidStatus = await GET(exportRequest("?status=published"));
+    const oversizedQuery = await GET(exportRequest(`?q=${"a".repeat(101)}`));
+
+    expect(invalidStatus.status).toBe(400);
+    expect(oversizedQuery.status).toBe(400);
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it("paginates large catalogs without dropping later pages", async () => {
     const laterProduct = { ...product, title: "Produto da segunda página", sku: "PAGE-501" };
     const { range } = prepareAccess((start) => ({
@@ -90,7 +135,7 @@ describe("GET /api/seller/products/export", () => {
       error: null
     }));
 
-    const response = await GET();
+    const response = await GET(exportRequest());
     const csv = await response.text();
 
     expect(response.status).toBe(200);
@@ -103,7 +148,7 @@ describe("GET /api/seller/products/export", () => {
   it("fails closed when authentication or workspace authorization is unavailable", async () => {
     mocks.getSellerCatalogAccess.mockResolvedValue({ status: "disabled" });
 
-    const response = await GET();
+    const response = await GET(exportRequest());
 
     expect(response.status).toBe(403);
     expect(response.headers.get("content-disposition")).toBeNull();
@@ -115,7 +160,7 @@ describe("GET /api/seller/products/export", () => {
       error: { code: "08006" }
     }));
 
-    const response = await GET();
+    const response = await GET(exportRequest());
 
     expect(response.status).toBe(503);
     expect(response.headers.get("content-disposition")).toBeNull();
@@ -128,7 +173,7 @@ describe("GET /api/seller/products/export", () => {
       error: null
     }));
 
-    const response = await GET();
+    const response = await GET(exportRequest());
 
     expect(response.status).toBe(503);
     expect(response.headers.get("content-disposition")).toBeNull();
@@ -142,7 +187,7 @@ describe("GET /api/seller/products/export", () => {
       error: null
     }));
 
-    const response = await GET();
+    const response = await GET(exportRequest());
     const message = await response.text();
 
     expect(response.status).toBe(413);
