@@ -52,8 +52,8 @@ type WorkspaceOptions = {
 function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}) {
   const user = { id: "user-1", email_confirmed_at: "2026-01-01T00:00:00.000Z" };
   const acceptances = [
-    { document_version_id: "terms-v1", action_type: "accepted_terms" },
-    { document_version_id: "privacy-v1", action_type: "acknowledged_privacy" }
+    { user_id: "user-1", document_version_id: "terms-v1", action_type: "accepted_terms" },
+    { user_id: "user-1", document_version_id: "privacy-v1", action_type: "acknowledged_privacy" }
   ];
   const memberships = options.memberships ?? [
     { workspace_id: "workspace-1", role, status: "active" }
