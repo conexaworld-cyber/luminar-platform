@@ -222,17 +222,17 @@ describe("Seller catalog server actions", () => {
       }
     });
     expect(rpc).toHaveBeenCalledTimes(1);
-    const [functionName, args] = rpc.mock.calls[0];
-    expect(functionName).toBe("import_seller_products");
-    expect(args.p_workspace_id).toBe(workspaceId);
-    expect(args.p_idempotency_key).toBe("30000000-0000-4000-8000-000000000003");
-    expect(args.p_source_sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(args.p_products).toEqual([{
-      title: "Produto de teste",
-      sku: "CSV-001",
-      itemCondition: "new",
-      status: "draft"
-    }]);
+    expect(rpc).toHaveBeenCalledWith("import_seller_products", {
+      p_workspace_id: workspaceId,
+      p_idempotency_key: "30000000-0000-4000-8000-000000000003",
+      p_source_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      p_products: [{
+        title: "Produto de teste",
+        sku: "CSV-001",
+        itemCondition: "new",
+        status: "draft"
+      }]
+    });
   });
 
   it("does not treat an RPC failure or malformed receipt as a successful import", async () => {
