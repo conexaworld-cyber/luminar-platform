@@ -43,3 +43,14 @@ test("mobile workspace navigation is usable without horizontal overflow", async 
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(hasHorizontalOverflow).toBe(false);
 });
+
+test("preview workspaces keep account actions in preview mode", async ({ page }) => {
+  await page.goto("/seller");
+  await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sair da conta" })).toHaveCount(0);
+});
+
+test("login explains when the current browser session has ended", async ({ page }) => {
+  await page.goto("/login?status=signed-out");
+  await expect(page.getByRole("status")).toHaveText("Você saiu da sua conta neste navegador.");
+});

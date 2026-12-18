@@ -45,7 +45,8 @@ No production email, Auth provider setting, SMTP domain, runtime secret or Verce
 - Configure Auth dashboard settings and custom SMTP.
 - Complete Terms/Privacy versioning and persisted consent capture before enabling signups.
 - Execute real signup/confirmation/login/recovery/password-update tests using a dedicated test mailbox after SMTP and redirects are configured.
-- Verify sign-out/session expiry behavior and add authenticated navigation/account entry.
+- Seller/Affiliate server layouts are force-dynamic and call a server-only guard before rendering child routes. The guard validates the current user with `getUser()`, requires current legal acceptances and redirects expired sessions. The account shell receives only a display label through a client context provider.
+- Sign-out uses `auth.signOut({ scope: "local" })`, ending only the current browser session. Preview mode still shows the public `Entrar` entry and never renders a fake sign-out action.
 - Configure runtime environment values when the deployment target is approved; do not deploy automatically.
 
 

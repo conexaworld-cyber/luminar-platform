@@ -51,7 +51,8 @@ The presence of Supabase URL/key alone never enables signup, login or email requ
 - Persisted, versioned Terms/Privacy acceptance before enabling signup.
 - Supabase dashboard URL/redirect configuration and custom SMTP.
 - Real signup, confirmation, login, recovery and password-update tests using a dedicated test mailbox.
-- Sign-out and authenticated account navigation.
+- Signed-in account entry and local-session sign-out in the shared Seller/Affiliate shell.
+- Dynamic hub-route guard that revalidates the user, expires unconfirmed sessions and sends accounts with stale/missing legal acknowledgements to `/legal/review`.
 - Team workspace access and hub entitlement checks in the actual product routes.
 
 ## Privacy and security copy
