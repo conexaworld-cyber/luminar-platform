@@ -121,6 +121,18 @@ describe("GET /api/seller/products/export", () => {
     expect(range).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects rows that do not match the catalog export contract", async () => {
+    prepareAccess(() => ({
+      data: [{ ...product, status: "unexpected-status" }],
+      error: null
+    }));
+
+    const response = await GET();
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("content-disposition")).toBeNull();
+  });
+
   it("rejects catalogs above the 5,000-product export limit", async () => {
     const { range } = prepareAccess((start) => ({
       data: start === 5_000
