@@ -43,6 +43,8 @@ The presence of Supabase URL/key alone never enables signup, login or email requ
 - /forgot-password — generic response; does not reveal whether an account exists.
 - /email-confirmation — preview/request/expired states.
 - /auth/callback — PKCE exchange, confirmed-user check and redirect allowlist.
+- `/auth/email-link` — scanner-safe interstitial; validates that the one-time URL belongs to this Supabase project and returns only to the expected signup or recovery callback. The token is consumed only after the person clicks.
+
 - /onboarding — verified-session guard when Auth is enabled; calls idempotent workspace provisioning.
 - /update-password — recovery-session guard and password update action.
 
@@ -50,7 +52,7 @@ The presence of Supabase URL/key alone never enables signup, login or email requ
 
 - Persisted, versioned Terms/Privacy acceptance before enabling signup.
 - Supabase dashboard URL/redirect configuration and custom SMTP.
-- Real signup, confirmation, login, recovery and password-update tests using a dedicated test mailbox.
+- Real signup, confirmation, login, recovery and password-update tests using a dedicated test mailbox after SMTP and redirects are configured.
 - Signed-in account entry and local-session sign-out in the shared Seller/Affiliate shell.
 - Dynamic hub-route guard that revalidates the user, expires unconfirmed sessions and sends accounts with stale/missing legal acknowledgements to `/legal/review`.
 - Team workspace access and hub entitlement checks in the actual product routes.
