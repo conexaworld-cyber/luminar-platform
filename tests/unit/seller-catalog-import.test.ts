@@ -135,6 +135,12 @@ describe("parseSellerCatalogImportCsv", () => {
     expect(extraColumn.products).toEqual([]);
   });
 
+  it("rejects content placed after a quoted CSV cell closes", () => {
+    expect(parseSellerCatalogImportCsv('Título;SKU\n"Produto"extra;SKU-001')).toEqual({
+      error: "Há conteúdo após o fechamento de aspas. Revise o formato CSV."
+    });
+  });
+
   it("rejects empty files, files over 1 MB and batches above 250 rows", () => {
     expect(parseSellerCatalogImportCsv("")).toEqual({
       error: "O CSV precisa ter cabeçalho e pelo menos um produto."
