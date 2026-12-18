@@ -38,27 +38,64 @@ const legalDocuments = [
   { id: "privacy-v1", document_type: "privacy_notice" }
 ];
 
-function prepareAuthorizedWorkspace(role: string) {
+type Membership = {
+  workspace_id: string;
+  role: string;
+  status: string;
+};
+
+type WorkspaceOptions = {
+  memberships?: Membership[];
+  selectedWorkspaceId?: string | null;
+};
+
+function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}) {
   const user = { id: "user-1", email_confirmed_at: "2026-01-01T00:00:00.000Z" };
   const acceptances = [
     { document_version_id: "terms-v1", action_type: "accepted_terms" },
     { document_version_id: "privacy-v1", action_type: "acknowledged_privacy" }
   ];
-  const memberships = [{ workspace_id: "workspace-1", role }];
+  const memberships = options.memberships ?? [
+    { workspace_id: "workspace-1", role, status: "active" }
+  ];
 
   mocks.isAuthFeatureEnabled.mockReturnValue(true);
   mocks.getCurrentLegalDocuments.mockResolvedValue(legalDocuments);
   mocks.getUser.mockResolvedValue({ data: { user }, error: null });
-  mocks.cookieGet.mockImplementation((name: string) =>
-    name === "luminar_affiliate_workspace" ? { value: "workspace-1" } : undefined
-  );
+  mocks.cookieGet.mockImplementation((name: string) => {
+    if (name !== "luminar_affiliate_workspace") return undefined;
+    const selectedWorkspaceId = options.selectedWorkspaceId === undefined
+      ? "workspace-1"
+      : options.selectedWorkspaceId;
+    return selectedWorkspaceId ? { value: selectedWorkspaceId } : undefined;
+  });
   mocks.from.mockImplementation((table: string) => {
-    const data = table === "user_legal_acceptances" ? acceptances : memberships;
+    const data = (table === "user_legal_acceptances" ? acceptances : memberships)
+      as Array<Record<string, unknown>>;
+    const filters: Array<{
+      column: string;
+      operator: "eq" | "in";
+      value: unknown;
+    }> = [];
     const query = {
       select: vi.fn(() => query),
-      eq: vi.fn(() => query),
-      in: vi.fn(() => query),
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve)
+      eq: vi.fn((column: string, value: unknown) => {
+        filters.push({ column, operator: "eq", value });
+        return query;
+      }),
+      in: vi.fn((column: string, value: unknown[]) => {
+        filters.push({ column, operator: "in", value });
+        return query;
+      }),
+      then: (resolve: (value: unknown) => unknown) => {
+        const filtered = data.filter((row) => filters.every((filter) => {
+          if (filter.operator === "in") {
+            return Array.isArray(filter.value) && filter.value.includes(row[filter.column]);
+          }
+          return row[filter.column] === filter.value;
+        }));
+        return Promise.resolve({ data: filtered, error: null }).then(resolve);
+      }
     };
     return query;
   });
@@ -101,6 +138,37 @@ describe("Shopee Garimpo release gate and authorization", () => {
   it("denies analyst before any rate-limit, credit, settlement, or provider call", async () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
     prepareAuthorizedWorkspace("analyst");
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Você não tem permissão para executar ações que consomem créditos neste workspace."
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["membership ausente", []],
+    ["membership suspensa", [{ workspace_id: "workspace-1", role: "member", status: "suspended" }]]
+  ])("fails closed when %s", async (_description, memberships) => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    prepareAuthorizedWorkspace("member", { memberships });
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Você não tem permissão para executar ações que consomem créditos neste workspace."
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the selected workspace does not match an active membership", async () => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    prepareAuthorizedWorkspace("member", { selectedWorkspaceId: "workspace-2" });
 
     const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
 
