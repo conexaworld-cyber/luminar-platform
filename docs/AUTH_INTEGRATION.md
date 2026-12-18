@@ -14,6 +14,10 @@
 - Onboarding invokes provision_personal_workspace; database identity comes from auth.uid(). The client cannot provide user_id, role or workspace_id.
 - Signup/login/recovery stay in local preview mode unless LUMINAR_AUTH_ENABLED=true, LUMINAR_LEGAL_CONSENT_READY=true, and the public Supabase URL, publishable key and site URL are present.
 - No SMTP request is made while the feature flags are off.
+- Supabase signup confirmation and password-recovery emails now have branded HTML templates under `supabase/templates/`.
+- Both templates route through `/auth/email-link`, a dynamic interstitial that validates the exact Supabase origin, verification endpoint, one-time token presence and the expected internal callback/destination before presenting a human-click action. Opening the page does not consume the token.
+- The interstitial accepts only signup links bound to a signed legal-acceptance token or recovery links to `/update-password`; external origins and unexpected destinations fail closed.
+
 
 ## Required project settings before enabling real Auth
 
