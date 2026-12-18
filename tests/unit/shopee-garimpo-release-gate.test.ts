@@ -55,9 +55,9 @@ function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}
     { user_id: "user-1", document_version_id: "terms-v1", action_type: "accepted_terms" },
     { user_id: "user-1", document_version_id: "privacy-v1", action_type: "acknowledged_privacy" }
   ];
-  const memberships = options.memberships ?? [
+  const memberships = (options.memberships ?? [
     { workspace_id: "workspace-1", role, status: "active" }
-  ];
+  ]).map((membership) => ({ user_id: "user-1", ...membership }));
 
   mocks.isAuthFeatureEnabled.mockReturnValue(true);
   mocks.getCurrentLegalDocuments.mockResolvedValue(legalDocuments);
