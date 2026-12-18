@@ -28,7 +28,7 @@ describe("Shopee Garimpo release gate", () => {
 
     expect(result).toEqual({
       status: "error",
-      message: "A busca oficial será liberada após a conclusão dos controles de plano, créditos e uso do hub Afiliado."
+      message: "A busca oficial será liberada após a validação final dos controles do hub Afiliado."
     });
     expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
