@@ -1,10 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Boxes, CircleAlert, Download, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, Boxes, CircleAlert, Download, FileSpreadsheet, Package, Plus, Search, SlidersHorizontal, Upload, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
-import { createSellerProduct, listSellerProducts, listSellerWorkspaces, updateSellerProduct } from "@/app/actions/seller-catalog";
+import {
+  createSellerProduct,
+  getSellerCatalogCsvImportEnabled,
+  importSellerProducts,
+  listSellerProducts,
+  listSellerWorkspaces,
+  updateSellerProduct
+} from "@/app/actions/seller-catalog";
+import { parseSellerCatalogImportCsv, type SellerCatalogImportPreview } from "@/lib/seller-catalog-import";
 import {
   filterSellerCatalogItems,
   type SellerCatalogItem,
@@ -71,6 +79,15 @@ export function SellerCatalogPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
+  const [csvImportEnabled, setCsvImportEnabled] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importSaving, setImportSaving] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+  const [importPreview, setImportPreview] = useState<SellerCatalogImportPreview | null>(null);
+  const [importError, setImportError] = useState("");
+  const [importFeedback, setImportFeedback] = useState("");
+  const [importIdempotencyKey, setImportIdempotencyKey] = useState("");
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -95,8 +112,12 @@ export function SellerCatalogPage() {
     let active = true;
     async function initializeCatalog() {
       try {
-        const options = await listSellerWorkspaces();
+        const [options, importEnabled] = await Promise.all([
+          listSellerWorkspaces(),
+          getSellerCatalogCsvImportEnabled()
+        ]);
         if (!active) return;
+        setCsvImportEnabled(importEnabled);
         if (options.status !== "success") {
           setLoadError(options.message);
           return;
@@ -176,6 +197,83 @@ export function SellerCatalogPage() {
     setEditorOpen(true);
   }
 
+  async function handleImportFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+
+    setImportLoading(true);
+    setImportError("");
+    setImportFeedback("");
+    setImportPreview(null);
+    setImportFileName(file.name);
+    setImportIdempotencyKey("");
+
+    try {
+      if (!file.name.toLocaleLowerCase("pt-BR").endsWith(".csv")) {
+        setImportError("Selecione um arquivo com extensão .csv.");
+        return;
+      }
+      if (file.size > 1_000_000) {
+        setImportError("O arquivo ultrapassa o limite de 1 MB.");
+        return;
+      }
+
+      const parsed = parseSellerCatalogImportCsv(await file.text());
+      if ("error" in parsed) {
+        setImportError(parsed.error);
+        return;
+      }
+
+      setImportPreview(parsed);
+      if (parsed.products.length > 0 && parsed.issues.length === 0) {
+        setImportIdempotencyKey(window.crypto.randomUUID());
+      }
+    } catch {
+      setImportError("Não foi possível ler este arquivo. Verifique se ele é um CSV válido.");
+    } finally {
+      setImportLoading(false);
+    }
+  }
+
+  async function confirmCsvImport() {
+    if (!importPreview || importPreview.issues.length > 0 ||
+        importPreview.products.length === 0 || !importIdempotencyKey || importSaving) {
+      return;
+    }
+
+    setImportSaving(true);
+    setImportFeedback("");
+    try {
+      const result = await importSellerProducts({
+        idempotencyKey: importIdempotencyKey,
+        products: importPreview.products
+      });
+
+      if (result.status === "error") {
+        setImportFeedback(result.message);
+        return;
+      }
+
+      const summary = result.data.replayed
+        ? `Este arquivo já havia sido processado. ${result.data.importedCount} produtos importados e ${result.data.skippedCount} ignorados.`
+        : `Importação concluída: ${result.data.importedCount} produtos importados e ${result.data.skippedCount} ignorados por SKU existente.`;
+      setImportFeedback(summary);
+      setFeedback(summary);
+      setImportOpen(false);
+      setImportPreview(null);
+      setImportFileName("");
+      setImportIdempotencyKey("");
+      await loadProducts();
+    } catch {
+      // Keep the idempotency key so a retry after a network interruption
+      // can retrieve the original receipt rather than duplicate the batch.
+      setImportFeedback("Não foi possível confirmar a importação. Você pode tentar novamente com segurança.");
+    } finally {
+      setImportSaving(false);
+    }
+  }
+
   async function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -233,6 +331,19 @@ export function SellerCatalogPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {!loading && !loadError && csvImportEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportOpen((open) => !open);
+                    setImportFeedback("");
+                  }}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+                >
+                  <FileSpreadsheet size={15} aria-hidden="true" />
+                  Importar CSV
+                </button>
+              ) : null}
               {!loading && !loadError ? (
                 <Link
                   href={exportHref}
@@ -268,6 +379,143 @@ export function SellerCatalogPage() {
             <button type="button" onClick={() => void loadProducts()} className="min-h-9 self-start text-sm font-semibold text-violet-700 hover:text-violet-900">
               Tentar novamente
             </button>
+          </section>
+        ) : null}
+
+        {importOpen && csvImportEnabled && !loadError ? (
+          <section className="space-y-4 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="csv-import-title">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="csv-import-title" className="text-base font-semibold text-neutral-950">Importar produtos por CSV</h2>
+                <p className="mt-1 max-w-2xl text-sm leading-6 text-neutral-500">
+                  Use um arquivo CSV separado por ponto e vírgula, como o exportado pela Luminar. A prévia valida as linhas antes de gravar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportOpen(false);
+                  setImportPreview(null);
+                  setImportError("");
+                  setImportIdempotencyKey("");
+                }}
+                aria-label="Fechar importação CSV"
+                className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-4 py-5 text-center transition hover:border-violet-300 hover:bg-violet-50/40">
+              <Upload size={19} className="text-violet-700" aria-hidden="true" />
+              <span className="text-sm font-semibold text-neutral-800">Selecionar arquivo CSV</span>
+              <span className="text-xs text-neutral-500">Até 1 MB e 250 produtos por lote</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) => void handleImportFile(event)}
+                disabled={importLoading || importSaving}
+                className="sr-only"
+                aria-label="Selecionar arquivo CSV para importar"
+              />
+            </label>
+
+            {importFileName ? (
+              <p className="text-xs text-neutral-500" aria-live="polite">
+                Arquivo selecionado: <span className="font-semibold text-neutral-700">{importFileName}</span>
+              </p>
+            ) : null}
+            {importLoading ? (
+              <p className="text-sm text-neutral-500" role="status">Lendo e validando a planilha...</p>
+            ) : null}
+            {importError ? (
+              <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{importError}</p>
+            ) : null}
+
+            {importPreview ? (
+              <div className="space-y-3">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-neutral-50 p-3">
+                    <p className="text-xs text-neutral-500">Linhas lidas</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums text-neutral-900">{importPreview.rowCount}</p>
+                  </div>
+                  <div className="rounded-xl bg-neutral-50 p-3">
+                    <p className="text-xs text-neutral-500">Linhas válidas</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums text-neutral-900">{importPreview.products.length}</p>
+                  </div>
+                  <div className="rounded-xl bg-neutral-50 p-3">
+                    <p className="text-xs text-neutral-500">Erros / avisos</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums text-neutral-900">{importPreview.issues.length} / {importPreview.warnings.length}</p>
+                  </div>
+                </div>
+
+                {importPreview.issues.length > 0 ? (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+                    <h3 className="text-sm font-semibold text-rose-800">Corrija os erros antes de importar</h3>
+                    <ul className="mt-2 grid gap-1.5 text-xs leading-5 text-rose-700">
+                      {importPreview.issues.slice(0, 8).map((issue, index) => (
+                        <li key={`issue-${issue.rowNumber}-${issue.field}-${index}`}>
+                          Linha {issue.rowNumber} · {issue.field}: {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                    {importPreview.issues.length > 8 ? (
+                      <p className="mt-2 text-xs text-rose-700">E mais {importPreview.issues.length - 8} erros.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {importPreview.warnings.length > 0 ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                    <h3 className="text-sm font-semibold text-amber-800">Avisos de SKU repetido</h3>
+                    <ul className="mt-2 grid gap-1.5 text-xs leading-5 text-amber-800">
+                      {importPreview.warnings.slice(0, 8).map((warning, index) => (
+                        <li key={`warning-${warning.rowNumber}-${index}`}>
+                          Linha {warning.rowNumber}: {warning.message}
+                        </li>
+                      ))}
+                    </ul>
+                    {importPreview.warnings.length > 8 ? (
+                      <p className="mt-2 text-xs text-amber-800">E mais {importPreview.warnings.length - 8} avisos.</p>
+                    ) : null}
+                    <p className="mt-2 text-xs text-amber-800">O banco manterá o primeiro produto com cada SKU e ignorará duplicatas existentes.</p>
+                  </div>
+                ) : null}
+
+                {importPreview.issues.length === 0 && importPreview.products.length > 0 ? (
+                  <p className="text-xs leading-5 text-emerald-700">Prévia válida. Nenhum dado será gravado até você confirmar a importação.</p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {importFeedback ? (
+              <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-700" role="status">{importFeedback}</p>
+            ) : null}
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-100 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setImportPreview(null);
+                  setImportFileName("");
+                  setImportError("");
+                  setImportIdempotencyKey("");
+                  setImportFeedback("");
+                }}
+                disabled={importSaving || importLoading}
+                className="min-h-10 rounded-lg border border-neutral-200 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+              >
+                Limpar arquivo
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmCsvImport()}
+                disabled={!importPreview || importPreview.issues.length > 0 || importPreview.products.length === 0 || !importIdempotencyKey || importSaving || importLoading}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {importSaving ? "Importando..." : "Confirmar importação"}
+              </button>
+            </div>
           </section>
         ) : null}
 
