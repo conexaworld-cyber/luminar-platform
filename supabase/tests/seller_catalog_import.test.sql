@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(23);
+select extensions.plan(24);
 
 select extensions.ok(
   has_function_privilege('authenticated', 'public.import_seller_products(uuid,text,text,jsonb)', 'EXECUTE'),
