@@ -2,6 +2,20 @@
 
 Atualizado em 2026-12-18.
 
+## Release atual — PR #11 (2026-12-18)
+
+> Esta seção é a referência operacional mais recente. Os registros de incrementos mais antigos abaixo preservam o histórico e não substituem este estado.
+
+- PR #11 (`feat(auth): add scanner-safe confirmation emails and Resend setup`) foi integrada. Commit de merge em `main`: `d6964d542bb239173fa4f9915c9a96ab8425f800`. A branch de trabalho `fix/affiliate-analyst-credit-authorization` foi sincronizada até esse commit sem force-push.
+- Vercel Production: deployment `dpl_24WJHJwRALnQKydphnrwaBtQv8zj`, SHA exato do merge, estado `READY`; alias canônico `https://luminar-platform-app.vercel.app`.
+- Smoke tests de produção: `/auth/email-link` HTTP 200, sem CTA de confirmação para link ausente, com `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer`; `/seller/products` HTTP 200.
+- Preview do commit de PR #11 também ficou `READY` e foi validada antes do merge.
+- CI pós-merge: Quality #302 passou (TypeScript, ESLint, unit, build, Chromium e E2E); Database Tests #70 passou (stack local isolada, reconstrução de todas as migrations versionadas, pgTAP e limpeza). Os gates pré-merge também passaram: Quality #301 e Database Tests #69.
+- O incremento adiciona templates de confirmação/recuperação e a intersticial anti-scanner `/auth/email-link`. A abertura da página não consome o token; um link validado exige ação explícita do usuário.
+- O domínio `mail.shiqi.com.br` segue verificado no Resend em `sa-east-1`, com envio habilitado e tracking de abertura/clique desativado. SMTP/From, Site URL, Redirect URLs e templates ainda não foram aplicados ao Supabase; nenhum e-mail real foi enviado e nenhuma API key nova foi criada.
+- O Production Vercel ainda não tem `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `NEXT_PUBLIC_SITE_URL`. As flags `LUMINAR_AUTH_ENABLED` e `LUMINAR_LEGAL_CONSENT_READY` seguem desligadas; as minutas legais seguem em draft e não publicadas.
+- PR #11 não contém migration de banco. Nenhuma migration hospedada, configuração Auth/SMTP, variável de ambiente, segredo ou flag foi alterada neste release. A migration existente de importação CSV permanece aplicada conforme o histórico operacional; o gate de importação continua fechado.
+
 ## Atualização Auth — sessão e navegação dos hubs
 
 - Seller e Afiliado agora têm layouts explicitamente dinâmicos, evitando servir páginas de workspace estáticas quando o Auth for ativado.
@@ -24,10 +38,10 @@ Atualizado em 2026-12-18.
 
 ## Estado operacional atual
 
-- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_HjLFrYUTKk9JLzoY9BZVe6DUr8mJ`, commit `0c1730835e3496935c2d0af4fefa9b267d5c3c4d`; deployment READY. Smoke test mais recente do catálogo: HTTP 200.
-- PRs #4 a #9 foram mesclados, incluindo detalhes Seller, exportação/importação CSV e alinhamento do histórico de migrations. Quality #297/#298 e Database Tests #67/#68 foram aprovados para a sincronização da migration.
-- O release gate do Garimpo segue fechado; Auth e consentimento legal seguem desligados até SMTP, documentos legais vigentes, configuração e testes exigidos.
-- Catálogo Seller em produção: listagem, cadastro/edição server-side e detalhes do produto com anúncios por marketplace, sempre pelo workspace autenticado e RLS.
+- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_24WJHJwRALnQKydphnrwaBtQv8zj`, commit `d6964d542bb239173fa4f9915c9a96ab8425f800`; deployment READY e smoke tests de `/auth/email-link` e `/seller/products` HTTP 200.
+- PR #11 foi mesclada e publicada. Quality #301/#302 e Database Tests #69/#70 passaram; a CI de banco reconstrói o schema local inteiro e executa pgTAP com Supabase CLI 3.6.0 fixada.
+- O release gate do Garimpo continua fechado; Auth e consentimento legal continuam desligados até SMTP, documentos legais vigentes, configuração hospedada e testes reais exigidos.
+- Catálogo Seller em produção: listagem, cadastro/edição server-side e detalhes do produto com anúncios por marketplace, sempre pelo workspace autenticado e RLS. As operações de escrita usam RPCs que verificam a membership e os documentos legais dentro da mesma transação.
 - Exportação CSV do catálogo está em produção: paginação, limite de 5.000 produtos, proteção contra fórmulas de planilha e filtros por nome/SKU/status aplicados no servidor.
 - Importação CSV Seller: parser/preview, Server Action e RPC atômica/idempotente estão mesclados e publicados. A migration `20261218193423_add_atomic_seller_catalog_import.sql` está aplicada no Supabase hospedado e alinhada ao histórico Git. O botão permanece oculto e `LUMINAR_SELLER_CSV_IMPORT_RELEASED` permanece desligada até Auth/legal.
 - `pgmq` ainda não está instalado no Supabase hospedado; não há worker de sincronização ativo. A seleção e configuração do KMS/secret manager continuam pendentes antes de armazenar tokens OAuth.
@@ -79,13 +93,12 @@ Atualizado em 2026-12-18.
 
 ## Próxima etapa
 
-- Validar esta integração SSR/Auth pela CI e revisar o código.
-- Configurar provider Email, Site URL e Redirect URLs exatas no painel Supabase.
-- Configurar SMTP próprio e verificar o domínio de envio antes dos testes reais.
-- Publicar Termos de Uso/Política de Privacidade e implementar registro persistente e versionado do consentimento legal.
-- Somente então habilitar as duas flags e executar E2E reais com caixa de teste.
-- Fixar o Supabase CLI e executar pgTAP localmente para CI.
-- Finalizar retenção/exclusão e KMS/secret manager antes de guardar tokens marketplace.
+- Concluir a preparação operacional de Auth: inserir as três variáveis públicas ausentes no ambiente Production da Vercel e configurar provider Email, Site URL, Redirect URLs e SMTP no Supabase, somente com autorização operacional explícita.
+- Submeter Termos de Uso e Política de Privacidade a revisão jurídica; publicar versões finais somente após aprovação e preenchimento dos dados da entidade controladora.
+- Depois das configurações e da aprovação legal, executar signup, confirmação, recuperação e E2E reais com mailbox de teste; manter as flags desligadas até o aceite completo.
+- Revisar a migration-base do Catálogo Seller em banco de desenvolvimento isolado; nenhuma aplicação remota faz parte desta etapa.
+- Selecionar KMS/secret manager e concluir retenção/exclusão antes de armazenar tokens OAuth.
+- Prosseguir com contratos e operações dos conectores oficiais, começando pela validação de escopos e elegibilidade da Shopee; manter publicação de buscas e ações externas atrás dos release gates.
 
 ## Ainda não implementado
 
@@ -104,8 +117,7 @@ Atualizado em 2026-12-18.
 
 - Nenhum segredo foi adicionado ao Git.
 - O projeto Supabase novo está isolado do legado.
-- Nenhum deploy foi realizado.
-- O workflow de CI não realiza deploy.
+- O deploy de produção é realizado pela integração Git da Vercel após merge autorizado; CI do GitHub valida qualidade e banco, sem executar deploy diretamente.
 - Nenhum dado demonstrativo é apresentado como dado real.
 
 
