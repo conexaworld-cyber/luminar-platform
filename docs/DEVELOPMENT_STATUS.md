@@ -8,7 +8,7 @@ Atualizado em 2026-12-18.
 - PR #4 (autorização do Garimpo para bloquear analyst antes do rate limit) e PR #5 (detalhes de produto e anúncios por marketplace) foram mesclados. Quality pós-merge #281 e #284 aprovados integralmente; Quality #284 concluiu também Chromium e E2E.
 - O release gate do Garimpo segue fechado; Auth e consentimento legal seguem desligados até SMTP, documentos legais vigentes, configuração e testes exigidos.
 - Catálogo Seller em produção: listagem, cadastro/edição server-side e detalhes do produto com anúncios por marketplace, sempre pelo workspace autenticado e RLS.
-- Exportação CSV do catálogo está em desenvolvimento na branch `fix/affiliate-analyst-credit-authorization`; inclui paginação, limite de 5.000 produtos, proteção contra fórmulas de planilha e testes unitários/E2E. Ainda não foi mesclada.
+- Exportação CSV do catálogo foi publicada em produção pelo PR #6; inclui paginação, limite de 5.000 produtos e proteção contra fórmulas de planilha. O incremento de exportação com busca/status aplicados no servidor está em desenvolvimento na branch `fix/affiliate-analyst-credit-authorization`.
 - `pgmq` ainda não está instalado no Supabase hospedado; não há worker de sincronização ativo. A seleção e configuração do KMS/secret manager continuam pendentes antes de armazenar tokens OAuth.
 - Estratégia operacional de regressões, contratos, gates de CI, banco e deploy registrada em `docs/ENGINEERING_DELIVERY_STRATEGY.md`.
 

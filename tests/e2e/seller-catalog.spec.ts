@@ -47,7 +47,7 @@ test("product details route keeps workspace access fail-closed while Auth is dis
 
 
 test("catalog CSV export remains protected while Auth is disabled", async ({ page }) => {
-  const response = await page.request.get("/api/seller/products/export");
+  const response = await page.request.get("/api/seller/products/export?q=Camiseta&status=active");
 
   expect(response.status()).toBe(403);
   expect(response.headers()["content-type"]).toContain("text/plain");

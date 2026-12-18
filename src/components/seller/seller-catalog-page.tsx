@@ -140,6 +140,13 @@ export function SellerCatalogPage() {
     status
   }), [catalogItems, query, status]);
   const hasActiveFilters = query.trim().length > 0 || status !== "all";
+  const exportHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (status !== "all") params.set("status", status);
+    const search = params.toString();
+    return `/api/seller/products/export${search ? `?${search}` : ""}`;
+  }, [query, status]);
 
   function clearFilters() {
     setQuery("");
@@ -228,7 +235,7 @@ export function SellerCatalogPage() {
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               {!loading && !loadError ? (
                 <Link
-                  href="/api/seller/products/export"
+                  href={exportHref}
                   prefetch={false}
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
                 >

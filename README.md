@@ -68,7 +68,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - Home e entradas para Seller/Afiliado implementadas.
 - Shell compartilhado para Seller e Afiliado implementado com navegação responsiva, alternância entre hubs e indicação da seção ativa.
 - Garimpo Shopee integrado ao shell do Afiliado, mantendo o estado explícito de conexão pendente.
-- Catálogo Seller em /seller/products, com busca, filtros, cadastro/edição, detalhes por produto e exportação CSV pt-BR; detalhes e exportação consultam apenas dados do workspace autenticado, sem dados demonstrativos.
+- Catálogo Seller em /seller/products, com busca, filtros, cadastro/edição, detalhes por produto e exportação CSV pt-BR que respeita a busca e o status selecionados; detalhes e exportação consultam apenas dados do workspace autenticado, sem dados demonstrativos.
 - Modelo canônico Seller com conexões sem tokens, produtos, anúncios por conexão e eventos append-only; consultas de detalhe usam a sessão autenticada, escopo de workspace e RLS.
 - Contratos Zod para produto e anúncio e testes unitários adicionados; teste pgTAP com 57 assertions versionado.
 - Workflow independente de migrações e pgTAP usa Supabase CLI 3.6.0 fixada, PostgreSQL local 17 e não acessa projetos hospedados.
