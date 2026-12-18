@@ -17,6 +17,7 @@ const HEADER_ALIASES: Record<string, keyof SellerProductInput> = {
   category: "categoryName",
   categoryname: "categoryName",
   condicao: "itemCondition",
+  condition: "itemCondition",
   itemcondition: "itemCondition",
   status: "status",
   pesog: "weightGrams",
