@@ -4,11 +4,12 @@ Atualizado em 2026-12-18.
 
 ## Estado operacional atual
 
-- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_9m3A7S16npkMy2LbmafFsUHcixTj`, commit `efae1cf3d176177cdeb764f2def14eff0ea18762`; deployment READY e smoke test da rota `/seller/products/[productId]` respondeu HTTP 200.
-- PR #4 (autorização do Garimpo para bloquear analyst antes do rate limit) e PR #5 (detalhes de produto e anúncios por marketplace) foram mesclados. Quality pós-merge #281 e #284 aprovados integralmente; Quality #284 concluiu também Chromium e E2E.
+- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_4P69JqjyumU6A2qb2FCh3zfQqirK`, commit `c06ddcda5c094f838f9cc7d00f64e7d13e40db3a`; deployment READY. Smoke test: catálogo e detalhes HTTP 200; exportação com e sem filtros permanece bloqueada em HTTP 403 enquanto Auth estiver desligado.
+- PRs #4 (autorização do Garimpo), #5 (detalhes Seller), #6 (exportação CSV) e #7 (exportação filtrada) foram mesclados. Qualities pré-merge #280, #283, #290 e #292 foram aprovadas; Quality pós-merge #293 também concluiu TypeScript, ESLint, unit, build, Chromium e E2E.
 - O release gate do Garimpo segue fechado; Auth e consentimento legal seguem desligados até SMTP, documentos legais vigentes, configuração e testes exigidos.
 - Catálogo Seller em produção: listagem, cadastro/edição server-side e detalhes do produto com anúncios por marketplace, sempre pelo workspace autenticado e RLS.
-- Exportação CSV do catálogo foi publicada em produção pelos PRs #6 e #7; inclui paginação, limite de 5.000 produtos, proteção contra fórmulas de planilha e respeita a busca/status selecionados no catálogo.
+- Exportação CSV do catálogo está em produção: paginação, limite de 5.000 produtos, proteção contra fórmulas de planilha e filtros por nome/SKU/status aplicados no servidor.
+- Importação CSV Seller está em desenvolvimento na branch `fix/affiliate-analyst-credit-authorization`: parser/preview, Server Action com gate fechado e migration/RPC atômica e idempotente com pgTAP. Ainda não foi mesclada, não foi aplicada ao Supabase hospedado e `LUMINAR_SELLER_CSV_IMPORT_RELEASED` permanece não configurada/false por padrão.
 - `pgmq` ainda não está instalado no Supabase hospedado; não há worker de sincronização ativo. A seleção e configuração do KMS/secret manager continuam pendentes antes de armazenar tokens OAuth.
 - Estratégia operacional de regressões, contratos, gates de CI, banco e deploy registrada em `docs/ENGINEERING_DELIVERY_STRATEGY.md`.
 
