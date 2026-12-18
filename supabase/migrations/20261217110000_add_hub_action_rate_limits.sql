@@ -108,9 +108,9 @@ begin
   end if;
 
   v_window_start := pg_catalog.to_timestamp(
-    pg_catalog.floor(extract(epoch from pg_catalog.now()) / v_policy.window_seconds)
-      * v_policy.window_seconds
-  )::double precision);
+    (pg_catalog.floor(extract(epoch from pg_catalog.now()) / v_policy.window_seconds)
+      * v_policy.window_seconds)::double precision
+  );
 
   select * into v_existing
   from public.workspace_hub_action_rate_attempts as attempt
