@@ -70,9 +70,14 @@ function readSemicolonCsv(input: string): CsvReadResult {
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  let quoteClosed = false;
 
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
+
+    if (quoteClosed && character !== ";" && character !== "\n" && character !== "\r") {
+      return { success: false, message: "Há conteúdo após o fechamento de aspas. Revise o formato CSV." };
+    }
 
     if (character === '"') {
       if (quoted && text[index + 1] === '"') {
@@ -80,6 +85,7 @@ function readSemicolonCsv(input: string): CsvReadResult {
         index += 1;
       } else if (quoted) {
         quoted = false;
+        quoteClosed = true;
       } else if (field.length === 0) {
         quoted = true;
       } else {
@@ -96,6 +102,7 @@ function readSemicolonCsv(input: string): CsvReadResult {
     if (character === ";") {
       row.push(field);
       field = "";
+      quoteClosed = false;
       continue;
     }
 
@@ -105,6 +112,7 @@ function readSemicolonCsv(input: string): CsvReadResult {
       rows.push(row);
       row = [];
       field = "";
+      quoteClosed = false;
       continue;
     }
 
