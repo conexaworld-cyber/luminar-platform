@@ -71,6 +71,14 @@ export function isAuthFeatureEnabled(): boolean {
   );
 }
 
+/**
+ * CSV import remains closed until the matching atomic database migration is
+ * deployed and real Auth/legal consent are enabled for the workspace.
+ */
+export function isSellerCatalogCsvImportEnabled(): boolean {
+  return process.env.LUMINAR_SELLER_CSV_IMPORT_RELEASED === "true" && isAuthFeatureEnabled();
+}
+
 export function getSafeInternalPath(
   candidate: string | null | undefined,
   fallback = "/onboarding"

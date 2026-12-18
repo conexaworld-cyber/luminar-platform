@@ -1,8 +1,10 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { getSellerCatalogAccess, getSellerCatalogWorkspaceOptions, SELLER_WORKSPACE_COOKIE } from "@/lib/seller-catalog-access";
+import { isSellerCatalogCsvImportEnabled } from "@/lib/supabase/config";
 import {
   sellerProductInputSchema,
   sellerProductUpdateInputSchema
@@ -247,5 +249,79 @@ export async function getSellerProductDetails(
     };
   } catch {
     return { status: "error", message: "Não foi possível consultar os detalhes do produto." };
+  }
+}
+
+
+const sellerCatalogImportInputSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  products: z.array(sellerProductInputSchema).min(1).max(250)
+}).strict();
+
+const sellerCatalogImportResultSchema = z.object({
+  batchId: z.string().uuid(),
+  importedCount: z.number().int().min(0).max(250),
+  skippedCount: z.number().int().min(0).max(250),
+  replayed: z.boolean()
+}).strict();
+
+export async function getSellerCatalogCsvImportEnabled(): Promise<boolean> {
+  return isSellerCatalogCsvImportEnabled();
+}
+
+export async function importSellerProducts(
+  input: unknown
+): Promise<SellerCatalogActionResult<{
+  batchId: string;
+  importedCount: number;
+  skippedCount: number;
+  replayed: boolean;
+}>> {
+  const parsed = sellerCatalogImportInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "error", message: "Revise as linhas da planilha antes de importar." };
+  }
+
+  if (!isSellerCatalogCsvImportEnabled()) {
+    return { status: "error", message: "A importação CSV ainda não está habilitada neste ambiente." };
+  }
+
+  const access = await getSellerCatalogAccess();
+  if (access.status !== "ready") return denied(access.status);
+  if (access.role === "analyst") {
+    return { status: "error", message: "Seu perfil tem permissão somente para leitura." };
+  }
+
+  const normalizedPayload = JSON.stringify(parsed.data.products);
+  const sourceSha256 = createHash("sha256")
+    .update("luminar-seller-csv-import:v1:")
+    .update(normalizedPayload)
+    .digest("hex");
+
+  try {
+    const { data, error } = await access.client.rpc("import_seller_products", {
+      p_workspace_id: access.workspaceId,
+      p_idempotency_key: parsed.data.idempotencyKey,
+      p_source_sha256: sourceSha256,
+      p_products: parsed.data.products
+    });
+
+    if (error) {
+      return {
+        status: "error",
+        message: error.code === "23505"
+          ? "Este arquivo já foi importado ou existe uma importação em conflito."
+          : "Não foi possível importar a planilha. Nenhum lote parcial foi confirmado."
+      };
+    }
+
+    const result = sellerCatalogImportResultSchema.safeParse(data);
+    if (!result.success) {
+      return { status: "error", message: "O resultado da importação não retornou no formato esperado." };
+    }
+
+    return { status: "success", data: result.data };
+  } catch {
+    return { status: "error", message: "Não foi possível importar a planilha. Nenhum lote parcial foi confirmado." };
   }
 }

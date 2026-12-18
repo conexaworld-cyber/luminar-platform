@@ -10,6 +10,7 @@ test("Seller can open the product catalog from the shared navigation", async ({ 
   await expect(page.getByRole("heading", { name: "Catálogo indisponível neste ambiente" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Exportar CSV" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Importar CSV" })).toHaveCount(0);
 });
 
 test("catalog search and status filters respond without creating fake products", async ({ page }) => {
