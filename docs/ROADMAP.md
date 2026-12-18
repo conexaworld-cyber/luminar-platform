@@ -47,12 +47,13 @@
 
 ## Fase 4 — Backend de identidade
 
-- [ ] Fixar versões de Supabase JS/SSR/CLI e lockfile.
-- [ ] Configurar Supabase Auth com SSR/PKCE e e-mail.
-- [ ] Integrar confirmação de e-mail, recuperação e sessão ao frontend.
-- [ ] Ligar o signup verificado ao provisionamento idempotente do workspace.
+- [x] Fixar versões de Supabase JS/SSR, lockfile npm e Supabase CLI usado pela CI.
+- [x] Implementar cliente SSR/PKCE e callback seguro no código da aplicação.
+- [ ] Configurar o provedor Email, Site URL, Redirect URLs e SMTP no Supabase hospedado.
+- [x] Integrar confirmação de e-mail, recuperação, sessão e logout local ao frontend atrás das flags de liberação; testes reais com caixa de e-mail permanecem pendentes.
+- [x] Ligar callback de confirmação legalmente validado ao provisionamento idempotente do workspace; validar o fluxo real depois da configuração hospedada.
 - [x] Criar workflow independente de migrações/pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL local 17.
-- [ ] Confirmar primeiro resultado verde da workflow de banco e tratar eventuais falhas do bootstrap/migrações.
+- [x] Confirmar execução verde da workflow local de migrations e pgTAP (Database Tests #67 e #68).
 - [ ] Rever default privileges para supabase_admin; até lá, usar REVOKE/GRANT explícitos em cada migração.
 - [x] Implementar guard server-side dinâmico para sessão confirmada, aceite legal vigente, navegação de conta e saída local dos hubs Seller/Afiliado.
 - [ ] Implementar autorização completa por hub e team membership.
