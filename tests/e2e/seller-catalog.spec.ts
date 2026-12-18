@@ -9,6 +9,7 @@ test("Seller can open the product catalog from the shared navigation", async ({ 
   await expect(page.getByRole("link", { name: "Produtos", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Catálogo indisponível neste ambiente" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Exportar CSV" })).toHaveCount(0);
 });
 
 test("catalog search and status filters respond without creating fake products", async ({ page }) => {
@@ -42,4 +43,13 @@ test("product details route keeps workspace access fail-closed while Auth is dis
   await expect(page.getByRole("heading", { name: "Detalhes indisponíveis" })).toBeVisible();
   await expect(page.getByText("As operações do catálogo ainda não estão habilitadas.")).toBeVisible();
   await expect(page.getByRole("status").getByRole("link", { name: "Voltar ao catálogo" })).toBeVisible();
+});
+
+
+test("catalog CSV export remains protected while Auth is disabled", async ({ page }) => {
+  const response = await page.request.get("/api/seller/products/export");
+
+  expect(response.status()).toBe(403);
+  expect(response.headers()["content-type"]).toContain("text/plain");
+  expect(response.headers()["content-disposition"]).toBeUndefined();
 });

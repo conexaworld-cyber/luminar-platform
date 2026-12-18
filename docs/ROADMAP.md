@@ -23,6 +23,7 @@
 - [x] Criar a primeira versão do Catálogo de Produtos do Seller com busca, filtros e estados vazios.
 - [x] Criar consulta server-side de detalhes do produto, escopada ao workspace selecionado e protegida pelo RLS da sessão autenticada.
 - [x] Exibir dados canônicos e anúncios por marketplace na rota `/seller/products/[productId]`, incluindo estado da conexão, preço/moeda, quantidade e última sincronização quando disponíveis.
+- [x] Exportar o catálogo Seller em CSV pt-BR com paginação server-side, isolamento por workspace, proteção contra fórmulas de planilha e limite explícito de volume.
 - [x] Versionar no branch a fundação do modelo canônico, os contratos de entrada e as policies RLS do Catálogo Seller.
 - [ ] Implementar as operações server-side de catálogo e sincronização por APIs oficiais, com testes de contrato por conector.
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Boxes, CircleAlert, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, Boxes, CircleAlert, Download, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import { createSellerProduct, listSellerProducts, listSellerWorkspaces, updateSellerProduct } from "@/app/actions/seller-catalog";
 import {
@@ -225,14 +225,26 @@ export function SellerCatalogPage() {
                 Cadastre e organize seus produtos em um catálogo central. A publicação nos marketplaces será habilitada após a conexão oficial de cada canal.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openCreateForm}
-              className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700 sm:self-auto"
-            >
-              <Plus size={16} aria-hidden="true" />
-              Novo produto
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {!loading && !loadError ? (
+                <Link
+                  href="/api/seller/products/export"
+                  prefetch={false}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+                >
+                  <Download size={15} aria-hidden="true" />
+                  Exportar CSV
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+              >
+                <Plus size={16} aria-hidden="true" />
+                Novo produto
+              </button>
+            </div>
           </div>
         </section>
 
