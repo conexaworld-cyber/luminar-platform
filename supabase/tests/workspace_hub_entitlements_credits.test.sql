@@ -46,6 +46,7 @@ select extensions.ok(
  'all rate-limit tables have RLS enabled');
 select extensions.ok(
  not has_table_privilege('authenticated','public.workspace_hub_action_rate_policies','SELECT')
+ and not has_table_privilege('authenticated','public.workspace_hub_action_rate_buckets','SELECT')
  and not has_table_privilege('authenticated','public.workspace_hub_action_rate_buckets','INSERT')
  and not has_table_privilege('authenticated','public.workspace_hub_action_rate_attempts','SELECT')
  and has_function_privilege('authenticated','public.consume_hub_action_rate_limit(uuid,text,text,uuid)','EXECUTE')
@@ -107,6 +108,7 @@ select extensions.is(
 select extensions.is(
  public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000003'),
  false,'request above the configured limit is rejected');
+reset role;
 select extensions.is(
  (select request_count from public.workspace_hub_action_rate_buckets
   where workspace_id=current_setting('luminar.test.credit_workspace')::uuid
@@ -119,6 +121,8 @@ select extensions.is(
     and hub_key='affiliate' and action_key='affiliate.shopee.garimpo.search'
     and user_id='a1000000-0000-4000-8000-000000000071'),
  2,'only allowed requests are retained as idempotency records');
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000071',true);
 
 select pg_catalog.set_config('luminar.test.credit_reservation',
  public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001')::text,true);
