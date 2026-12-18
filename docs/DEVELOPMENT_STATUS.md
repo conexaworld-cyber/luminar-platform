@@ -12,6 +12,16 @@ Atualizado em 2026-12-18.
 
 
 
+## Atualização Auth — e-mails e confirmação segura
+
+- O domínio de envio `mail.shiqi.com.br` está verificado no Resend, região `sa-east-1`, envio habilitado; open/click tracking permanecem desligados.
+- Criados templates HTML versionados para confirmação de cadastro e recuperação de senha em `supabase/templates/`.
+- Criada rota dinâmica `/auth/email-link` para reduzir consumo antecipado de links de uso único por scanners de e-mail. Ela não segue nem consome o token ao carregar; exige clique explícito.
+- A validação aceita apenas URL do endpoint `/auth/v1/verify` do projeto Supabase configurado e callback interno esperado: signup com comprovante legal assinado ou recovery para `/update-password`.
+- Testes unitários cobrem domínios externos, destino adulterado, tipo incorreto, token ausente e ausência da configuração pública.
+- SMTP/From, Site URL, Redirect URLs e templates ainda não foram aplicados no painel Supabase. Nenhum API key novo foi criado e nenhum e-mail real foi enviado.
+- O ambiente de produção ainda não possui as três variáveis públicas do Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL`); as flags de Auth e consentimento seguem desligadas.
+
 ## Estado operacional atual
 
 - Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_HjLFrYUTKk9JLzoY9BZVe6DUr8mJ`, commit `0c1730835e3496935c2d0af4fefa9b267d5c3c4d`; deployment READY. Smoke test mais recente do catálogo: HTTP 200.

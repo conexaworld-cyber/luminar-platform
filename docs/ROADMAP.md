@@ -49,6 +49,7 @@
 
 - [x] Fixar versões de Supabase JS/SSR, lockfile npm e Supabase CLI usado pela CI.
 - [x] Implementar cliente SSR/PKCE e callback seguro no código da aplicação.
+- [x] Criar templates HTML transacionais de confirmação e recuperação e intersticial anti-scanner com validação estrita do host Supabase e callback interno.
 - [ ] Configurar o provedor Email, Site URL, Redirect URLs e SMTP no Supabase hospedado.
 - [x] Integrar confirmação de e-mail, recuperação, sessão e logout local ao frontend atrás das flags de liberação; testes reais com caixa de e-mail permanecem pendentes.
 - [x] Ligar callback de confirmação legalmente validado ao provisionamento idempotente do workspace; validar o fluxo real depois da configuração hospedada.
