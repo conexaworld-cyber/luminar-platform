@@ -98,7 +98,10 @@ test("legal document links explain that draft documents are not in force", async
 
 test("auth email interstitial does not expose or follow an untrusted confirmation link", async ({ page }) => {
   const unsafe = encodeURIComponent("https://attacker.example/auth/v1/verify?token=secret&type=email&redirect_to=https%3A%2F%2Fattacker.example%2Fauth%2Fcallback%3Fnext%3D%252Fonboarding");
-  await page.goto(`/auth/email-link?confirmation_url=${unsafe}`);
+  const response = await page.goto(`/auth/email-link?confirmation_url=${unsafe}`);
+  expect(response).not.toBeNull();
+  expect(response?.headers()["cache-control"]).toContain("no-store");
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(page.getByRole("heading", { name: "Este link não é válido." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Confirmar meu e-mail" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Voltar ao cadastro" })).toBeVisible();
