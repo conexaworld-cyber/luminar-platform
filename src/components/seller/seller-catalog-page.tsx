@@ -449,6 +449,34 @@ export function SellerCatalogPage() {
                   </div>
                 </div>
 
+                {importPreview.products.length > 0 ? (
+                  <div className="overflow-hidden rounded-xl border border-neutral-200">
+                    <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2">
+                      <h3 className="text-xs font-semibold text-neutral-700">Prévia dos produtos que serão enviados</h3>
+                    </div>
+                    <ul className="divide-y divide-neutral-100">
+                      {importPreview.products.slice(0, 8).map((product, index) => (
+                        <li key={`preview-${index}-${product.sku ?? product.title}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-neutral-800">{product.title}</p>
+                            <p className="mt-0.5 text-xs text-neutral-500">
+                              SKU: {product.sku || "Não informado"} · {product.brand || "Sem marca"}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-medium text-neutral-600">
+                            {product.status === "active" ? "Ativo" : product.status === "archived" ? "Arquivado" : "Rascunho"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {importPreview.products.length > 8 ? (
+                      <p className="border-t border-neutral-100 px-3 py-2 text-xs text-neutral-500">
+                        Mais {importPreview.products.length - 8} produtos válidos serão incluídos no lote.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 {importPreview.issues.length > 0 ? (
                   <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
                     <h3 className="text-sm font-semibold text-rose-800">Corrija os erros antes de importar</h3>
