@@ -254,7 +254,7 @@ export function parseSellerCatalogImportCsv(input: string): SellerCatalogImportP
       continue;
     }
 
-    // Match the database's unique SKU constraint exactly (case-sensitive). 
+    // Match the database's unique SKU constraint exactly (case-sensitive).
     const normalizedSku = result.data.sku;
     if (normalizedSku && seenSkus.has(normalizedSku)) {
       warnings.push({
