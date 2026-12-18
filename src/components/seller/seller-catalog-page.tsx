@@ -367,7 +367,10 @@ export function SellerCatalogPage() {
                       </div>
                       <div className="flex items-center justify-between gap-3 sm:justify-end">
                         <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-600">{product?.status === "active" ? "Ativo" : product?.status === "archived" ? "Arquivado" : "Rascunho"}</span>
-                        <button type="button" onClick={() => product && openEditForm(product)} className="min-h-9 rounded-lg border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 hover:border-violet-200 hover:text-violet-800">Editar</button>
+                        <div className="flex items-center gap-2">
+                          <Link href={`/seller/products/${item.id}`} className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50">Detalhes</Link>
+                          <button type="button" onClick={() => product && openEditForm(product)} className="min-h-9 rounded-lg border border-neutral-200 px-3 text-xs font-semibold text-neutral-700 hover:border-violet-200 hover:text-violet-800">Editar</button>
+                        </div>
                       </div>
                     </li>
                   );

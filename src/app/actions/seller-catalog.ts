@@ -129,3 +129,123 @@ export async function updateSellerProduct(input: unknown): Promise<SellerCatalog
   if (typeof data !== "string") return { status: "error", message: "Produto não encontrado neste workspace." };
   return { status: "success", data: { id: data } };
 }
+
+
+const sellerProductDetailsInputSchema = z.object({
+  productId: productIdSchema
+}).strict();
+
+export async function getSellerProductDetails(
+  input: unknown
+): Promise<SellerCatalogActionResult<{
+  product: {
+    id: string;
+    title: string;
+    description: string | null;
+    sku: string | null;
+    brand: string | null;
+    gtin: string | null;
+    category_name: string | null;
+    item_condition: "new" | "used" | "refurbished";
+    status: "draft" | "active" | "archived";
+    weight_grams: number | null;
+    length_mm: number | null;
+    width_mm: number | null;
+    height_mm: number | null;
+    created_at: string;
+    updated_at: string;
+  };
+  listings: Array<{
+    id: string;
+    connection_id: string;
+    external_product_id: string | null;
+    external_listing_id: string | null;
+    listing_title_override: string | null;
+    listing_description_override: string | null;
+    listing_status: "draft" | "pending" | "published" | "paused" | "rejected" | "ended" | "error";
+    price_amount: number | string | null;
+    currency_code: string | null;
+    available_quantity: number | null;
+    last_synced_at: string | null;
+    last_sync_status: "not_synced" | "queued" | "succeeded" | "failed";
+    last_sync_error_code: string | null;
+    updated_at: string;
+    connection: {
+      marketplace_key: string;
+      display_label: string | null;
+      status: string;
+    } | null;
+  }>;
+}>> {
+  const parsed = sellerProductDetailsInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { status: "error", message: "Identificador do produto inválido." };
+  }
+
+  const access = await getSellerCatalogAccess();
+  if (access.status !== "ready") return denied(access.status);
+
+  try {
+    const { data: product, error: productError } = await access.client
+      .from("seller_products")
+      .select("id, title, description, sku, brand, gtin, category_name, item_condition, status, weight_grams, length_mm, width_mm, height_mm, created_at, updated_at")
+      .eq("workspace_id", access.workspaceId)
+      .eq("id", parsed.data.productId)
+      .maybeSingle();
+
+    if (productError) {
+      return { status: "error", message: "Não foi possível consultar os detalhes do produto." };
+    }
+    if (!product) {
+      return { status: "error", message: "Produto não encontrado neste workspace." };
+    }
+
+    const { data: listings, error: listingsError } = await access.client
+      .from("seller_marketplace_listings")
+      .select("id, connection_id, external_product_id, external_listing_id, listing_title_override, listing_description_override, listing_status, price_amount, currency_code, available_quantity, last_synced_at, last_sync_status, last_sync_error_code, updated_at")
+      .eq("workspace_id", access.workspaceId)
+      .eq("seller_product_id", parsed.data.productId)
+      .order("updated_at", { ascending: false })
+      .limit(100);
+
+    if (listingsError || !listings) {
+      return { status: "error", message: "Não foi possível consultar os anúncios deste produto." };
+    }
+
+    const connectionIds = [...new Set(listings.map((listing) => listing.connection_id))];
+    let connections: Array<{
+      id: string;
+      marketplace_key: string;
+      display_label: string | null;
+      status: string;
+    }> = [];
+
+    if (connectionIds.length > 0) {
+      const { data, error } = await access.client
+        .from("marketplace_connections")
+        .select("id, marketplace_key, display_label, status")
+        .eq("workspace_id", access.workspaceId)
+        .in("id", connectionIds);
+
+      if (error || !data) {
+        return { status: "error", message: "Não foi possível consultar os canais deste produto." };
+      }
+      connections = data;
+    }
+
+    const connectionsById = new Map(connections.map((connection) => [connection.id, connection]));
+
+    return {
+      status: "success",
+      data: {
+        product,
+        listings: listings.map((listing) => ({
+          ...listing,
+          connection: connectionsById.get(listing.connection_id) ?? null
+        }))
+      }
+    };
+  } catch {
+    return { status: "error", message: "Não foi possível consultar os detalhes do produto." };
+  }
+}

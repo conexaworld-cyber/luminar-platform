@@ -35,3 +35,11 @@ test("catalog layout is usable on mobile without horizontal overflow", async ({ 
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(hasHorizontalOverflow).toBe(false);
 });
+
+test("product details route keeps workspace access fail-closed while Auth is disabled", async ({ page }) => {
+  await page.goto("/seller/products/20000000-0000-4000-8000-000000000002");
+  await expect(page.getByRole("heading", { name: "Detalhes do produto" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Detalhes indisponíveis" })).toBeVisible();
+  await expect(page.getByText("As operações do catálogo ainda não estão habilitadas.")).toBeVisible();
+  await expect(page.getByRole("status").getByRole("link", { name: "Voltar ao catálogo" })).toBeVisible();
+});

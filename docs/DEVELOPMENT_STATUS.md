@@ -1,6 +1,16 @@
 # Estado do desenvolvimento
 
-Atualizado em 2026-12-16.
+Atualizado em 2026-12-18.
+
+## Estado operacional atual
+
+- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_7HTGAwQWgRoyALvpzmHKmAfFCAYR`, commit `2a21452815abcf692fa989059103c6cb69a1dc19`; resposta HTTP 200 verificada.
+- PR #4 (autorização do Garimpo para bloquear analyst antes do rate limit) foi mesclado. Quality pós-merge #281 passou TypeScript, ESLint, 113 testes unitários, build, Chromium e E2E.
+- O release gate do Garimpo segue fechado; Auth e consentimento legal seguem desligados até SMTP, documentos legais vigentes, configuração e testes exigidos.
+- O catálogo Seller já possui operações server-side de leitura/criação/edição. O incremento de detalhes do produto e anúncios por marketplace está em desenvolvimento na branch `fix/affiliate-analyst-credit-authorization`; ainda não foi mesclado.
+- `pgmq` ainda não está instalado no Supabase hospedado; não há worker de sincronização ativo. A seleção e configuração do KMS/secret manager continuam pendentes antes de armazenar tokens OAuth.
+- Estratégia operacional de regressões, contratos, gates de CI, banco e deploy registrada em `docs/ENGINEERING_DELIVERY_STRATEGY.md`.
+
 
 ## Entregue no repositório
 

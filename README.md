@@ -37,6 +37,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Plano ECC — Catálogo de Produtos do Seller](docs/PLANS/FEATURE-SELLER-CATALOG.md)
 - [ADR-0009 — modelo canônico do Catálogo Seller](docs/ADR/0009-canonical-seller-catalog.md)
 - [Testes de banco e pgTAP](docs/DATABASE_TESTING.md)
+- [Estratégia de engenharia e entrega estável](docs/ENGINEERING_DELIVERY_STRATEGY.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Fluxo de autenticação](docs/AUTH_UX_FLOW.md)
 - [Integração Supabase Auth](docs/AUTH_INTEGRATION.md)
@@ -67,8 +68,8 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - Home e entradas para Seller/Afiliado implementadas.
 - Shell compartilhado para Seller e Afiliado implementado com navegação responsiva, alternância entre hubs e indicação da seção ativa.
 - Garimpo Shopee integrado ao shell do Afiliado, mantendo o estado explícito de conexão pendente.
-- Catálogo inicial do Seller em /seller/products, com busca por nome/SKU, filtros por marketplace e status, e estados vazios sem produtos de demonstração.
-- Modelo de dados canônico Seller versionado no branch: conexões sem tokens, produtos canônicos, anúncios por conexão e histórico de sincronização; RLS por membership ativa, leitura autenticada e escrita somente server-side. A migração ainda não foi aplicada ao Supabase live.
+- Catálogo Seller em /seller/products, com busca, filtros, cadastro/edição e rota de detalhes por produto; detalhes consultam anúncios e metadados de conexão do workspace sem dados demonstrativos.
+- Modelo canônico Seller com conexões sem tokens, produtos, anúncios por conexão e eventos append-only; consultas de detalhe usam a sessão autenticada, escopo de workspace e RLS.
 - Contratos Zod para produto e anúncio e testes unitários adicionados; teste pgTAP com 57 assertions versionado.
 - Workflow independente de migrações e pgTAP usa Supabase CLI 3.6.0 fixada, PostgreSQL local 17 e não acessa projetos hospedados.
 - Os hubs exibem explicitamente estados de prévia, conexão não configurada e módulos em desenvolvimento; não há métricas comerciais simuladas.
@@ -80,6 +81,6 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - SSR/Auth implementados atrás de LUMINAR_AUTH_ENABLED=false e LUMINAR_LEGAL_CONSENT_READY=false; SMTP e redirects ainda não foram configurados.
 - Cadastro exige duas confirmações independentes (Termos e ciência da Política); o registro é server-side e o Auth real segue bloqueado até revisão jurídica, SMTP e redirects.
 - Nenhum e-mail real foi enviado ou testado.
-- Nenhum deploy foi realizado nesta etapa.
+- Main publicada em produção pelo Vercel; commit atual de produção validado com resposta HTTP 200. Auth e chamadas comerciais do Garimpo permanecem bloqueados pelos release gates.
 
-**Deploy exige autorização expressa. O projeto legado permanece intocado.**
+**Deploys seguem os gates de qualidade e as autorizações operacionais vigentes. O projeto legado permanece intocado.**
