@@ -16,6 +16,8 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HubId } from "@/lib/marketplaces";
 import { WorkspaceSelector } from "@/components/workspace-selector";
+import { signOutAccount } from "@/app/actions/auth-session";
+import { getWorkspaceShellAccount } from "@/lib/supabase/workspace-account";
 
 type WorkspaceNavItem = {
   id: string;
@@ -138,7 +140,7 @@ function MobileNavigation({
   );
 }
 
-export function WorkspaceShell({
+export async function WorkspaceShell({
   hub,
   activeItem = "overview",
   children
@@ -148,6 +150,7 @@ export function WorkspaceShell({
   children: ReactNode;
 }) {
   const hubLabel = hub === "seller" ? "Luminar Seller" : "Luminar Afiliado";
+  const account = await getWorkspaceShellAccount();
 
   return (
     <div className="min-h-screen bg-[#f8f8fb] text-neutral-950">
@@ -203,13 +206,33 @@ export function WorkspaceShell({
               <span className="hidden rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-500 sm:inline-flex">
                 Modo de prévia
               </span>
-              <Link
-                href="/login"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-              >
-                Entrar
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </Link>
+{account ? (
+                <>
+                  <span
+                    className="hidden max-w-[180px] truncate rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-600 sm:inline-flex"
+                    title={account.displayName}
+                  >
+                    {account.displayName}
+                  </span>
+                  <form action={signOutAccount}>
+                    <button
+                      type="submit"
+                      aria-label="Sair da conta"
+                      className="inline-flex min-h-9 items-center rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                    >
+                      Sair
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                >
+                  Entrar
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+              )}
             </div>
           </div>
         </header>
