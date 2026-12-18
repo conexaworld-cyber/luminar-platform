@@ -25,7 +25,7 @@
 - [x] Exibir dados canônicos e anúncios por marketplace na rota `/seller/products/[productId]`, incluindo estado da conexão, preço/moeda, quantidade e última sincronização quando disponíveis.
 - [x] Exportar o catálogo Seller em CSV pt-BR com paginação server-side, isolamento por workspace, proteção contra fórmulas de planilha e limite explícito de volume.
 - [x] Aplicar busca por nome/SKU e filtro de status diretamente na consulta server-side da exportação CSV.
-- [ ] Importar CSV Seller com prévia, validação por linha, deduplicação de SKU e gravação atômica/idempotente em lote, após aprovação do pgTAP e aplicação da migration no ambiente.
+- [x] Implementar importação CSV Seller com prévia, validação por linha, deduplicação de SKU e gravação atômica/idempotente em lote. Código em produção; migration aplicada; gate de liberação permanece fechado até Auth/legal.
 - [x] Versionar no branch a fundação do modelo canônico, os contratos de entrada e as policies RLS do Catálogo Seller.
 - [ ] Implementar as operações server-side de catálogo e sincronização por APIs oficiais, com testes de contrato por conector.
 
@@ -39,7 +39,7 @@
 - [x] Aplicar e verificar provisionamento idempotente por auth.uid().
 - [x] Testar em transação o isolamento entre dois usuários e reverter os dados de teste.
 - [x] Versionar as seis migrações aplicadas e criar o teste pgTAP inicial.
-- [x] Versionar a migração proposta do Catálogo Seller e o teste pgTAP de tenancy/integridade no branch (não aplicados no banco live).
+- [x] Aplicar e validar no Supabase hospedado a migration atômica de importação CSV Seller, com RLS, grants mínimos e teste pgTAP.
 - [ ] Revisar e aplicar a migração do Catálogo Seller em banco de desenvolvimento isolado.
 - [ ] Automatizar pgTAP na CI com versão do Supabase CLI fixada.
 - [ ] Finalizar retenção/exclusão de dados.
@@ -54,7 +54,8 @@
 - [x] Criar workflow independente de migrações/pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL local 17.
 - [ ] Confirmar primeiro resultado verde da workflow de banco e tratar eventuais falhas do bootstrap/migrações.
 - [ ] Rever default privileges para supabase_admin; até lá, usar REVOKE/GRANT explícitos em cada migração.
-- [ ] Implementar autorização por hub e team membership.
+- [x] Implementar guard server-side dinâmico para sessão confirmada, aceite legal vigente, navegação de conta e saída local dos hubs Seller/Afiliado.
+- [ ] Implementar autorização completa por hub e team membership.
 
 ## Fase 5 — Billing, conexões e Garimpo
 
