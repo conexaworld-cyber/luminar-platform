@@ -163,7 +163,9 @@ function getFieldValue(row: string[], indexes: Map<keyof SellerProductInput, num
   return index === undefined ? undefined : row[index] ?? "";
 }
 
-export function parseSellerCatalogImportCsv(input: string): CsvReadResult extends { success: true; rows: string[] } ? never : SellerCatalogImportPreview | { error: string } {
+export type SellerCatalogImportParseResult = SellerCatalogImportPreview | { error: string };
+
+export function parseSellerCatalogImportCsv(input: string): SellerCatalogImportParseResult {
   if (input.length > MAX_FILE_CHARACTERS) {
     return { error: "O arquivo ultrapassa o limite de 1 MB." };
   }
