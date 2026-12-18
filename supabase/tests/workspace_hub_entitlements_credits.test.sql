@@ -91,8 +91,10 @@ select extensions.throws_ok(
 select extensions.throws_ok(
  $q$select public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000001');$q$,
  '42501','Hub action rate policy is not active','action without an active rate policy fails closed');
+reset role;
 insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
 values ('affiliate','affiliate.shopee.garimpo.search',1,2,60,true);
+set local role authenticated;
 select extensions.is(
  public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000001'),
  true,'first request consumes a rate-limit slot');
