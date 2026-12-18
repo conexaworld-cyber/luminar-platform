@@ -70,8 +70,7 @@ function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}
     return selectedWorkspaceId ? { value: selectedWorkspaceId } : undefined;
   });
   mocks.from.mockImplementation((table: string) => {
-    const data = (table === "user_legal_acceptances" ? acceptances : memberships)
-      as Array<Record<string, unknown>>;
+    const data = (table === "user_legal_acceptances" ? acceptances : memberships) as Array<Record<string, unknown>>;
     const filters: Array<{
       column: string;
       operator: "eq" | "in";
