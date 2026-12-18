@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(23);
+select extensions.plan(34);
 select extensions.ok(to_regclass('public.workspace_hub_entitlements') is not null, 'hub entitlement table exists');
 select extensions.ok(to_regclass('public.workspace_hub_credit_accounts') is not null, 'hub credit account table exists');
 select extensions.ok(to_regclass('public.workspace_hub_credit_reservations') is not null, 'hub credit reservation table exists');
@@ -34,6 +34,27 @@ select extensions.ok(
  and not has_table_privilege('service_role','public.workspace_hub_credit_ledger','DELETE'),
  'credit ledger is append-only for the service role');
 
+select extensions.ok(
+ to_regclass('public.workspace_hub_action_rate_policies') is not null
+ and to_regclass('public.workspace_hub_action_rate_buckets') is not null
+ and to_regclass('public.workspace_hub_action_rate_attempts') is not null,
+ 'rate policy, bucket and idempotency tables exist');
+select extensions.ok(
+ (select relrowsecurity from pg_class where oid='public.workspace_hub_action_rate_policies'::regclass)
+ and (select relrowsecurity from pg_class where oid='public.workspace_hub_action_rate_buckets'::regclass)
+ and (select relrowsecurity from pg_class where oid='public.workspace_hub_action_rate_attempts'::regclass),
+ 'all rate-limit tables have RLS enabled');
+select extensions.ok(
+ not has_table_privilege('authenticated','public.workspace_hub_action_rate_policies','SELECT')
+ and not has_table_privilege('authenticated','public.workspace_hub_action_rate_buckets','INSERT')
+ and not has_table_privilege('authenticated','public.workspace_hub_action_rate_attempts','SELECT')
+ and has_function_privilege('authenticated','public.consume_hub_action_rate_limit(uuid,text,text,uuid)','EXECUTE')
+ and not has_function_privilege('anon','public.consume_hub_action_rate_limit(uuid,text,text,uuid)','EXECUTE'),
+ 'rate-limit policies and counters are server-only');
+select extensions.ok(
+ not exists (select 1 from public.workspace_hub_action_rate_policies where is_active),
+ 'migration does not activate any rate-limit policy');
+
 insert into auth.users (id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
 values ('a1000000-0000-4000-8000-000000000071','authenticated','authenticated','credits-owner@example.invalid','',pg_catalog.now(),'{}'::jsonb,'{}'::jsonb,pg_catalog.now(),pg_catalog.now(),false,false);
 update public.legal_document_versions set status='published',is_current=true,published_at=pg_catalog.now()
@@ -66,6 +87,37 @@ select extensions.throws_ok(
 select extensions.throws_ok(
  $q$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'seller','affiliate.shopee.garimpo.search','no-entitlement');$q$,
  '42501','Hub entitlement is not active','hub without active entitlement cannot reserve credits');
+
+select extensions.throws_ok(
+ $q$select public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000001');$q$,
+ '42501','Hub action rate policy is not active','action without an active rate policy fails closed');
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
+values ('affiliate','affiliate.shopee.garimpo.search',1,2,60,true);
+select extensions.is(
+ public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000001'),
+ true,'first request consumes a rate-limit slot');
+select extensions.is(
+ public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000001'),
+ true,'repeated request ID is idempotent');
+select extensions.is(
+ public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000002'),
+ true,'second distinct request is allowed within the window');
+select extensions.is(
+ public.consume_hub_action_rate_limit(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','a2000000-0000-4000-8000-000000000003'),
+ false,'request above the configured limit is rejected');
+select extensions.is(
+ (select request_count from public.workspace_hub_action_rate_buckets
+  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid
+    and hub_key='affiliate' and action_key='affiliate.shopee.garimpo.search'
+    and user_id='a1000000-0000-4000-8000-000000000071'),
+ 2,'atomic bucket count never exceeds the configured maximum');
+select extensions.is(
+ (select count(*)::integer from public.workspace_hub_action_rate_attempts
+  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid
+    and hub_key='affiliate' and action_key='affiliate.shopee.garimpo.search'
+    and user_id='a1000000-0000-4000-8000-000000000071'),
+ 2,'only allowed requests are retained as idempotency records');
+
 select pg_catalog.set_config('luminar.test.credit_reservation',
  public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0001')::text,true);
 select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts

@@ -116,26 +116,43 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const parsed = searchSchema.safeParse(input);
   if (!parsed.success) return { status: "error", message: "Informe um termo de busca válido." };
 
-  // Release gate: keep external requests disabled until hub entitlement, plan/credit
-  // reservation, rate limiting and the authenticated provider contract are implemented.
+  // External calls remain disabled until release approval and the provider contract are verified.
   if (process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED !== "true") {
     return {
       status: "error",
-      message: "A busca oficial será liberada após a conclusão dos controles de plano, créditos e uso do hub Afiliado."
+      message: "A busca oficial será liberada após a validação final dos controles do hub Afiliado."
     };
   }
 
   const access = await authorizeAffiliateWorkspace();
   if (access.status !== "ready") return access;
 
-  const idempotencyKey = randomUUID();
+  const requestId = randomUUID();
+  const { data: rateAllowed, error: rateLimitError } = await access.client.rpc(
+    "consume_hub_action_rate_limit",
+    {
+      p_workspace_id: access.workspaceId,
+      p_hub_key: "affiliate",
+      p_action_key: "affiliate.shopee.garimpo.search",
+      p_request_id: requestId
+    }
+  );
+  if (rateLimitError || rateAllowed !== true) {
+    return {
+      status: "error",
+      message: rateLimitError
+        ? "A busca ainda não está liberada para este workspace. Os controles de uso precisam estar configurados."
+        : "Limite de buscas atingido. Aguarde antes de tentar novamente."
+    };
+  }
+
   const { data: reservationId, error: reservationError } = await access.client.rpc(
     "reserve_hub_action_credits",
     {
       p_workspace_id: access.workspaceId,
       p_hub_key: "affiliate",
       p_action_key: "affiliate.shopee.garimpo.search",
-      p_idempotency_key: idempotencyKey
+      p_idempotency_key: requestId
     }
   );
   if (reservationError || !reservationId) {
