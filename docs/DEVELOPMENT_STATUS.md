@@ -5,7 +5,7 @@ Atualizado em 2026-12-18.
 ## Atualização Auth — sessão e navegação dos hubs
 
 - Seller e Afiliado agora têm layouts explicitamente dinâmicos, evitando servir páginas de workspace estáticas quando o Auth for ativado.
-- Com Auth ligado, o shell valida a sessão no servidor via `getUser()`, exige usuário confirmado e aceite das versões legais atuais; sessão inválida expira localmente e redireciona ao login.
+- Com Auth ligado, os layouts de servidor dos hubs validam a sessão via `getUser()`, exigem usuário confirmado e aceite das versões legais atuais; sessão inválida expira localmente e redireciona ao login.
 - A barra do workspace apresenta conta e ação Sair somente para uma sessão real. O logout revoga apenas a sessão do navegador atual (`scope: local`).
 - Com Auth desligado, o modo de prévia continua público e exibe Entrar; não mostra conta ou ação de logout fictícia.
 - Testes unitários e E2E adicionados para sessão, aceite legal, logout local, estado de prévia e mensagem de sessão encerrada. Auth/consentimento continuam desligados.
@@ -81,7 +81,7 @@ Atualizado em 2026-12-18.
 
 - Habilitação real do Auth hospedado e envio de e-mails.
 - Persistência auditável de aceitação de termos/privacidade.
-- Sign-out e UI de conta/perfil.
+- Perfil editável e gestão de dados da conta.
 - Teams e políticas RLS para múltiplos membros.
 - KMS/secret manager e credenciais marketplace cifradas.
 - Conexões oficiais com marketplaces.
