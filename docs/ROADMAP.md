@@ -41,7 +41,7 @@
 - [x] Versionar as seis migrações aplicadas e criar o teste pgTAP inicial.
 - [x] Aplicar e validar no Supabase hospedado a migration atômica de importação CSV Seller, com RLS, grants mínimos e teste pgTAP.
 - [ ] Revisar e aplicar a migração do Catálogo Seller em banco de desenvolvimento isolado.
-- [ ] Automatizar pgTAP na CI com versão do Supabase CLI fixada.
+- [x] Automatizar pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL 17; Database Tests #67–#70 concluídas com sucesso em reconstrução local completa.
 - [ ] Finalizar retenção/exclusão de dados.
 - [ ] Selecionar KMS/secret manager.
 
@@ -54,7 +54,7 @@
 - [x] Integrar confirmação de e-mail, recuperação, sessão e logout local ao frontend atrás das flags de liberação; testes reais com caixa de e-mail permanecem pendentes.
 - [x] Ligar callback de confirmação legalmente validado ao provisionamento idempotente do workspace; validar o fluxo real depois da configuração hospedada.
 - [x] Criar workflow independente de migrações/pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL local 17.
-- [x] Confirmar execução verde da workflow local de migrations e pgTAP (Database Tests #67 e #68).
+- [x] Confirmar execução verde da workflow local de migrations e pgTAP (Database Tests #67–#70, incluindo validação pós-merge).
 - [ ] Rever default privileges para supabase_admin; até lá, usar REVOKE/GRANT explícitos em cada migração.
 - [x] Implementar guard server-side dinâmico para sessão confirmada, aceite legal vigente, navegação de conta e saída local dos hubs Seller/Afiliado.
 - [ ] Implementar autorização completa por hub e team membership.
