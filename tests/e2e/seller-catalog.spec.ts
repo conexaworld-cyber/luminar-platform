@@ -41,5 +41,5 @@ test("product details route keeps workspace access fail-closed while Auth is dis
   await expect(page.getByRole("heading", { name: "Detalhes do produto" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Detalhes indisponíveis" })).toBeVisible();
   await expect(page.getByText("As operações do catálogo ainda não estão habilitadas.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Voltar ao catálogo" })).toBeVisible();
+  await expect(page.getByRole("status").getByRole("link", { name: "Voltar ao catálogo" })).toBeVisible();
 });
