@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -17,7 +19,7 @@ import type { ReactNode } from "react";
 import type { HubId } from "@/lib/marketplaces";
 import { WorkspaceSelector } from "@/components/workspace-selector";
 import { signOutAccount } from "@/app/actions/auth-session";
-import { getWorkspaceShellAccount } from "@/lib/supabase/workspace-account";
+import { useWorkspaceShellAccount } from "@/components/workspace-session-provider";
 
 type WorkspaceNavItem = {
   id: string;
@@ -140,7 +142,7 @@ function MobileNavigation({
   );
 }
 
-export async function WorkspaceShell({
+export function WorkspaceShell({
   hub,
   activeItem = "overview",
   children
@@ -150,7 +152,7 @@ export async function WorkspaceShell({
   children: ReactNode;
 }) {
   const hubLabel = hub === "seller" ? "Luminar Seller" : "Luminar Afiliado";
-  const account = await getWorkspaceShellAccount();
+  const account = useWorkspaceShellAccount();
 
   return (
     <div className="min-h-screen bg-[#f8f8fb] text-neutral-950">
