@@ -91,10 +91,13 @@ begin
     raise exception using errcode = '22023', message = 'An import batch must contain between 1 and 250 products';
   end if;
 
-  -- Serialize retries of the same file in the same workspace before checking
-  -- either unique key. Different files/workspaces can still import concurrently.
+  -- Lock the request key and content fingerprint in a consistent order.
+  -- This serializes both retry styles while unrelated imports remain concurrent.
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(v_access.workspace_id::text || ':' || p_source_sha256, 0)
+    pg_catalog.hashtextextended(v_access.workspace_id::text || ':key:' || p_idempotency_key, 0)
+  );
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_access.workspace_id::text || ':sha:' || p_source_sha256, 0)
   );
 
   select b.* into v_batch
