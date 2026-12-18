@@ -30,14 +30,16 @@ const navigation: Record<HubId, WorkspaceNavItem[]> = {
     { id: "marketplaces", label: "Marketplaces", href: "/seller#marketplaces", icon: Store },
     { id: "products", label: "Produtos", href: "/seller/products", icon: Package },
     { id: "orders", label: "Pedidos", href: "/seller#orders", icon: ShoppingCart },
-    { id: "intelligence", label: "Inteligência", href: "/seller#intelligence", icon: BarChart3 }
+    { id: "intelligence", label: "Inteligência", href: "/seller#intelligence", icon: BarChart3 },
+    { id: "credits", label: "Créditos", href: "/seller/credits", icon: Wallet }
   ],
   affiliate: [
     { id: "overview", label: "Visão geral", href: "/affiliate#overview", icon: Home },
     { id: "marketplaces", label: "Marketplaces", href: "/affiliate#marketplaces", icon: Store },
     { id: "garimpo", label: "Garimpo Shopee", href: "/affiliate/shopee/garimpo", icon: Layers3 },
     { id: "campaigns", label: "Campanhas", href: "/affiliate#campaigns", icon: Wallet },
-    { id: "content", label: "Conteúdo", href: "/affiliate#content", icon: Image }
+    { id: "content", label: "Conteúdo", href: "/affiliate#content", icon: Image },
+    { id: "credits", label: "Créditos", href: "/affiliate/credits", icon: Wallet }
   ]
 };
 
