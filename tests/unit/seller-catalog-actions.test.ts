@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSellerCatalogAccess: vi.fn(),
   getSellerCatalogWorkspaceOptions: vi.fn(),
+  isSellerCatalogCsvImportEnabled: vi.fn(),
   cookieSet: vi.fn()
 }));
 
@@ -12,12 +13,18 @@ vi.mock("@/lib/seller-catalog-access", () => ({
   SELLER_WORKSPACE_COOKIE: "luminar_seller_workspace"
 }));
 
+vi.mock("@/lib/supabase/config", () => ({
+  isSellerCatalogCsvImportEnabled: mocks.isSellerCatalogCsvImportEnabled
+}));
+
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ set: mocks.cookieSet }))
 }));
 
 import {
   createSellerProduct,
+  getSellerCatalogCsvImportEnabled,
+  importSellerProducts,
   listSellerProducts,
   selectSellerWorkspace,
   updateSellerProduct
@@ -47,6 +54,7 @@ function ready(role: "owner" | "admin" | "member" | "analyst" = "member") {
 describe("Seller catalog server actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.isSellerCatalogCsvImportEnabled.mockReturnValue(false);
   });
 
   it("rejects malformed create payloads before resolving privileged access", async () => {
@@ -136,6 +144,117 @@ describe("Seller catalog server actions", () => {
     expect(result).toEqual({ status: "success", data: [{ id: productId }] });
     expect(query.eq).toHaveBeenCalledWith("workspace_id", workspaceId);
     expect(query.limit).toHaveBeenCalledWith(500);
+  });
+
+  it("keeps CSV import disabled by default and exposes the server release gate", async () => {
+    mocks.isSellerCatalogCsvImportEnabled.mockReturnValue(false);
+    await expect(getSellerCatalogCsvImportEnabled()).resolves.toBe(false);
+
+    const result = await importSellerProducts({
+      idempotencyKey: "30000000-0000-4000-8000-000000000003",
+      products: [{ title: "Produto de teste", sku: "CSV-001" }]
+    });
+
+    expect(result).toEqual({
+      status: "error",
+      message: "A importação CSV ainda não está habilitada neste ambiente."
+    });
+    expect(mocks.getSellerCatalogAccess).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed import payloads before authorization", async () => {
+    mocks.isSellerCatalogCsvImportEnabled.mockReturnValue(true);
+
+    const result = await importSellerProducts({
+      idempotencyKey: "not-a-uuid",
+      products: []
+    });
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Revise as linhas da planilha antes de importar."
+    });
+    expect(mocks.getSellerCatalogAccess).not.toHaveBeenCalled();
+  });
+
+  it("denies analyst imports before invoking the database RPC", async () => {
+    mocks.isSellerCatalogCsvImportEnabled.mockReturnValue(true);
+    const { rpc } = ready("analyst");
+
+    const result = await importSellerProducts({
+      idempotencyKey: "30000000-0000-4000-8000-000000000003",
+      products: [{ title: "Produto de teste", sku: "CSV-001" }]
+    });
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Seu perfil tem permissão somente para leitura."
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("sends a validated batch, workspace and deterministic source fingerprint to the atomic RPC", async () => {
+    mocks.isSellerCatalogCsvImportEnabled.mockReturnValue(true);
+    const { rpc } = ready();
+    const batchId = "40000000-0000-4000-8000-000000000004";
+    rpc.mockResolvedValue({
+      data: {
+        batchId,
+        importedCount: 1,
+        skippedCount: 0,
+        replayed: false
+      },
+      error: null
+    });
+
+    const result = await importSellerProducts({
+      idempotencyKey: "30000000-0000-4000-8000-000000000003",
+      products: [{ title: "Produto de teste", sku: "CSV-001" }]
+    });
+
+    expect(result).toEqual({
+      status: "success",
+      data: {
+        batchId,
+        importedCount: 1,
+        skippedCount: 0,
+        replayed: false
+      }
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const [functionName, args] = rpc.mock.calls[0];
+    expect(functionName).toBe("import_seller_products");
+    expect(args.p_workspace_id).toBe(workspaceId);
+    expect(args.p_idempotency_key).toBe("30000000-0000-4000-8000-000000000003");
+    expect(args.p_source_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(args.p_products).toEqual([{
+      title: "Produto de teste",
+      sku: "CSV-001",
+      itemCondition: "new",
+      status: "draft"
+    }]);
+  });
+
+  it("does not treat an RPC failure or malformed receipt as a successful import", async () => {
+    mocks.isSellerCatalogCsvImportEnabled.mockReturnValue(true);
+    const { rpc } = ready();
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "08006" } });
+
+    const payload = {
+      idempotencyKey: "30000000-0000-4000-8000-000000000003",
+      products: [{ title: "Produto de teste", sku: "CSV-001" }]
+    };
+
+    await expect(importSellerProducts(payload)).resolves.toEqual({
+      status: "error",
+      message: "Não foi possível importar a planilha. Nenhum lote parcial foi confirmado."
+    });
+
+    rpc.mockResolvedValueOnce({ data: { importedCount: 1 }, error: null });
+    await expect(importSellerProducts(payload)).resolves.toEqual({
+      status: "error",
+      message: "O resultado da importação não retornou no formato esperado."
+    });
   });
 
   it("validates workspace selection before writing the HttpOnly cookie", async () => {
