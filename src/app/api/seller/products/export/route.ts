@@ -1,5 +1,5 @@
 import { getSellerCatalogAccess } from "@/lib/seller-catalog-access";
-import { serializeSellerCatalogCsv, type SellerCatalogExportRow } from "@/lib/seller-catalog-export";
+import { serializeSellerCatalogCsv, sellerCatalogExportRowSchema, type SellerCatalogExportRow } from "@/lib/seller-catalog-export";
 
 const PAGE_SIZE = 500;
 const MAX_EXPORT_ROWS = 5_000;
@@ -65,7 +65,18 @@ export async function GET() {
         });
       }
 
-      products.push(...data as SellerCatalogExportRow[]);
+      const parsedPage = sellerCatalogExportRowSchema.array().safeParse(data as unknown);
+      if (!parsedPage.success) {
+        return new Response("Os dados do catálogo não estão no formato esperado para exportação.", {
+          status: 503,
+          headers: {
+            "content-type": "text/plain; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff"
+          }
+        });
+      }
+      products.push(...parsedPage.data);
       if (products.length > MAX_EXPORT_ROWS) {
         return new Response("O catálogo excede o limite de 5.000 produtos por exportação. Aplique filtros e tente novamente.", {
           status: 413,
