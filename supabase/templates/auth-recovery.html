@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Recuperação de acesso — Luminar</title>
+  </head>
+  <body style="margin:0;padding:32px 16px;background:#f7f7fa;font-family:Arial,Helvetica,sans-serif;color:#171717;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;border-collapse:collapse;background:#ffffff;border:1px solid #e8e7ec;border-radius:14px;">
+      <tr>
+        <td style="padding:32px 32px 12px;">
+          <div style="font-size:28px;font-weight:700;letter-spacing:-2px;">luminar<span style="color:#6558d3;">.</span></div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 32px 8px;">
+          <h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:650;">Redefina sua senha</h1>
+          <p style="margin:0;color:#62616a;font-size:14px;line-height:1.7;">Recebemos uma solicitação para recuperar o acesso à sua conta Luminar. Se foi você, continue pelo botão abaixo.</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px 32px;">
+          <a href="{{ .SiteURL }}/auth/email-link?confirmation_url={{ .ConfirmationURL }}" style="display:inline-block;padding:14px 20px;border-radius:8px;background:#6558d3;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;">Continuar recuperação</a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0 32px 28px;">
+          <p style="margin:0;color:#777680;font-size:12px;line-height:1.65;">A senha não será alterada apenas ao abrir esta mensagem. Na página seguinte, você precisará clicar para continuar. Se não solicitou a recuperação, ignore este e-mail; sua senha atual permanece inalterada.</p>
+        </td>
+      </tr>
+    </table>
+    <p style="max-width:560px;margin:16px auto 0;color:#8a8991;font-size:11px;line-height:1.6;text-align:center;">Mensagem automática de segurança da Luminar. Não responda a este e-mail.</p>
+  </body>
+</html>
