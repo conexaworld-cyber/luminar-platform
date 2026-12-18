@@ -226,7 +226,7 @@ export function SellerCatalogPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-              {!loadError ? (
+              {!loading && !loadError ? (
                 <Link
                   href="/api/seller/products/export"
                   prefetch={false}
