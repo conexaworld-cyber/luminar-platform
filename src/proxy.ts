@@ -4,12 +4,22 @@ import { getSupabasePublicConfig, isAuthFeatureEnabled } from "@/lib/supabase/co
 
 export async function proxy(request: NextRequest) {
   const config = getSupabasePublicConfig();
+  const isSensitiveEmailLink = request.nextUrl.pathname === "/auth/email-link";
 
-  if (!isAuthFeatureEnabled() || !config) {
-    return NextResponse.next({ request });
+  function createResponse() {
+    const response = NextResponse.next({ request });
+    if (isSensitiveEmailLink) {
+      response.headers.set("Cache-Control", "private, no-store");
+      response.headers.set("Referrer-Policy", "no-referrer");
+    }
+    return response;
   }
 
-  let supabaseResponse = NextResponse.next({ request });
+  let supabaseResponse = createResponse();
+
+  if (!isAuthFeatureEnabled() || !config) {
+    return supabaseResponse;
+  }
 
   const supabase = createServerClient(config.url, config.publishableKey, {
     cookies: {
@@ -19,7 +29,7 @@ export async function proxy(request: NextRequest) {
       setAll(cookiesToSet, responseHeaders) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
 
-        supabaseResponse = NextResponse.next({ request });
+        supabaseResponse = createResponse();
 
         cookiesToSet.forEach(({ name, value, options }) => {
           supabaseResponse.cookies.set(name, value, options);
