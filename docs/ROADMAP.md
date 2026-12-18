@@ -21,6 +21,8 @@
 - [x] Integrar a rota do Garimpo Shopee ao shell compartilhado do Afiliado.
 - [x] Indicar a seção ativa na navegação desktop e mobile.
 - [x] Criar a primeira versão do Catálogo de Produtos do Seller com busca, filtros e estados vazios.
+- [x] Criar consulta server-side de detalhes do produto, escopada ao workspace selecionado e protegida pelo RLS da sessão autenticada.
+- [x] Exibir dados canônicos e anúncios por marketplace na rota `/seller/products/[productId]`, incluindo estado da conexão, preço/moeda, quantidade e última sincronização quando disponíveis.
 - [x] Versionar no branch a fundação do modelo canônico, os contratos de entrada e as policies RLS do Catálogo Seller.
 - [ ] Implementar as operações server-side de catálogo e sincronização por APIs oficiais, com testes de contrato por conector.
 
