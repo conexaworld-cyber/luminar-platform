@@ -2,14 +2,24 @@
 
 Atualizado em 2026-12-18.
 
+## Atualização Auth — sessão e navegação dos hubs
+
+- Seller e Afiliado agora têm layouts explicitamente dinâmicos, evitando servir páginas de workspace estáticas quando o Auth for ativado.
+- Com Auth ligado, o shell valida a sessão no servidor via `getUser()`, exige usuário confirmado e aceite das versões legais atuais; sessão inválida expira localmente e redireciona ao login.
+- A barra do workspace apresenta conta e ação Sair somente para uma sessão real. O logout revoga apenas a sessão do navegador atual (`scope: local`).
+- Com Auth desligado, o modo de prévia continua público e exibe Entrar; não mostra conta ou ação de logout fictícia.
+- Testes unitários e E2E adicionados para sessão, aceite legal, logout local, estado de prévia e mensagem de sessão encerrada. Auth/consentimento continuam desligados.
+
+
+
 ## Estado operacional atual
 
-- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_4P69JqjyumU6A2qb2FCh3zfQqirK`, commit `c06ddcda5c094f838f9cc7d00f64e7d13e40db3a`; deployment READY. Smoke test: catálogo e detalhes HTTP 200; exportação com e sem filtros permanece bloqueada em HTTP 403 enquanto Auth estiver desligado.
-- PRs #4 (autorização do Garimpo), #5 (detalhes Seller), #6 (exportação CSV) e #7 (exportação filtrada) foram mesclados. Qualities pré-merge #280, #283, #290 e #292 foram aprovadas; Quality pós-merge #293 também concluiu TypeScript, ESLint, unit, build, Chromium e E2E.
+- Produção publicada em `https://luminar-platform-app.vercel.app`, deployment Vercel `dpl_HjLFrYUTKk9JLzoY9BZVe6DUr8mJ`, commit `0c1730835e3496935c2d0af4fefa9b267d5c3c4d`; deployment READY. Smoke test mais recente do catálogo: HTTP 200.
+- PRs #4 a #9 foram mesclados, incluindo detalhes Seller, exportação/importação CSV e alinhamento do histórico de migrations. Quality #297/#298 e Database Tests #67/#68 foram aprovados para a sincronização da migration.
 - O release gate do Garimpo segue fechado; Auth e consentimento legal seguem desligados até SMTP, documentos legais vigentes, configuração e testes exigidos.
 - Catálogo Seller em produção: listagem, cadastro/edição server-side e detalhes do produto com anúncios por marketplace, sempre pelo workspace autenticado e RLS.
 - Exportação CSV do catálogo está em produção: paginação, limite de 5.000 produtos, proteção contra fórmulas de planilha e filtros por nome/SKU/status aplicados no servidor.
-- Importação CSV Seller está em desenvolvimento na branch `fix/affiliate-analyst-credit-authorization`: parser/preview, Server Action com gate fechado e migration/RPC atômica e idempotente com pgTAP. Ainda não foi mesclada, não foi aplicada ao Supabase hospedado e `LUMINAR_SELLER_CSV_IMPORT_RELEASED` permanece não configurada/false por padrão.
+- Importação CSV Seller: parser/preview, Server Action e RPC atômica/idempotente estão mesclados e publicados. A migration `20261218193423_add_atomic_seller_catalog_import.sql` está aplicada no Supabase hospedado e alinhada ao histórico Git. O botão permanece oculto e `LUMINAR_SELLER_CSV_IMPORT_RELEASED` permanece desligada até Auth/legal.
 - `pgmq` ainda não está instalado no Supabase hospedado; não há worker de sincronização ativo. A seleção e configuração do KMS/secret manager continuam pendentes antes de armazenar tokens OAuth.
 - Estratégia operacional de regressões, contratos, gates de CI, banco e deploy registrada em `docs/ENGINEERING_DELIVERY_STRATEGY.md`.
 
