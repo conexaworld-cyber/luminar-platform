@@ -246,7 +246,8 @@ export function parseSellerCatalogImportCsv(input: string): SellerCatalogImportP
       continue;
     }
 
-    const normalizedSku = result.data.sku?.toLocaleUpperCase("pt-BR");
+    // Match the database's unique SKU constraint exactly (case-sensitive). 
+    const normalizedSku = result.data.sku;
     if (normalizedSku && seenSkus.has(normalizedSku)) {
       warnings.push({
         rowNumber,
