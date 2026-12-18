@@ -102,8 +102,8 @@ async function authorizeAffiliateWorkspace(): Promise<
 
     const selectedId = workspaceId ?? memberships[0]?.workspace_id;
     const membership = memberships.find((item) => item.workspace_id === selectedId);
-    if (!membership || !["owner", "admin", "member", "analyst"].includes(membership.role)) {
-      return { status: "error", message: "Você não tem acesso ativo a este workspace." };
+    if (!membership || !["owner", "admin", "member"].includes(membership.role)) {
+      return { status: "error", message: "Você não tem permissão para executar ações que consomem créditos neste workspace." };
     }
 
     return { status: "ready", workspaceId: selectedId, client };
