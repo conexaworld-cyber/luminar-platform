@@ -111,6 +111,13 @@ select extensions.is(
   'one minimal idempotency receipt is stored for the batch'
 );
 
+select extensions.is(
+  (select count(*)::integer from public.seller_catalog_import_batches
+   where workspace_id = current_setting('luminar.test.import_workspace_a')::uuid),
+  1,
+  'active workspace member can read the import receipt metadata'
+);
+
 select pg_catalog.set_config(
   'luminar.test.import_replay',
   public.import_seller_products(
@@ -155,6 +162,15 @@ select extensions.is(
    where workspace_id = current_setting('luminar.test.import_workspace_a')::uuid),
   2,
   'idempotent replay does not create duplicate products'
+);
+
+select extensions.ok(
+  (select count(*) = 1 from public.seller_catalog_import_batches
+   where workspace_id = current_setting('luminar.test.import_workspace_a')::uuid)
+  and
+  (select count(*) = 2 from public.seller_products
+   where workspace_id = current_setting('luminar.test.import_workspace_a')::uuid),
+  'same-content retry does not create another receipt or product rows'
 );
 
 select extensions.throws_ok(
@@ -254,7 +270,7 @@ select extensions.throws_ok(
     'import-too-many-rows-0001',
     pg_catalog.repeat('2', 64),
     (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('title', 'Produto de teste', 'sku', 'BULK-' || n::text))
-     from pg_catalog.generate_series(1, 251) as n)
+     from pg_catalog.generate_series(1, 251) as gs(n))
   );$$,
   '22023',
   'An import batch must contain between 1 and 250 products',
@@ -271,7 +287,7 @@ select extensions.throws_ok(
     1,0,auth.uid()
   );$$,
   '42501',
-  null,
+  'permission denied for table seller_catalog_import_batches',
   'authenticated browser cannot insert import receipts directly'
 );
 
