@@ -335,8 +335,17 @@ export function SellerCatalogPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setImportOpen((open) => !open);
-                    setImportFeedback("");
+                    if (importOpen) {
+                      setImportOpen(false);
+                      setImportPreview(null);
+                      setImportFileName("");
+                      setImportError("");
+                      setImportFeedback("");
+                      setImportIdempotencyKey("");
+                    } else {
+                      setImportOpen(true);
+                      setImportFeedback("");
+                    }
                   }}
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm font-semibold text-neutral-700 transition-colors hover:border-violet-200 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
                 >
@@ -396,7 +405,9 @@ export function SellerCatalogPage() {
                 onClick={() => {
                   setImportOpen(false);
                   setImportPreview(null);
+                  setImportFileName("");
                   setImportError("");
+                  setImportFeedback("");
                   setImportIdempotencyKey("");
                 }}
                 aria-label="Fechar importação CSV"
