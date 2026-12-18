@@ -14,8 +14,10 @@ Configure em Supabase → Authentication → SMTP Settings:
 - Port: `465` (TLS implícito)
 - Username: `resend`
 - Password: uma API key do Resend com permissão `sending_access`, restrita ao domínio `mail.shiqi.com.br`.
-- Sender email: endereço escolhido dentro de `mail.shiqi.com.br` (sugestão operacional: `no-reply@mail.shiqi.com.br`; confirmar antes de salvar).
+- Sender email: endereço real e monitorado dentro de `mail.shiqi.com.br` (definir o endereço antes de salvar; não usar um remetente sem monitoramento).
 - Sender name: `Luminar`.
+- Subject signup: `Confirme seu endereço de e-mail — Luminar`.
+- Subject recovery: `Redefina sua senha — Luminar`.
 
 A senha SMTP é a API key. Não a grave no Git, em variáveis `NEXT_PUBLIC_*`, em logs ou em mensagens. A chave deve ser armazenada somente no cofre de credenciais do Supabase. Não foi criada uma nova chave nesta etapa.
 
