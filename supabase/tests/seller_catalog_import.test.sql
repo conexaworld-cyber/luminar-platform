@@ -233,8 +233,8 @@ select extensions.throws_ok(
 select extensions.is(
   (select count(*)::integer from public.seller_catalog_import_batches
    where workspace_id = current_setting('luminar.test.import_workspace_a')::uuid),
-  1,
-  'active analyst membership cannot see another workspace import receipts'
+  0,
+  'analyst cannot read import receipts from another workspace'
 );
 
 select pg_catalog.set_config('request.jwt.claim.sub', 'c3000000-0000-4000-8000-000000000043', true);
