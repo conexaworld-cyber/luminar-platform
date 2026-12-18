@@ -65,13 +65,14 @@ describe("GET /api/seller/products/export", () => {
     }));
 
     const response = await GET();
-    const csv = await response.text();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const csv = new TextDecoder().decode(bytes.slice(3));
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/csv");
     expect(response.headers.get("content-disposition")).toContain("attachment");
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
     expect(csv).toContain("Camiseta básica");
     expect(csv).toContain("CAM-001");
     expect(from).toHaveBeenCalledWith("seller_products");
