@@ -1,7 +1,7 @@
 -- Atomic Seller catalog CSV imports.
 -- The browser sends a validated batch; PostgreSQL rechecks authorization,
 -- validates every row, inserts the batch in one transaction and records
--- an idempotency receipt. The migration is CI/local first, not remote-applied.
+-- an idempotency receipt. Release flags remain independently controlled.
 
 create table public.seller_catalog_import_batches (
   id uuid primary key default gen_random_uuid(),
