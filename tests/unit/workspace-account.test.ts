@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   })
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/supabase/config", () => ({ isAuthFeatureEnabled: mocks.authEnabled }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: mocks.createClient }));
