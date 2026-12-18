@@ -17,23 +17,11 @@ export type WorkspaceShellAccount = {
 export async function getWorkspaceShellAccount(): Promise<WorkspaceShellAccount | null> {
   if (!isAuthFeatureEnabled()) return null;
 
-  let supabase;
-  try {
-    supabase = await createSupabaseServerClient();
-  } catch {
-    redirect("/login?auth=unavailable");
-  }
-
+  const supabase = await createSupabaseServerClient().catch(() => null);
   if (!supabase) redirect("/login?auth=unavailable");
 
-  let authResult;
-  try {
-    authResult = await supabase.auth.getUser();
-  } catch {
-    redirect("/login?auth=unavailable");
-  }
-
-  if (authResult.error) redirect("/login?auth=unavailable");
+  const authResult = await supabase.auth.getUser().catch(() => null);
+  if (!authResult || authResult.error) redirect("/login?auth=unavailable");
 
   const user = authResult.data.user;
   if (!user?.email_confirmed_at) {
