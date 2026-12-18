@@ -9,16 +9,8 @@ export async function signOutAccount(): Promise<void> {
     redirect("/login?auth=disabled");
   }
 
-  let supabase;
-  try {
-    supabase = await createSupabaseServerClient();
-  } catch {
-    redirect("/login?auth=unavailable");
-  }
-
-  if (!supabase) {
-    redirect("/login?auth=unavailable");
-  }
+  const supabase = await createSupabaseServerClient().catch(() => null);
+  if (!supabase) redirect("/login?auth=unavailable");
 
   let failed = false;
   try {
