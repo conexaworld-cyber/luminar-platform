@@ -31,8 +31,8 @@ export type NormalizedAffiliateOffer = {
     imageUrl: string | null;
   };
   shop: {
-    externalId: string;
-    name: string;
+    externalId: string | null;
+    name: string | null;
     type: number | null;
   };
   pricing: {
