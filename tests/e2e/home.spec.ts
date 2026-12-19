@@ -15,7 +15,7 @@ test("visitor can enter the Seller hub and return to the hub selector", async ({
   await page.getByRole("link", { name: "Entrar no Seller" }).click();
   await expect(page.getByRole("heading", { name: "Luminar Seller" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
-  await expect(page.getByText("Shopee")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shopee", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Luminar, página inicial" }).first().click();
   await expect(page.getByRole("heading", { name: /Seu próximo passo começa com mais clareza/ })).toBeVisible();
 });
