@@ -25,6 +25,7 @@ test("visitor can enter the Affiliate hub", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
   await expect(page.getByText("API oficial em validação")).toBeVisible();
   await expect(page.getByText("Em breve")).toHaveCount(4);
+  await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Amazon|Mercado Livre|SHEIN|AliExpress/ })).toHaveCount(0);
 });
 
