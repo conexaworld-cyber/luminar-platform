@@ -255,3 +255,11 @@ Atualizado em 2026-12-19.
 - SHEIN Brasil: old program is closed; new affiliate platform requires fresh registration. No public API reference for the new Brazil platform was verified.
 - AliExpress: public legacy Affiliate API documentation is marked deprecated; replacement and app permissions remain unverified.
 - The normalized offer contract now distinguishes `official_api`, `approved_partner_api` and `manual` source channels.
+
+
+## Matriz operacional de conectores na interface
+
+- O catálogo `src/lib/marketplaces.ts` agora mantém estados distintos `seller` e `affiliate` por marketplace.
+- O Hub Overview apresenta status e próximo caminho conforme a disponibilidade brasileira verificada, sem inferir que uma API Seller habilita Affiliate ou vice-versa.
+- Shopee Affiliate permanece em validação; Amazon exige elegibilidade da conta; Mercado Livre indica ausência de API pública Affiliate; SHEIN aponta para a central nativa; AliExpress aguarda confirmação de API substituta.
+- Todos os cinco conectores Seller permanecem explicitamente não conectados e sujeitos à autorização própria.
