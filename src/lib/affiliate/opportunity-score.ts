@@ -34,7 +34,7 @@ const METRICS: Array<{
   ceiling: number;
 }> = [
   { key: "commissionRate", label: "Comissão", weight: 30, ceiling: 20 },
-  { key: "sales", label: "Vendas no período informado pela Shopee", weight: 35, ceiling: 1_000 },
+  { key: "sales", label: "Vendas reportadas pela Shopee (janela em validação)", weight: 35, ceiling: 1_000 },
   { key: "ratingStar", label: "Avaliação", weight: 25, ceiling: 5 },
   { key: "priceDiscountRate", label: "Desconto", weight: 10, ceiling: 50 }
 ];
@@ -54,9 +54,10 @@ function parseMetric(value: number | string | null | undefined): number | null {
 
 /**
  * Deterministic, explainable v1 heuristic.
- * Commission is interpreted as percentage points; sales uses the provider's
- * reported period; no currency conversion or competitor-count inference occurs.
- * Missing metrics are excluded and the available weights are normalized to 100.
+ * Commission is interpreted as percentage points; the measurement window and
+ * semantics of the reported sales field are not yet confirmed. No currency
+ * conversion or competitor-count inference occurs. Missing metrics are excluded;
+ * a score is withheld below 55% signal coverage to avoid false precision.
  */
 export function scoreShopeeAffiliateOpportunity(
   product: ShopeeOpportunityInput
@@ -84,7 +85,7 @@ export function scoreShopeeAffiliateOpportunity(
   }
 
   const score =
-    availableWeight === 0
+    availableWeight < 55
       ? null
       : Math.round((earnedPoints / availableWeight) * 100);
 
