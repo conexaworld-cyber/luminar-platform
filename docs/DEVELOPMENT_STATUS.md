@@ -243,3 +243,13 @@ Atualizado em 2026-12-19.
 - Preço/comissão não recebem moeda presumida; rating não recebe escala presumida; período de vendas é preservado como intervalo reportado, sem ser chamado de mensal; concorrência permanece explicitamente ausente na consulta atual.
 - A Server Action inclui o contrato normalizado em cada resultado, preservando o fluxo atual de rate limit, reserva e settlement.
 - Esta branch é empilhada sobre a PR #18 e não deve ser mesclada antes dela.
+
+
+## Affiliate marketplace readiness review — 2026-12-19
+
+- Added `docs/MULTIMARKETPLACE_AFFILIATE_AVAILABILITY.md` with official-source evidence and a realistic Brazil integration order.
+- Amazon Brasil: target adapter is Creators API (OAuth 2.0), conditional on Associates enrollment, final approval and the published qualifying-sales requirement.
+- Mercado Livre: official developer documentation states affiliate APIs are not currently available.
+- SHEIN Brasil: old program is closed; new affiliate platform requires fresh registration. No public API reference for the new Brazil platform was verified.
+- AliExpress: public legacy Affiliate API documentation is marked deprecated; replacement and app permissions remain unverified.
+- The normalized offer contract now distinguishes `official_api`, `approved_partner_api` and `manual` source channels.
