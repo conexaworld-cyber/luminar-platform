@@ -207,3 +207,14 @@ Atualizado em 2026-12-18.
 - Criado score determinístico v1 explicável por métrica, com cobertura/confiança. A resposta interna só calcula e ordena por score quando `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true`; a flag permanece fechada por padrão.
 - Heurística usa apenas comissão percentual, vendas no período informado pela Shopee, avaliação e desconto; não infere moeda nem concorrência. Pesos e tetos ainda são hipóteses e não devem orientar recomendações visíveis antes de validação com dados reais.
 - Nenhuma chamada live ou liberação do Garimpo foi realizada. O branch PR gerou automaticamente um preview Vercel `READY`; nenhum deploy de produção nem alteração no Supabase remoto foi executada.
+
+
+
+## Incremento — diagnóstico interno de baixo volume
+
+- Página /internal/shopee-diagnostics e rota POST vinculada somente ao ambiente VERCEL_ENV=preview; em produção e desenvolvimento local ficam indisponíveis.
+- O projeto Vercel foi verificado com SSO Protection habilitado para todos os deployments fora de domínios customizados; o preview em vercel.app exige autenticação da equipe.
+- A execução exige Origin same-origin, JSON pequeno e confirmação explícita; faz uma consulta de leitura com limite 1 e não usa rate limit nem créditos de workspace.
+- O relatório expõe somente metadados técnicos (latência, contagem, paginação e nomes dos campos), nunca valores de produto, credenciais ou mensagem bruta do provedor.
+- Testes cobrem ambiente bloqueado, origem externa, confirmação, payload grande, sucesso e erro sanitizado.
+- Ainda não foi executada chamada real à Shopee; a ferramenta está pronta no preview para verificação autenticada controlada.
