@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("landing page exposes account entry points", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
+  await expect(page.locator("header").getByRole("link", { name: "Entrar", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Criar conta" })).toBeVisible();
 });
 
