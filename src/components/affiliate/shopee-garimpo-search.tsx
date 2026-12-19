@@ -5,6 +5,12 @@ import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "l
 import { searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
 type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
+const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = {
+  high: "alta",
+  medium: "média",
+  low: "baixa",
+  insufficient: "insuficiente"
+};
 
 export function ShopeeGarimpoSearch() {
   const [keyword, setKeyword] = useState("");
@@ -96,7 +102,7 @@ export function ShopeeGarimpoSearch() {
                           Pontuação de oportunidade: {product.opportunityScore}/100
                         </p>
                         <span className="text-[11px] text-violet-700">
-                          Confiança {product.opportunityScoreConfidence} · cobertura {product.opportunityScoreCoverage}%
+                          Confiança {confidenceLabels[product.opportunityScoreConfidence]} · cobertura {product.opportunityScoreCoverage}%
                         </span>
                       </div>
                       <details className="mt-2 text-xs text-neutral-600">
