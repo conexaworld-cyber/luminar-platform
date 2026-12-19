@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
-  Boxes,
   CheckCircle2,
   Clock3,
   Compass,
@@ -12,7 +11,6 @@ import {
   Package,
   ShoppingCart,
   Sparkles,
-  Store,
   Wallet
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -310,7 +308,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
                   </div>
                 </div>
                 <Link href={primaryHref} className="hub-marketplace-action">
-                  {isAffiliate ? "Abrir prévia do Garimpo" : "Abrir catálogo Seller"}
+                  {isAffiliate ? "Conhecer o Garimpo" : "Abrir catálogo Seller"}
                   <ArrowUpRight size={15} aria-hidden="true" />
                 </Link>
               </article>
