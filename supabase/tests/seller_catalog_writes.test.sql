@@ -67,7 +67,7 @@ select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-0
 select pg_catalog.set_config('luminar.test.atomic_workspace_d', public.provision_personal_workspace('seller', 'Atomic D')::text, true);
 reset role;
 
-insert into public.hub_entitlements (workspace_id, hub_id, plan_key, source_type, status)
+insert into public.workspace_hub_entitlements (workspace_id, hub_key, plan_code, status)
 values
   (current_setting('luminar.test.atomic_workspace_a')::uuid, 'seller', 'seller_test', 'manual', 'active'),
   (current_setting('luminar.test.atomic_workspace_b')::uuid, 'seller', 'seller_test', 'manual', 'active'),
@@ -114,10 +114,10 @@ select extensions.is(
 );
 
 reset role;
-update public.hub_entitlements
+update public.workspace_hub_entitlements
 set status = 'suspended'
 where workspace_id = current_setting('luminar.test.atomic_workspace_a')::uuid
-  and hub_id = 'seller';
+  and hub_key = 'seller';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 select extensions.throws_ok(
@@ -126,10 +126,10 @@ select extensions.throws_ok(
   'suspended Seller entitlement blocks a product write inside the database transaction'
 );
 reset role;
-update public.hub_entitlements
+update public.workspace_hub_entitlements
 set status = 'active'
 where workspace_id = current_setting('luminar.test.atomic_workspace_a')::uuid
-  and hub_id = 'seller';
+  and hub_key = 'seller';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', true);
 select extensions.throws_ok(

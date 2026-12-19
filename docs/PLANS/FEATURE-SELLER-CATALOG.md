@@ -67,7 +67,7 @@ A aprovação de CI no commit `f6ac302` confirmou reconstrução integral das mi
 ## Entitlements e grants por capacidade — implementados no branch
 
 - private.hub_subscriptions guarda fatos e referências do provedor fora do Data API.
-- public.hub_entitlements mantém acesso efetivo independente por workspace + hub, com status e janela temporal.
+- workspace_hub_entitlements mantém a projeção efetiva independente por workspace + hub, com status e janela temporal; a PR não cria uma segunda tabela.
 - A autorização Seller, inclusive nas RPCs legadas e explícitas, exige entitlement Seller válido dentro da mesma transação da gravação.
 - marketplace_connection_grants exige workspace, conexão, hub e capability exata; conexão ativa não implica autorização.
 - authorizeMarketplaceCapability valida contrato, entitlement e grant no servidor; papel analyst não pode executar operação de escrita.

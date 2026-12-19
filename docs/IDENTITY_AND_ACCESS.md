@@ -61,13 +61,15 @@ See docs/DATA_MODEL.md for the ERD, constraints, indexes, table boundaries and t
 - profiles
 - workspaces
 - workspace_members
-- hub_subscriptions
-- hub_entitlements
+- private.hub_subscriptions
+- workspace_hub_entitlements
 - marketplace_connections
 - marketplace_connection_grants
 - private.integration_credentials
-- hub_credit_wallets
-- usage_ledger
+- workspace_hub_credit_accounts
+- workspace_hub_credit_reservations
+- workspace_hub_credit_ledger
+- workspace_hub_action_prices
 - audit_events
 
 ## Implementation gate
@@ -92,7 +94,7 @@ A escolha de hub no onboarding é uma preferência de navegação e nunca conced
 
 Uma operação de marketplace exige, simultaneamente, membership ativa, entitlement vigente do hub, conexão ativa no mesmo workspace e grant explícito para a capability exata. Um grant de Seller não pode ser usado no Affiliate, nem uma capability pode ser inferida de uma conexão ativa. O papel analyst permanece somente leitura para operações server-side.
 
-As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). A tabela de entitlements não possui grants diretos para browser roles. Os webhooks de billing, deduplicação de eventos, catálogo de planos, preços, cotas e créditos continuam pendentes; não foram ativados integrações ou processamentos externos.
+As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). O browser não pode criar ou alterar entitlements; a leitura de metadados seguros da projeção canônica é limitada por RLS à membership ativa. Referências de assinatura permanecem em private.hub_subscriptions, sem acesso pelo Data API. Webhooks de billing, deduplicação de eventos e catálogo comercial continuam pendentes; nenhuma integração ou processamento externo foi ativado.
 
 
 ## Carteira e ledger de créditos (branch-only)

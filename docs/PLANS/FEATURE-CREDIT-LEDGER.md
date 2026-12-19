@@ -1,52 +1,36 @@
 # Plano ECC — Carteira e ledger de créditos
 
-## Descoberta
+## Arquitetura reutilizada
 
-A Luminar precisa separar créditos de Seller e Afiliado por workspace. Um saldo único permitiria que consumo em um hub reduzisse a capacidade do outro; valores decimais ainda criariam inconsistência de arredondamento. A carteira passa a usar unidades inteiras, com saldos disponíveis e reservados.
+A main já possui uma estrutura de créditos por workspace e hub. Esta PR não cria carteiras ou ledgers paralelos:
 
-## Arquitetura implementada no branch
+- `workspace_hub_credit_accounts`: saldo total e reservado por workspace + hub; disponível = total - reservado.
+- `workspace_hub_credit_reservations`: reservas com chave de idempotência e estados reserved/captured/released.
+- `workspace_hub_credit_ledger`: trilha append-only com eventos grant, adjustment, reserve, capture e release.
+- `workspace_hub_action_prices`: custo por ação, mantido por backend confiável e vazio por padrão.
+- `reserve_hub_action_credits`: consulta o preço ativo no banco e reserva atomicamente, sem aceitar créditos/custo enviados pelo browser.
+- `settle_hub_action_credit_reservation`: captura/libera a reserva e só pode ser executada por `service_role`.
 
-- `hub_credit_wallets`: uma carteira por workspace + hub, separando disponível e reservado.
-- `credit_reservations`: ciclo de vida de uma reserva criada antes da operação cobrada.
-- `usage_ledger`: append-only com eventos grant/reserve/capture/release, deltas, saldos resultantes e idempotência.
-- Concessões vêm de backend confiável, com entitlement efetivo e idempotência.
-- Reserva exige membership ativa, entitlement do hub e papel diferente de analyst. O banco bloqueia a carteira e grava saldo + reservation + ledger atomicamente.
-- Liquidação captura apenas custo efetivo e devolve excedente; falha libera toda a reserva.
-- Reserva existente pode ser concluída após expiração/suspensão do entitlement, evitando saldo preso.
-- Browser roles não possuem acesso direto às tabelas. Saldos são consultados por RPC de leitura com checagem de membership.
-- Ledger não admite UPDATE, DELETE ou TRUNCATE.
+## Contrato TypeScript
+
+O cliente informa somente hub, actionKey e idempotencyKey. Workspace é derivado da sessão e da seleção validada pelo servidor. O preço vem do catálogo `workspace_hub_action_prices`; quantidade, custo, saldo e workspace não são parâmetros autoritativos enviados pelo cliente.
+
+A consulta de saldo lê `workspace_hub_credit_accounts` através da sessão autenticada e da RLS de membership, calculando disponível como `balance_credits - reserved_credits`.
 
 ## Valores comerciais não definidos
 
-Nenhum plano, preço, cota, saldo inicial, custo de geração ou provedor de billing foi presumido. O catálogo comercial e a política de concessão serão definidos antes de habilitar cobrança real.
+Nenhum plano, preço, cota, saldo inicial, custo de geração ou provedor de billing foi presumido. O catálogo de ações começa sem preços ativos. Sem preço ativo, a reserva falha de forma fechada.
 
 ## Critérios de validação
 
-- TypeScript, ESLint, testes unitários, build e E2E verdes.
-- Reconstrução integral do Supabase local a partir das migrations.
-- pgTAP para grants/RLS, isolamento de workspace/hub, idempotência, saldo insuficiente, reserva, captura parcial, release, papel analyst e imutabilidade do ledger.
+- TypeScript, ESLint, unit tests, build e E2E verdes.
+- Reconstrução integral das migrations atuais no Supabase local.
+- pgTAP existente verifica isolamento de workspace/hub, idempotência, saldo insuficiente, reserva, liquidação, papel analyst, RLS e imutabilidade do ledger.
 - Nenhuma migration remota, ativação de Auth ou deploy nesta etapa.
 
 ## Próximos passos
 
-- Definir catálogo comercial de planos e regras de crédito.
-- Integrar a concessão idempotente ao evento de billing verificado quando provedor e política de cobrança forem aprovados.
-- Integrar a reserva/liquidação ao pipeline de geração com custo calculado pelo backend e chave de idempotência por operação.
-- Adicionar reconciliação periódica entre saldo da carteira e soma dos eventos do ledger.
-
-
-## Endurecimento de idempotência
-
-- A repetição de uma chave retorna a reserva original apenas enquanto ela estiver pendente.
-- Uma chave associada a reserva já capturada ou liberada é rejeitada para impedir que a repetição inicie uma segunda operação sem nova reserva.
-- O contrato TypeScript e o limite SQL usam o mesmo máximo de 169 caracteres.
-
-
-## Custo confiável e liquidação por worker
-
-- `hub_operation_credit_costs` é mantida somente pelo backend confiável e começa vazia.
-- A RPC de reserva aceita hub, operation_key, idempotency_key e quantidade, nunca valor de créditos do cliente.
-- PostgreSQL consulta o preço sob `FOR SHARE`, calcula `credits_per_unit × quantity` e faz a reserva atomicamente.
-- Operação sem custo efetivo configurado é negada.
-- Captura do consumo efetivo e liberação ficam restritas ao `service_role`; não há RPC de liquidação para usuários autenticados.
-- O pipeline de geração ainda precisará chamar essa função como worker após receber resultado/custo confiável.
+- Definir catálogo comercial de planos e preços depois de aprovação de produto.
+- Integrar a concessão de créditos ao evento de billing verificado, com deduplicação e auditoria.
+- Integrar reserva/liquidação ao pipeline de geração usando a chave de idempotência da operação e custo configurado no banco.
+- Adicionar reconciliação periódica entre saldos e eventos do ledger.

@@ -2,44 +2,50 @@ import { describe, expect, it } from "vitest";
 import {
   creditIdempotencyKeySchema,
   creditOperationKeySchema,
-  reserveHubCreditsSchema,
-  settleHubCreditReservationSchema
+  reserveHubCreditsSchema
 } from "../../src/lib/credit-ledger-contracts";
 
 describe("credit ledger contracts", () => {
-  it("accepts operation/idempotency keys and quantity without client pricing", () => {
-    expect(creditOperationKeySchema.safeParse("ai.image.generate").success).toBe(true);
+  it("accepts server-priced action and idempotency keys without client pricing", () => {
+    expect(creditOperationKeySchema.safeParse("affiliate.shopee.garimpo.search").success).toBe(true);
     expect(creditIdempotencyKeySchema.safeParse("image-generation-0001").success).toBe(true);
     expect(reserveHubCreditsSchema.safeParse({
-      hub: "seller", operationKey: "ai.image.generate",
-      idempotencyKey: "image-generation-0001", quantity: 1
+      hub: "affiliate",
+      actionKey: "affiliate.shopee.garimpo.search",
+      idempotencyKey: "image-generation-0001"
     }).success).toBe(true);
   });
-  it("rejects malformed keys and invalid quantities", () => {
+
+  it("rejects malformed action keys and invalid idempotency keys", () => {
     expect(creditOperationKeySchema.safeParse("AI Image").success).toBe(false);
+    expect(creditOperationKeySchema.safeParse("ab").success).toBe(false);
     expect(creditIdempotencyKeySchema.safeParse("short").success).toBe(false);
     expect(creditIdempotencyKeySchema.safeParse("key with spaces").success).toBe(false);
-    expect(reserveHubCreditsSchema.safeParse({
-      hub: "seller", operationKey: "ai.image.generate",
-      idempotencyKey: "image-generation-0001", quantity: 10001
-    }).success).toBe(false);
+    expect(creditIdempotencyKeySchema.safeParse("a".repeat(129)).success).toBe(false);
   });
-  it("rejects client-supplied cost, workspace and balance authority", () => {
+
+  it("rejects client-supplied cost, workspace, quantity and balance authority", () => {
     expect(reserveHubCreditsSchema.safeParse({
-      hub: "seller", operationKey: "ai.image.generate",
-      idempotencyKey: "image-generation-0001", quantity: 1,
-      credits: 1, workspaceId: "00000000-0000-0000-0000-000000000001",
+      hub: "seller",
+      actionKey: "ai.image.generate",
+      idempotencyKey: "image-generation-0001",
+      credits: 1,
+      workspaceId: "00000000-0000-0000-0000-000000000001",
+      quantity: 10000,
       balance: 999999
     }).success).toBe(false);
   });
-  it("validates capture and release settlement outcomes", () => {
-    expect(settleHubCreditReservationSchema.safeParse({
-      hub: "seller", reservationId: "62000000-0000-4000-8000-000000000061",
-      outcome: "capture", consumedCredits: 20
+
+  it("allows only the established hub keys", () => {
+    expect(reserveHubCreditsSchema.safeParse({
+      hub: "seller",
+      actionKey: "ai.image.generate",
+      idempotencyKey: "image-generation-0001"
     }).success).toBe(true);
-    expect(settleHubCreditReservationSchema.safeParse({
-      hub: "seller", reservationId: "62000000-0000-4000-8000-000000000061",
-      outcome: "release", consumedCredits: 2
+    expect(reserveHubCreditsSchema.safeParse({
+      hub: "seller-plus",
+      actionKey: "ai.image.generate",
+      idempotencyKey: "image-generation-0001"
     }).success).toBe(false);
   });
 });

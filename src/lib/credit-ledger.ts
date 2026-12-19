@@ -12,15 +12,15 @@ export type HubCreditBalance = {
   reservedCredits: number;
 };
 
-function creditError(code?: string): string {
+function creditError(code?: string, message?: string): string {
   if (code === "P0001") return "Saldo de créditos insuficiente.";
   if (code === "22023") return "A chave de idempotência já foi usada com outros parâmetros.";
-  if (code === "P0002") return "O custo desta operação ainda não foi configurado para este hub.";
+  if (code === "42501" && message?.includes("pricing")) return "O custo desta operação ainda não foi configurado para este hub.";
   if (code === "42501") return "Seu workspace ou perfil não tem autorização para esta operação.";
   return "Não foi possível atualizar a carteira de créditos.";
 }
 
-/** Reserve credits atomically before invoking a generation provider. */
+/** Reserve credits using the existing server-priced action catalog and PostgreSQL transaction. */
 export async function reserveWorkspaceHubCredits(input: unknown): Promise<CreditLedgerResult<{ reservationId: string }>> {
   const parsed = reserveHubCreditsSchema.safeParse(input);
   if (!parsed.success) return { status: "error", message: "Revise os dados da reserva de créditos." };
@@ -41,16 +41,14 @@ export async function reserveWorkspaceHubCredits(input: unknown): Promise<Credit
   }
 
   try {
-    const { data, error } = await access.client.rpc("reserve_hub_credits", {
+    const { data, error } = await access.client.rpc("reserve_hub_action_credits", {
       p_workspace_id: access.workspaceId,
-      p_hub_id: parsed.data.hub,
-      p_operation_key: parsed.data.operationKey,
-      p_idempotency_key: parsed.data.idempotencyKey,
-      p_quantity: parsed.data.quantity,
-      p_source_ref: parsed.data.sourceRef ?? null
+      p_hub_key: parsed.data.hub,
+      p_action_key: parsed.data.actionKey,
+      p_idempotency_key: parsed.data.idempotencyKey
     });
     if (error || typeof data !== "string") {
-      return { status: "error", message: creditError(error?.code) };
+      return { status: "error", message: creditError(error?.code, error?.message) };
     }
     return { status: "success", data: { reservationId: data } };
   } catch {
@@ -58,7 +56,7 @@ export async function reserveWorkspaceHubCredits(input: unknown): Promise<Credit
   }
 }
 
-/** Read balances using the narrow membership-checked RPC, never direct table grants. */
+/** Read balances through the existing membership-scoped RLS policy. */
 export async function getWorkspaceHubCreditBalance(
   hub: "seller" | "affiliate"
 ): Promise<CreditLedgerResult<HubCreditBalance>> {
@@ -68,24 +66,28 @@ export async function getWorkspaceHubCreditBalance(
   }
 
   try {
-    const { data, error } = await context.client.rpc("get_hub_credit_balance", {
-      p_workspace_id: context.workspaceId,
-      p_hub_id: hub
-    });
-    const row = Array.isArray(data) ? data[0] : null;
-    if (error || !row || typeof row !== "object") {
+    const { data, error } = await context.client
+      .from("workspace_hub_credit_accounts")
+      .select("balance_credits, reserved_credits")
+      .eq("workspace_id", context.workspaceId)
+      .eq("hub_key", hub)
+      .maybeSingle();
+
+    if (error) {
       return { status: "error", message: "Não foi possível consultar sua carteira de créditos." };
     }
 
-    const value = row as { available_credits?: unknown; reserved_credits?: unknown };
-    const availableCredits = Number(value.available_credits);
-    const reservedCredits = Number(value.reserved_credits);
-    if (!Number.isSafeInteger(availableCredits) || !Number.isSafeInteger(reservedCredits) ||
-        availableCredits < 0 || reservedCredits < 0) {
+    const balance = Number(data?.balance_credits ?? 0);
+    const reservedCredits = Number(data?.reserved_credits ?? 0);
+    if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(reservedCredits) ||
+        balance < 0 || reservedCredits < 0 || reservedCredits > balance) {
       return { status: "error", message: "A carteira retornou um saldo inválido." };
     }
 
-    return { status: "success", data: { availableCredits, reservedCredits } };
+    return {
+      status: "success",
+      data: { availableCredits: balance - reservedCredits, reservedCredits }
+    };
   } catch {
     return { status: "error", message: "Não foi possível consultar sua carteira de créditos." };
   }

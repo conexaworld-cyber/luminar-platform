@@ -32,7 +32,11 @@ create table private.hub_subscriptions (
     or current_period_end > current_period_start
   ),
   constraint hub_subscriptions_provider_ref_unique unique (provider, provider_subscription_ref),
-  constraint hub_subscriptions_id_workspace_hub_unique unique (id, workspace_id, hub_id)
+  constraint hub_subscriptions_id_workspace_hub_unique unique (id, workspace_id, hub_id),
+  constraint hub_subscriptions_workspace_hub_fk
+    foreign key (workspace_id, hub_id)
+    references public.workspace_hub_entitlements (workspace_id, hub_key)
+    on delete restrict
 );
 
 create index hub_subscriptions_workspace_hub_status_idx
@@ -45,56 +49,6 @@ for each row execute function public.set_updated_at();
 alter table private.hub_subscriptions enable row level security;
 revoke all on table private.hub_subscriptions from public, anon, authenticated, service_role;
 grant select, insert, update on table private.hub_subscriptions to service_role;
-
-create table public.hub_entitlements (
-  id uuid primary key default gen_random_uuid(),
-  workspace_id uuid not null references public.workspaces (id) on delete restrict,
-  hub_id text not null check (hub_id in ('seller', 'affiliate')),
-  plan_key text not null check (plan_key ~ '^[a-z][a-z0-9_-]{1,63}$'),
-  source_type text not null check (source_type in ('subscription', 'trial', 'system', 'manual')),
-  source_subscription_id uuid,
-  status text not null check (status in ('inactive', 'trialing', 'active', 'grace', 'suspended')),
-  effective_from timestamptz not null default pg_catalog.now(),
-  effective_until timestamptz,
-  created_at timestamptz not null default pg_catalog.now(),
-  updated_at timestamptz not null default pg_catalog.now(),
-  constraint hub_entitlements_source_consistency check (
-    (source_type = 'subscription' and source_subscription_id is not null)
-    or (source_type <> 'subscription' and source_subscription_id is null)
-  ),
-  constraint hub_entitlements_subscription_workspace_hub_fk
-    foreign key (source_subscription_id, workspace_id, hub_id)
-    references private.hub_subscriptions (id, workspace_id, hub_id)
-    on delete restrict,
-  constraint hub_entitlements_effective_window check (
-    effective_until is null or effective_until > effective_from
-  ),
-  constraint hub_entitlements_workspace_hub_unique unique (workspace_id, hub_id)
-);
-
-create index hub_entitlements_effective_lookup_idx
-  on public.hub_entitlements (workspace_id, hub_id, status, effective_from, effective_until);
-
-create trigger hub_entitlements_set_updated_at
-before update on public.hub_entitlements
-for each row execute function public.set_updated_at();
-
-alter table public.hub_entitlements enable row level security;
-
-create policy hub_entitlements_select_active_workspace_member
-  on public.hub_entitlements
-  for select to authenticated
-  using (
-    exists (
-      select 1 from public.workspace_members as wm
-      where wm.workspace_id = hub_entitlements.workspace_id
-        and wm.user_id = (select auth.uid())
-        and wm.status = 'active'
-    )
-  );
-
-revoke all on table public.hub_entitlements from public, anon, authenticated, service_role;
-grant select, insert, update on table public.hub_entitlements to service_role;
 
 create table public.marketplace_connection_grants (
   id uuid primary key default gen_random_uuid(),
@@ -154,7 +108,6 @@ set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
-  v_entitlement_id uuid;
 begin
   if v_user_id is null
      or p_workspace_id is null
@@ -174,13 +127,13 @@ begin
     return false;
   end if;
 
-  select e.id into v_entitlement_id
-  from public.hub_entitlements as e
+  perform 1
+  from public.workspace_hub_entitlements as e
   where e.workspace_id = p_workspace_id
-    and e.hub_id = p_hub_id
-    and e.status in ('trialing', 'active', 'grace')
-    and e.effective_from <= pg_catalog.now()
-    and (e.effective_until is null or e.effective_until > pg_catalog.now())
+    and e.hub_key = p_hub_id
+    and e.status = 'active'
+    and (e.starts_at is null or e.starts_at <= pg_catalog.now())
+    and (e.ends_at is null or e.ends_at > pg_catalog.now())
   for share;
 
   return found;
@@ -456,13 +409,21 @@ revoke all on function public.authorize_seller_catalog_write_for_workspace(uuid)
 
 revoke all on function public.authorize_seller_catalog_write_for_workspace(uuid) from public, anon, authenticated, service_role;
 
+-- Keep the canonical entitlement and credit records non-destructive for service_role.
+revoke all on table public.workspace_hub_entitlements from service_role;
+grant select, insert, update on table public.workspace_hub_entitlements to service_role;
+revoke all on table public.workspace_hub_credit_accounts from service_role;
+grant select, insert, update on table public.workspace_hub_credit_accounts to service_role;
+revoke all on table public.workspace_hub_credit_reservations from service_role;
+grant select, insert, update on table public.workspace_hub_credit_reservations to service_role;
+
 comment on table private.hub_subscriptions is
   'Private billing-provider subscription facts. Provider references are never exposed through the public Data API.';
-comment on table public.hub_entitlements is
-  'Trusted effective access projection, independent per workspace and hub. Browser roles have no direct table grants; access is checked through a narrow authenticated function.';
+comment on table public.workspace_hub_entitlements is
+  'Canonical effective access projection, independent per workspace and hub. Authenticated members may read safe entitlement metadata; mutations are backend-only.';
 comment on table public.marketplace_connection_grants is
   'Exact workspace, connection, hub and capability grants. No capability is inferred from connection status alone.';
 comment on function public.has_active_hub_entitlement(uuid, text) is
-  'Returns only a boolean for active membership and effective hub entitlement; locks the entitlement row during the transaction.';
+  'Returns only a boolean for active membership and the canonical workspace_hub_entitlements projection; locks both rows during the transaction.';
 comment on function public.has_marketplace_connection_capability(uuid, uuid, text, text) is
   'Returns only a boolean after checking membership, hub entitlement, active connection and exact non-revoked capability grant.';

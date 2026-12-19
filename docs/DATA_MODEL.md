@@ -45,14 +45,14 @@ erDiagram
   AUTH_USERS ||--o| PROFILES : has
   AUTH_USERS ||--o{ WORKSPACE_MEMBERS : joins
   WORKSPACES ||--o{ WORKSPACE_MEMBERS : contains
-  WORKSPACES ||--o{ HUB_SUBSCRIPTIONS : purchases
-  WORKSPACES ||--o{ HUB_ENTITLEMENTS : receives
-  HUB_SUBSCRIPTIONS o|--o{ HUB_ENTITLEMENTS : supports
+  WORKSPACES ||--o{ WORKSPACE_HUB_ENTITLEMENTS : receives
+  WORKSPACE_HUB_ENTITLEMENTS ||--o{ HUB_SUBSCRIPTIONS : bills
   WORKSPACES ||--o{ MARKETPLACE_CONNECTIONS : owns
   MARKETPLACE_CONNECTIONS ||--o{ CONNECTION_GRANTS : grants
   MARKETPLACE_CONNECTIONS ||--o| INTEGRATION_CREDENTIALS : secures
-  WORKSPACES ||--o{ HUB_CREDIT_WALLETS : owns
-  HUB_CREDIT_WALLETS ||--o{ USAGE_LEDGER : records
+  WORKSPACE_HUB_ENTITLEMENTS ||--o| WORKSPACE_HUB_CREDIT_ACCOUNTS : owns
+  WORKSPACE_HUB_ENTITLEMENTS ||--o{ WORKSPACE_HUB_CREDIT_RESERVATIONS : reserves
+  WORKSPACE_HUB_ENTITLEMENTS ||--o{ WORKSPACE_HUB_CREDIT_LEDGER : records
   WORKSPACES ||--o{ AUDIT_EVENTS : records
   AUTH_USERS ||--o{ AUDIT_EVENTS : acts
 ```
@@ -87,23 +87,22 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 - A primeira versão cria um único membro owner no workspace pessoal.
 - Convites, promoção de papel e transferência de owner serão operações server-side; não haverá escrita livre pelo browser.
 
-### hub_subscriptions
+### private.hub_subscriptions
 
-- Uma linha por assinatura externa, associada a workspace_id e hub_id.
-- hub_id limitado a seller ou affiliate.
-- provider, provider_customer_ref e provider_subscription_ref.
-- status de ciclo de vida: incomplete, trialing, active, past_due, canceled ou expired, com transições validadas no backend.
-- provider_subscription_ref terá unicidade dentro do provedor.
-- Registros financeiros e referências do provedor serão escritos por callbacks verificados e processamento idempotente.
+- Uma linha por assinatura externa, associada a workspace_id + hub_id.
+- provider, provider_customer_ref e provider_subscription_ref; provider_subscription_ref é único dentro do provedor.
+- Status de ciclo de vida: incomplete, trialing, active, past_due, canceled ou expired.
+- A tabela fica no schema private, com RLS e acesso somente ao service_role para SELECT/INSERT/UPDATE; sem DELETE/TRUNCATE.
+- A FK composta exige que workspace_id + hub_id correspondam a uma linha existente em workspace_hub_entitlements. Referências e fatos do provedor não são expostos pelo Data API.
 
-### hub_entitlements
+### workspace_hub_entitlements
 
-- Representa o acesso efetivo calculado pela Luminar, não a intenção enviada pelo browser.
-- Uma linha corrente por workspace_id + hub_id na primeira versão.
-- plan_key, status, source_subscription_id, effective_from, effective_until, limits e updated_at.
-- limits é JSONB validado pelo servidor contra o catálogo de planos; não recebe valores arbitrários de clientes.
-- Estados operacionais: inactive, trialing, active, grace ou suspended.
-- Acesso Seller nunca implica acesso Afiliado. Se ambos estiverem contratados, existirão dois entitlements independentes.
+- Projeção canônica do acesso efetivo, independente para cada workspace + hub; não é a intenção enviada pelo browser.
+- A chave é (workspace_id, hub_key); hub_key limitado a seller ou affiliate.
+- Campos atuais: plan_code, status, starts_at, ends_at e timestamps.
+- Estados: inactive, active, suspended ou expired. O helper has_active_hub_entitlement exige status active e janela vigente.
+- O Seller nunca implica acesso Afiliado, e vice-versa. A autenticação do hub não é concedida pela simples existência do workspace.
+- Membros ativos podem consultar metadados seguros sob RLS; escrita é reservada ao backend confiável.
 
 ### marketplace_connections
 
@@ -126,15 +125,16 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 - Chaves mestras ficam fora do PostgreSQL, em um serviço de gerenciamento de segredos/chaves selecionado antes da produção.
 - Desenho detalhado em ADR-0003.
 
-### hub_credit_wallets e usage_ledger
+### workspace_hub_credit_accounts, reservations, ledger e action prices
 
-- Uma carteira por workspace_id + hub_id.
-- Balance em unidade inteira de crédito; nunca float.
-- usage_ledger append-only, com workspace_id, hub_id, event_type, credit_delta, quantity, operation_key, idempotency_key, actor_user_id, source_ref e created_at.
-- UNIQUE (workspace_id, hub_id, idempotency_key).
-- Concessões, consumo, estornos e ajustes passam por operações transacionais do backend.
-- Nenhum cliente define seu próprio saldo. A carteira é atualizada atomicamente com a linha de ledger; concorrência e idempotência são requisitos de implementação.
-- Políticas de limites mensais podem ser acrescentadas sem misturar carteiras Seller e Afiliado.
+- Uma conta de créditos por workspace_id + hub_key. balance_credits é o total contabilizado; reserved_credits indica o que está retido. Disponível = balance_credits - reserved_credits.
+- workspace_hub_action_prices mantém o custo confiável por hub + action_key; é um catálogo server-owned e começa sem preços ativos.
+- workspace_hub_credit_reservations registra reservas idempotentes com status reserved, captured ou released.
+- workspace_hub_credit_ledger é append-only e registra grant, adjustment, reserve, capture e release com chave de idempotência.
+- A RPC reserve_hub_action_credits consulta o preço ativo no banco e reserva atomicamente; o cliente não envia custo, quantidade, saldo ou workspace como autoridade.
+- A liquidação usa settle_hub_action_credit_reservation, restrita ao service_role. Captura ou liberação atualiza conta, reserva e ledger na mesma transação.
+- A consulta de conta é filtrada por workspace e hub e protegida pela RLS de membership; preços e operações privilegiadas não são acessíveis diretamente pelo browser.
+- Seller e Afiliado mantêm carteiras independentes. Nenhum saldo inicial ou preço comercial é concedido por estas migrations.
 
 ### audit_events
 
@@ -158,13 +158,14 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 - profiles(id) PK.
 - workspaces(personal_owner_user_id) UNIQUE parcial para workspace_type = personal.
 - workspace_members(workspace_id, user_id) UNIQUE; índices adicionais por user_id e workspace_id/status.
-- hub_subscriptions(provider, provider_subscription_ref) UNIQUE; índices por workspace_id/hub_id/status.
-- hub_entitlements(workspace_id, hub_id) UNIQUE.
+- private.hub_subscriptions(provider, provider_subscription_ref) UNIQUE; FK composta para workspace_hub_entitlements(workspace_id, hub_key).
+- workspace_hub_entitlements(workspace_id, hub_key) PK.
 - marketplace_connections(workspace_id, marketplace_key, external_account_ref) com constraint de unicidade adequada ao modelo de contas externas aprovado por conector.
 - marketplace_connection_grants(connection_id, hub_id, capability_key) UNIQUE.
 - private.integration_credentials(connection_id) PK/FK.
-- hub_credit_wallets(workspace_id, hub_id) UNIQUE.
-- usage_ledger(workspace_id, hub_id, idempotency_key) UNIQUE e índice por workspace_id/hub_id/created_at.
+- workspace_hub_credit_accounts(workspace_id, hub_key) PK.
+- workspace_hub_credit_reservations(workspace_id, hub_key, idempotency_key) UNIQUE.
+- workspace_hub_credit_ledger(workspace_id, hub_key, idempotency_key) UNIQUE; workspace_hub_action_prices(hub_key, action_key, version) PK.
 - audit_events(workspace_id, created_at DESC) e índice por resource_type/resource_id.
 
 ## Operações transacionais obrigatórias
@@ -204,11 +205,11 @@ O desenho não armazena tokens, secrets ou payloads OAuth; estes exigem schema p
 
 ## Incremento versionado — entitlements e grants por capacidade (branch-only)
 
-Migração proposta no branch: supabase/migrations/20261217070000_create_hub_entitlements_and_marketplace_grants.sql.
+Migração proposta no branch: supabase/migrations/20261219160000_add_marketplace_connection_capability_grants.sql.
 
 - private.hub_subscriptions mantém referências do provedor e ciclo de vida da assinatura fora dos schemas expostos pelo Data API.
-- public.hub_entitlements mantém uma projeção efetiva por workspace + hub, com plan_key, origem, status e janela temporal; o Seller não implica Afiliado e vice-versa.
-- Browser roles não recebem SELECT ou escrita direta em hub_entitlements. A função has_active_hub_entitlement valida auth.uid(), membership ativa e janela/status, retorna somente booleano e bloqueia a linha durante a transação.
+- workspace_hub_entitlements é a projeção efetiva já existente por workspace + hub, com plan_code, status e janela temporal; a migration não cria uma segunda tabela de entitlement.
+- A função has_active_hub_entitlement consulta workspace_hub_entitlements e valida auth.uid(), membership ativa, status e janela; retorna somente booleano e bloqueia as linhas relevantes durante a transação. Metadados seguros continuam sujeitos à RLS existente.
 - marketplace_connection_grants relaciona workspace, conexão, hub e capability_key exata. Conexão ativa não concede capacidade por si só.
 - A função has_marketplace_connection_capability valida membership, entitlement do hub, conexão ativa e grant exato não revogado; retorna somente booleano.
 - Service role mantém as projeções e grants sem DELETE/TRUNCATE. Os segredos OAuth não fazem parte dessas tabelas.
@@ -217,22 +218,18 @@ Migração proposta no branch: supabase/migrations/20261217070000_create_hub_ent
 As migrations e os testes permanecem no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
 
 
-## Incremento versionado — carteira e ledger de créditos (branch-only)
+## Carteira e ledger de créditos — reutilização da estrutura existente
 
-Migração proposta: `supabase/migrations/20261217080000_create_hub_credit_wallets_and_usage_ledger.sql`.
+Não é criada uma segunda carteira nem um segundo ledger. A implementação reutiliza:
 
-- `public.hub_credit_wallets` mantém uma carteira por workspace + hub, com saldo disponível e reservado em unidades inteiras de crédito.
-- `public.credit_reservations` registra a pré-autorização necessária antes de executar uma operação de IA ou serviço cobrado.
-- `public.usage_ledger` registra concessão, reserva, captura e liberação; cada evento registra deltas e saldos resultantes e é protegido contra UPDATE, DELETE e TRUNCATE.
-- `grant_hub_credits` é restrita a `service_role`, exige entitlement efetivo e faz concessão idempotente junto com a atualização da carteira e a inserção no ledger.
-- `reserve_hub_credits` exige membership ativa, entitlement do hub e papel diferente de analyst; bloqueia a carteira e grava reserva + ledger na mesma transação.
-- `settle_hub_credit_reservation` captura o consumo efetivo e devolve o saldo não utilizado, ou libera toda a reserva. A liquidação de uma reserva existente continua possível se o entitlement expirar/suspender após a reserva.
-- Browser roles não têm SELECT ou escrita direta nas tabelas; saldos são consultados por RPC que valida a membership.
-- Nenhum valor de plano, cota, preço, saldo inicial ou custo de geração foi fixado. Esses dados dependem do catálogo comercial aprovado.
+- workspace_hub_credit_accounts para saldo e reservas por workspace + hub;
+- workspace_hub_credit_reservations para o ciclo de vida idempotente da reserva;
+- workspace_hub_credit_ledger como trilha append-only;
+- workspace_hub_action_prices como catálogo de custo por ação, vazio por padrão.
+- reserve_hub_action_credits calcula o custo no banco; settle_hub_action_credit_reservation é restrita ao service_role.
 
-As tabelas, funções e testes permanecem somente no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
-
+O helper TypeScript desta PR usa apenas essas RPCs e tabelas já existentes. Nenhum preço, plano, cota ou saldo inicial é adicionado.
 
 ## Custo por operação — cálculo no banco
 
-`public.hub_operation_credit_costs` mantém custo por hub + operation_key em catálogo confiável e vazio por padrão. A RPC recebe operação e quantidade; PostgreSQL consulta e bloqueia a linha de custo e calcula o total na transação. Sem custo configurado, a reserva é negada. Nenhum preço foi presumido.
+`public.workspace_hub_action_prices` mantém custo por hub + action_key, versionado e vazio por padrão. A RPC recebe a ação e a chave de idempotência; PostgreSQL consulta o preço ativo, bloqueia a linha e calcula o custo por uso na transação. Sem preço ativo configurado, a reserva é negada. Nenhum preço foi presumido.

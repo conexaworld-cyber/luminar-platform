@@ -38,13 +38,15 @@ The workspace SELECT policy intentionally checks created_by + workspace_type = p
 | profiles | Own user row (implemented) | Own row (implemented) | Own editable profile fields only (implemented) | No direct client delete |
 | workspaces | Own personal workspace (implemented) | Personal workspace created by auth.uid() (implemented) | None in first release | None in first release |
 | workspace_members | Own membership row (implemented) | Own active owner membership for own personal workspace (implemented) | None in first release | None in first release |
-| hub_subscriptions | Workspace owner/admin under billing visibility policy | Backend/billing only | Backend/billing only | Backend lifecycle only |
-| hub_entitlements | Workspace members; expose only safe plan/access fields | Backend only | Backend only | Backend only |
+| private.hub_subscriptions | No browser visibility | Backend/billing only | Backend/billing only | No direct delete; retention workflow only |
+| workspace_hub_entitlements | Active workspace members under RLS; safe plan/access metadata only | Backend only | Backend only | No direct client delete |
 | marketplace_connections | Workspace members or designated integration managers; only safe metadata | Validated OAuth callback/backend only | Backend only for status and connection metadata | Server disconnect workflow only |
 | marketplace_connection_grants | Workspace owners/admins or integration managers | Backend only | Backend only | Backend only |
 | private.integration_credentials | No Data API access; backend worker only | Backend worker only | Backend worker only | Backend revocation/retention process |
-| hub_credit_wallets | Owner/admin or explicitly authorized usage view | Backend only | Backend transaction only | Never direct delete |
-| usage_ledger | Workspace members with permitted hub/usage visibility | Backend only | Never update | Never delete ledger entries |
+| workspace_hub_credit_accounts | Active workspace members under RLS | Backend only | Backend transaction only | No direct delete |
+| workspace_hub_credit_reservations | Active workspace members under RLS | Backend reservation RPC only | Backend settlement RPC only | No direct delete |
+| workspace_hub_credit_ledger | Active workspace members under RLS | Backend append only | Never update | Never delete ledger entries |
+| workspace_hub_action_prices | No browser visibility | Backend configuration only | Backend configuration only | No direct delete |
 | audit_events | Owner/admin with audit permission; minimize fields | Backend only | Never update | Retention process only |
 
 ## Canonical predicates
@@ -121,7 +123,7 @@ As quatro tabelas estão apenas na migração de branch `20261217030000_create_s
 | Objeto | RLS | Browser roles | Backend confiável |
 |---|---:|---|---|
 | private.hub_subscriptions | Enabled | Sem USAGE/SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
-| public.hub_entitlements | Enabled | Sem grants diretos; função booleana restrita | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| public.workspace_hub_entitlements | Enabled | SELECT seguro sob RLS de membership; sem DML | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
 | public.marketplace_connection_grants | Enabled | Sem grants diretos; função booleana restrita | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
 
 - has_active_hub_entitlement só retorna booleano depois de verificar auth.uid(), membership ativa, status e janela efetiva do hub.
@@ -133,19 +135,12 @@ As quatro tabelas estão apenas na migração de branch `20261217030000_create_s
 Esses objetos permanecem somente na PR/branch; não foram aplicados ao Supabase live.
 
 
-## Incremento branch-only — carteira, reservas e ledger de créditos
+## Crédito, reserva e liquidação
 
-| Objeto | RLS | Browser roles | Backend confiável |
-|---|---:|---|---|
-| hub_credit_wallets | Enabled | Sem grants diretos; leitura de saldo por RPC | SELECT; sem DML direto |
-| credit_reservations | Enabled | Sem grants diretos; reserva/liquidação por RPC | SELECT; sem DML direto |
-| usage_ledger | Enabled | Sem grants diretos; sem mutação | SELECT; sem DML direto; triggers bloqueiam UPDATE/DELETE/TRUNCATE |
-
-- `get_hub_credit_balance` retorna somente disponível/reservado após validar `auth.uid()` e membership ativa.
-- `reserve_hub_credits` valida membership, papel não analyst, entitlement efetivo e saldo dentro da mesma transação, com lock na carteira e chave de idempotência.
-- `settle_hub_credit_reservation` captura o custo real ou libera a reserva; reserva em andamento pode ser liquidada após suspensão/expiração do entitlement.
-- `grant_hub_credits` é executável apenas por `service_role`, exige entitlement efetivo e registra grant no ledger atomicamente.
-- Os objetos estão somente na PR/branch; não foram aplicados ao Supabase live.
+- As carteiras e o ledger são os objetos canônicos workspace_hub_credit_accounts, workspace_hub_credit_reservations e workspace_hub_credit_ledger já versionados na main.
+- workspace_hub_action_prices é server-owned e não é exposta ao browser; reserve_hub_action_credits calcula o custo no banco e reserva atomicamente.
+- settle_hub_action_credit_reservation é executável somente por service_role. O ledger permanece append-only.
+- Nenhuma migration paralela de carteira ou novo catálogo de custos é criado por esta PR.
 
 
 A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o valor a partir de `hub_operation_credit_costs`, catálogo server-managed que começa vazio. Operações sem custo configurado são bloqueadas.

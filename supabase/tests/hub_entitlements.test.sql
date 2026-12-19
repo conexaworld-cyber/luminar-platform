@@ -20,24 +20,23 @@ select extensions.ok(
   'service_role has subscription lifecycle read/insert/update privileges only'
 );
 
-select extensions.ok(to_regclass('public.hub_entitlements') is not null, 'hub_entitlements table exists');
-select extensions.ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.hub_entitlements'::regclass), 'hub_entitlements has RLS enabled');
+select extensions.ok(to_regclass('public.workspace_hub_entitlements') is not null, 'hub_entitlements table exists');
+select extensions.ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.workspace_hub_entitlements'::regclass), 'workspace_hub_entitlements has RLS enabled');
 select extensions.ok(
-  not has_table_privilege('anon', 'public.hub_entitlements', 'SELECT')
-  and not has_table_privilege('authenticated', 'public.hub_entitlements', 'SELECT')
-  and not has_table_privilege('authenticated', 'public.hub_entitlements', 'INSERT')
-  and not has_table_privilege('authenticated', 'public.hub_entitlements', 'UPDATE')
-  and not has_table_privilege('authenticated', 'public.hub_entitlements', 'DELETE')
-  and not has_table_privilege('authenticated', 'public.hub_entitlements', 'TRUNCATE')
-  and not has_column_privilege('authenticated', 'public.hub_entitlements', 'source_subscription_id', 'SELECT'),
-  'browser roles cannot inspect or mutate effective entitlements or subscription references'
+  not has_table_privilege('anon', 'public.workspace_hub_entitlements', 'SELECT')
+  and has_table_privilege('authenticated', 'public.workspace_hub_entitlements', 'SELECT')
+  and not has_table_privilege('authenticated', 'public.workspace_hub_entitlements', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.workspace_hub_entitlements', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.workspace_hub_entitlements', 'DELETE')
+  and not has_table_privilege('authenticated', 'public.workspace_hub_entitlements', 'TRUNCATE'),
+  'members can read safe entitlement metadata but cannot mutate it; provider references remain private'
 );
 select extensions.ok(
-  has_table_privilege('service_role', 'public.hub_entitlements', 'SELECT')
-  and has_table_privilege('service_role', 'public.hub_entitlements', 'INSERT')
-  and has_table_privilege('service_role', 'public.hub_entitlements', 'UPDATE')
-  and not has_table_privilege('service_role', 'public.hub_entitlements', 'DELETE')
-  and not has_table_privilege('service_role', 'public.hub_entitlements', 'TRUNCATE'),
+  has_table_privilege('service_role', 'public.workspace_hub_entitlements', 'SELECT')
+  and has_table_privilege('service_role', 'public.workspace_hub_entitlements', 'INSERT')
+  and has_table_privilege('service_role', 'public.workspace_hub_entitlements', 'UPDATE')
+  and not has_table_privilege('service_role', 'public.workspace_hub_entitlements', 'DELETE')
+  and not has_table_privilege('service_role', 'public.workspace_hub_entitlements', 'TRUNCATE'),
   'service_role can maintain effective entitlements without destructive privileges'
 );
 
@@ -90,27 +89,30 @@ select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-0
 select pg_catalog.set_config('luminar.test.hub_workspace_b', public.provision_personal_workspace('affiliate', 'Entitlement B')::text, true);
 reset role;
 
+insert into public.workspace_hub_entitlements (
+  workspace_id, hub_key, plan_code, status, starts_at
+) values
+(
+  current_setting('luminar.test.hub_workspace_a')::uuid,
+  'seller', 'seller_test', 'active', pg_catalog.now() - interval '1 minute'
+),
+(
+  current_setting('luminar.test.hub_workspace_b')::uuid,
+  'affiliate', 'affiliate_test', 'active', pg_catalog.now() - interval '1 minute'
+);
+
 insert into private.hub_subscriptions (
   id, workspace_id, hub_id, provider, provider_customer_ref, provider_subscription_ref, status
-) values (
+) values
+(
   '51000000-0000-4000-8000-000000000051',
   current_setting('luminar.test.hub_workspace_a')::uuid,
   'seller', 'test-billing', 'customer-a', 'subscription-a-seller', 'active'
-);
-
-insert into public.hub_entitlements (
-  id, workspace_id, hub_id, plan_key, source_type, source_subscription_id, status, effective_from
-) values
-(
-  '52000000-0000-4000-8000-000000000051',
-  current_setting('luminar.test.hub_workspace_a')::uuid,
-  'seller', 'seller_test', 'subscription',
-  '51000000-0000-4000-8000-000000000051', 'active', pg_catalog.now() - interval '1 minute'
 ),
 (
-  '52000000-0000-4000-8000-000000000052',
+  '51000000-0000-4000-8000-000000000052',
   current_setting('luminar.test.hub_workspace_b')::uuid,
-  'affiliate', 'affiliate_test', 'trial', null, 'trialing', pg_catalog.now() - interval '1 minute'
+  'affiliate', 'test-billing', 'customer-b', 'subscription-b-affiliate', 'trialing'
 );
 
 insert into public.marketplace_connections (
@@ -155,30 +157,30 @@ select extensions.ok(not public.has_marketplace_connection_capability(current_se
 select extensions.ok(not public.has_marketplace_connection_capability(current_setting('luminar.test.hub_workspace_b')::uuid, '53000000-0000-4000-8000-000000000052', 'affiliate', 'affiliate.products.discover'), 'user A cannot use another workspace connection');
 
 reset role;
-update public.hub_entitlements set status = 'suspended'
-where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_id = 'seller';
+update public.workspace_hub_entitlements set status = 'suspended'
+where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_key = 'seller';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000051', true);
 select extensions.ok(not public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_a')::uuid, 'seller'), 'suspended entitlement denies hub access');
 select extensions.ok(not public.has_marketplace_connection_capability(current_setting('luminar.test.hub_workspace_a')::uuid, '53000000-0000-4000-8000-000000000051', 'seller', 'seller.catalog.publish'), 'connection grant cannot bypass suspended entitlement');
 reset role;
 
-update public.hub_entitlements set status = 'trialing', effective_until = null, effective_from = pg_catalog.now() - interval '1 minute'
-where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_id = 'seller';
+update public.workspace_hub_entitlements set status = 'active', ends_at = null, starts_at = pg_catalog.now() - interval '1 minute'
+where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_key = 'seller';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000051', true);
-select extensions.ok(public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_a')::uuid, 'seller'), 'trialing entitlement is effective inside its window');
+select extensions.ok(public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_a')::uuid, 'seller'), 'active entitlement is effective inside its window');
 reset role;
 
-update public.hub_entitlements set effective_until = pg_catalog.now() - interval '1 second'
-where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_id = 'seller';
+update public.workspace_hub_entitlements set ends_at = pg_catalog.now() - interval '1 second'
+where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_key = 'seller';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000051', true);
 select extensions.ok(not public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_a')::uuid, 'seller'), 'expired effective window denies access');
 reset role;
 
-update public.hub_entitlements set effective_from = pg_catalog.now() + interval '1 day', effective_until = null
-where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_id = 'seller';
+update public.workspace_hub_entitlements set starts_at = pg_catalog.now() + interval '1 day', ends_at = null
+where workspace_id = current_setting('luminar.test.hub_workspace_a')::uuid and hub_key = 'seller';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000051', true);
 select extensions.ok(not public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_a')::uuid, 'seller'), 'future effective window does not grant access');
@@ -191,11 +193,11 @@ select extensions.ok(not public.has_active_hub_entitlement(current_setting('lumi
 select extensions.ok(public.has_marketplace_connection_capability(current_setting('luminar.test.hub_workspace_b')::uuid, '53000000-0000-4000-8000-000000000052', 'affiliate', 'affiliate.products.discover'), 'exact active Affiliate grant is authorized');
 reset role;
 
-update public.hub_entitlements set status = 'grace'
-where workspace_id = current_setting('luminar.test.hub_workspace_b')::uuid and hub_id = 'affiliate';
+update private.hub_subscriptions set status = 'past_due'
+where id = '51000000-0000-4000-8000-000000000052';
 set local role authenticated;
 select pg_catalog.set_config('request.jwt.claim.sub', 'b2000000-0000-4000-8000-000000000052', true);
-select extensions.ok(public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_b')::uuid, 'affiliate'), 'grace entitlement remains effective while its window is valid');
+select extensions.ok(public.has_active_hub_entitlement(current_setting('luminar.test.hub_workspace_b')::uuid, 'affiliate'), 'effective entitlement remains valid while billing enters its recovery state');
 reset role;
 
 update public.marketplace_connections set status = 'expired'
