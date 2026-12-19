@@ -88,3 +88,6 @@ A documentação autenticada e os termos de cada programa prevalecem sobre resum
 - A janela de vendas mantém os valores brutos do provedor e só normaliza timestamps quando o formato é reconhecível. Isso não declara a janela como mensal.
 - Contagem de afiliados concorrentes fica `null` com status `not_in_current_offer_query`; não se inventa métrica concorrencial.
 - Ainda não há adapters funcionais para Mercado Livre, Amazon, SHEIN ou AliExpress; a camada comum os prepara, mas cada fluxo depende de acesso e contrato oficial separados.
+
+
+See [MULTIMARKETPLACE_AFFILIATE_AVAILABILITY.md](./MULTIMARKETPLACE_AFFILIATE_AVAILABILITY.md) for the Brazil-specific evidence reviewed on 2026-12-19. The findings change the implementation order: Amazon Creators API is conditional on account qualification; the Mercado Livre affiliate API is not currently available per its developer documentation; SHEIN requires its new affiliate platform; and the legacy AliExpress Affiliate API documentation is marked deprecated.
