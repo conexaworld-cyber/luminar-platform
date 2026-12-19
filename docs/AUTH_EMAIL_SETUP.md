@@ -1,6 +1,6 @@
 # E-mail transacional do Supabase Auth — Luminar
 
-Status em 18/12/2026: SMTP configurado no Supabase e comprovado por envio real via Resend; domínio de envio verificado; Site URL e Redirect URLs de produção configuradas; templates de confirmação e recuperação salvos no painel. A autenticação pública permanece bloqueada até revisão e aprovação jurídica dos documentos vigentes.
+Status em 19/12/2026: SMTP configurado no Supabase e comprovado por envio real via Resend; domínio de envio verificado; Site URL e Redirect URLs de produção configuradas. O fluxo técnico de recuperação está **validado no nível de rota/intersticial**, com testes automatizados e smoke test de produção usando TokenHash sintético. As mensagens reais de recuperação foram entregues pelo Resend. Nenhum token real foi consumido e nenhuma senha de usuário foi alterada durante a validação; o link real foi preservado para não ser consumido automaticamente. A autenticação pública permanece bloqueada até que os documentos legais sejam preenchidos, aprovados e publicados.
 
 ## Domínio de envio verificado
 
@@ -40,7 +40,7 @@ O modelo de confirmação de cadastro usa `{{ .ConfirmationURL }}` dentro de `/a
 
 O modelo de recuperação usa `{{ .TokenHash }}` e encaminha para `/auth/email-link?token_hash=...&type=recovery`. A página inicial apenas valida o formato e apresenta um formulário explícito. O formulário envia o token por POST same-origin para `/auth/confirm`; o servidor verifica o TokenHash com `verifyOtp`, cria a sessão segura por cookie e redireciona para `/update-password`. Um GET de pré-carregamento de e-mail não consome o token.
 
-**Ação operacional após o deploy deste incremento:** atualizar novamente o template **Reset password** no Supabase com o arquivo `supabase/templates/auth-recovery.html`. O template atual salvo no painel ainda pode estar usando `{{ .ConfirmationURL }}`. Não é necessário alterar o modelo **Confirm signup** neste incremento.
+O template **Reset password** foi atualizado manualmente no painel do Supabase, conforme o fluxo de configuração realizado. O arquivo versionado `supabase/templates/auth-recovery.html` continua sendo a referência para futuras alterações. Não é necessário alterar o modelo **Confirm signup** neste incremento.
 
 Mantenha confirmação de e-mail habilitada e `mailer_autoconfirm=false`. Não direcione o modelo de cadastro para `/onboarding` sem passar pelo callback assinado existente.
 
@@ -49,25 +49,25 @@ Mantenha confirmação de e-mail habilitada e `mailer_autoconfirm=false`. Não d
 - Convite de usuário enviado pelo Supabase Auth e registrado como `delivered` pelo Resend.
 - Mensagem de recuperação enviada pelo painel do Supabase e registrada como `delivered`.
 - Remetente observado: `Luminar <no-reply@mail.shiqi.com.br>`.
-- A mensagem de recuperação anterior usou o destino padrão da raiz do site, o que não concluía o callback de sessão esperado pela aplicação. O fluxo TokenHash + POST deste incremento corrige esse desenho; precisa ser validado após deploy e atualização do template.
+- A mensagem de recuperação anterior usou o destino padrão da raiz do site, o que não concluía o callback de sessão esperado pela aplicação. O fluxo TokenHash + POST corrige esse desenho. O intersticial, a proteção contra consumo por scanner, a validação same-origin, o POST de confirmação, o redirecionamento para `/update-password` e a resposta `no-store` foram cobertos por testes automatizados e smoke test de produção com token sintético.
 - A conta técnica de teste teve o e-mail confirmado e registrou sessão após o convite. Isso não representa liberação pública nem teste completo de login da aplicação.
 
-## Sequência de verificação antes de liberar
+## Estado de validação e sequência antes da liberação pública
 
-1. Confirmar SMTP, From address e Sender name no Supabase.
-2. Manter Site URL e Redirect URLs exatas de produção e desenvolvimento.
-3. Manter os modelos Confirm signup e Reset password alinhados com os arquivos versionados.
-4. Conferir que confirmação de e-mail está ligada e autoconfirmação desligada.
-5. Manter rastreamento de link desligado no provedor.
-6. Manter as variáveis públicas de produção da Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `NEXT_PUBLIC_SITE_URL`.
-7. Publicar Termos e Política somente após preencher dados reais do controlador, inventário de dados, finalidades/bases, fornecedores, transferências, retenção, direitos, segurança e regras comerciais; obter revisão e aprovação jurídica documentadas.
-8. Atualizar `LUMINAR_LEGAL_CONSENT_READY` somente após os documentos finais publicados e o ledger de versões validado.
-9. Habilitar `LUMINAR_AUTH_ENABLED` apenas em incremento de liberação aprovado, depois de testes reais de cadastro, confirmação, login, recuperação e redefinição.
-10. Verificar os eventos de entrega no Resend e o estado de sessão no Supabase.
+1. [x] SMTP, remetente e domínio de envio verificados.
+2. [x] Site URL e Redirect URLs exatas de produção configuradas.
+3. [x] Templates versionados de confirmação e recuperação preparados; a mensagem de recuperação foi entregue pelo Resend.
+4. [x] Intersticial scanner-safe, TokenHash, POST same-origin e redirecionamento para atualização de senha aprovados nos testes automatizados e smoke test de produção sintético.
+5. [x] Testes de rota garantem que GET/pré-carregamento não consome o token.
+6. [ ] Publicar Termos e Política somente depois de preencher dados reais do controlador, inventário de dados, finalidades/bases, fornecedores, transferências, retenção, direitos, segurança e regras comerciais, com revisão jurídica documentada.
+7. [ ] Atualizar `LUMINAR_LEGAL_CONSENT_READY` somente após publicação válida e ledger de versões conferido.
+8. [ ] Habilitar `LUMINAR_AUTH_ENABLED` somente após os gates jurídicos e testes de cadastro, confirmação, login e sessão em ambiente liberado.
+
+A ausência de consumo de um token real é intencional e não invalida a validação técnica de rota/intersticial. Ela significa apenas que não foi executada uma troca real de senha por link de e-mail durante esse teste.
 
 ## Bloqueios mantidos
 
-- Termos de Uso e Política de Privacidade continuam como `2026.12-draft.1`, `status=draft` e `is_current=false`.
-- Cadastro público, login e recuperação pela interface da Luminar continuam em modo de prévia.
+- Termos de Uso e Política de Privacidade continuam como `2026.12-draft.1`, `status=draft` e `is_current=false`; o texto disponível ainda é um roteiro com campos obrigatórios em aberto.
+- Cadastro público, login e recuperação iniciada pela interface da Luminar continuam em modo de prévia porque `LUMINAR_AUTH_ENABLED=false`. A implementação da recuperação está tecnicamente validada, mas não há troca real de senha a declarar.
 - O SMTP está funcionando, mas isso não autoriza liberar a autenticação nem publicar os documentos.
 - Nenhuma migration remota foi aplicada neste incremento.

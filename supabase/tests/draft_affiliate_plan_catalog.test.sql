@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(23);
+select extensions.plan(25);
 
 select extensions.ok(to_regclass('public.hub_plan_catalog') is not null, 'hub plan catalog exists');
 select extensions.ok((select relrowsecurity from pg_catalog.pg_class where oid='public.hub_plan_catalog'::regclass), 'hub plan catalog has RLS enabled');
@@ -15,6 +15,13 @@ select extensions.is((select monthly_credit_allowance::bigint from public.hub_pl
 select extensions.ok((select included_images=100 and included_standard_videos=300 from public.hub_plan_catalog where hub_key='affiliate' and plan_code='studio'), 'Studio includes 100 images and up to 300 standard videos');
 select extensions.is((select monthly_credit_allowance::bigint from public.hub_plan_catalog where hub_key='affiliate' and plan_code='max'), 3300::bigint, 'Max draft allowance is 3300 credits');
 select extensions.ok((select included_images=300 and included_standard_videos=300 from public.hub_plan_catalog where hub_key='affiliate' and plan_code='max'), 'Max includes 300 images and up to 300 standard videos');
+select extensions.is((select count(*)::integer from public.hub_plan_catalog where hub_key='affiliate' and features->>'video_duration_seconds'='8'), 3, 'every Affiliate plan uses exactly 8 seconds of video');
+select extensions.throws_ok(
+  'update public.hub_plan_catalog set features = jsonb_set(features, ''{video_duration_seconds}'', ''10''::jsonb) where hub_key = ''affiliate''',
+  '23514',
+  'new row for relation "hub_plan_catalog" violates check constraint "hub_plan_catalog_affiliate_video_duration"',
+  'Affiliate plans cannot revert to 10 seconds'
+);
 select extensions.is((select count(*)::integer from public.hub_plan_catalog where status='draft' and not is_available_for_sale), 3, 'all plans remain drafts and unavailable for sale');
 select extensions.is((select count(*)::integer from public.hub_plan_catalog where billing_amount_cents is not null or currency_code is not null), 0, 'no unapproved BRL pricing is invented');
 select extensions.is((select count(*)::integer from public.workspace_hub_action_prices where hub_key='affiliate' and version=1), 3, 'three versioned technical action prices are provisioned');

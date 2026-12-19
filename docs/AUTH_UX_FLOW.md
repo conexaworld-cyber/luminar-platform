@@ -1,6 +1,6 @@
 # Account and Authentication UX Flow
 
-Status: Supabase SSR/Auth server actions, PKCE callback and protected onboarding code are implemented. Live Auth remains disabled until email, redirect and legal-consent configuration are complete.
+Status: Supabase SSR/Auth server actions, PKCE callback and protected onboarding code are implemented. The recovery interstitial/POST route is technically validated by automated tests and a production smoke test with a synthetic TokenHash. Live Auth remains disabled until legal documents are completed, approved and published.
 
 ## Product principle
 
@@ -52,7 +52,7 @@ The presence of Supabase URL/key alone never enables signup, login or email requ
 
 - Persisted, versioned Terms/Privacy acceptance before enabling signup.
 - Supabase dashboard URL/redirect configuration and custom SMTP.
-- Real signup, confirmation, login, recovery and password-update tests using a dedicated test mailbox after SMTP and redirects are configured.
+- Recovery route/interstitial validation is complete with synthetic TokenHash and delivered Resend messages; no real one-time token was consumed and no account password was changed in that test. Public Auth still requires real signup, confirmation and login E2E after legal publication.
 - Signed-in account entry and local-session sign-out in the shared Seller/Affiliate shell.
 - Dynamic hub-route guard that revalidates the user, expires unconfirmed sessions and sends accounts with stale/missing legal acknowledgements to `/legal/review`.
 - Team workspace access and hub entitlement checks in the actual product routes.
