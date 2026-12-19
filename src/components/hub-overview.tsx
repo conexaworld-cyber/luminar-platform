@@ -13,7 +13,7 @@ const hubContent: Record<HubId, { title: string; intro: string; description: str
   seller: {
     title: "Luminar Seller",
     intro: "Inteligência para quem vende.",
-    description: "Organize sua operação, acompanhe seus canais e transforme informações confiáveis em decisões melhores.",
+    description: "Organize o catálogo da sua operação Shopee e prepare seus produtos para publicação após a conexão oficial.",
     modules: [
       { id: "products", title: "Produtos", description: "Catálogo centralizado, organização e informações dos seus anúncios.", icon: Package, href: "/seller/products" },
       { id: "orders", title: "Pedidos", description: "Acompanhamento operacional conforme os dados liberados por cada marketplace.", icon: ShoppingCart },
@@ -112,7 +112,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
                 <span className="rounded-full bg-violet-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-violet-800">Prévia</span>
               </div>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-neutral-600">
-                Esta área apresenta a estrutura de trabalho da Luminar. Conexões, dados comerciais e operações só serão exibidos quando os respectivos serviços estiverem configurados e validados.
+                O primeiro lançamento da Luminar será concentrado em Shopee Afiliados e Shopee Vendedores. Os outros marketplaces aparecem apenas como Em breve e permanecem bloqueados.
               </p>
             </div>
             <Link href="#marketplaces" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700">
@@ -133,7 +133,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Canais de operação</p>
               <h2 id="marketplaces-title" className="mt-1.5 text-xl font-semibold tracking-tight text-neutral-950">Escolha um marketplace</h2>
-              <p className="mt-1 text-sm text-neutral-500">Cada integração terá recursos próprios, conforme API, autorização e validação.</p>
+              <p className="mt-1 text-sm text-neutral-500">No lançamento inicial, somente Shopee terá acesso aos módulos do marketplace.</p>
             </div>
             <span className="text-xs text-neutral-400">{marketplaces.length} canais no catálogo</span>
           </div>
@@ -159,12 +159,31 @@ export function HubOverview({ hub }: { hub: HubId }) {
                     <span className="mt-1 size-2 shrink-0 rounded-full bg-neutral-300" aria-label="Não conectado" />
                   </div>
                   <div className="mt-4 border-t border-neutral-100 pt-3">
-                    <p className="text-xs font-semibold text-neutral-700">{marketplace[hub].label}</p>
-                    <p className="mt-1 text-xs leading-5 text-neutral-500">{marketplace[hub].detail}</p>
+                    {marketplace[hub].launchAccess === "coming_soon" ? (
+                      <>
+                        <span className="inline-flex rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-600">
+                          Em breve
+                        </span>
+                        <p className="mt-2 text-xs leading-5 text-neutral-500">
+                          Disponibilidade bloqueada no primeiro lançamento, que será focado na Shopee.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-xs font-semibold text-neutral-700">{marketplace[hub].label}</p>
+                        <p className="mt-1 text-xs leading-5 text-neutral-500">{marketplace[hub].detail}</p>
+                      </>
+                    )}
                   </div>
-                  {isShopeeAffiliate && (
+                  {marketplace.id === "shopee" && hub === "affiliate" && (
                     <Link href="/affiliate/shopee/garimpo" className="mt-4 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
                       Abrir prévia do Garimpo
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                    </Link>
+                  )}
+                  {marketplace.id === "shopee" && hub === "seller" && (
+                    <Link href="/seller/products" className="mt-4 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
+                      Abrir catálogo Seller
                       <ArrowUpRight size={15} aria-hidden="true" />
                     </Link>
                   )}
