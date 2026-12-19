@@ -263,6 +263,85 @@ describe("Shopee Garimpo release gate and authorization", () => {
     });
   });
 
+
+  it("keeps provider order and hides score data until the separate score gate is released", async () => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    prepareAuthorizedWorkspace("member");
+    const reservationId = "62000000-0000-4000-8000-000000000063";
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
+      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
+      return { data: null, error: { message: "Unexpected user RPC" } };
+    });
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({
+      productOfferV2: {
+        nodes: [
+          {
+            itemId: 1, productName: "Primeiro", productLink: "", offerLink: "",
+            imageUrl: "", priceMin: "10", priceMax: "10", priceDiscountRate: "5",
+            sales: 10, ratingStar: 3, commissionRate: "2", commission: "0.20",
+            periodStartTime: null, periodEndTime: null
+          },
+          {
+            itemId: 2, productName: "Segundo", productLink: "", offerLink: "",
+            imageUrl: "", priceMin: "20", priceMax: "20", priceDiscountRate: "40",
+            sales: 900, ratingStar: 5, commissionRate: "15", commission: "3.00",
+            periodStartTime: null, periodEndTime: null
+          }
+        ],
+        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+      }
+    });
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("Expected successful search");
+    expect(result.products.map((product) => product.productName)).toEqual(["Primeiro", "Segundo"]);
+    expect(result.products.every((product) => product.opportunityScore === null)).toBe(true);
+  });
+
+  it("scores and sorts results only when the separate opportunity score gate is enabled", async () => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    vi.stubEnv("LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED", "true");
+    prepareAuthorizedWorkspace("member");
+    const reservationId = "62000000-0000-4000-8000-000000000064";
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
+      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
+      return { data: null, error: { message: "Unexpected user RPC" } };
+    });
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({
+      productOfferV2: {
+        nodes: [
+          {
+            itemId: 1, productName: "Oportunidade menor", productLink: "", offerLink: "",
+            imageUrl: "", priceMin: "10", priceMax: "10", priceDiscountRate: "5",
+            sales: 10, ratingStar: 3, commissionRate: "2", commission: "0.20",
+            periodStartTime: null, periodEndTime: null
+          },
+          {
+            itemId: 2, productName: "Oportunidade maior", productLink: "", offerLink: "",
+            imageUrl: "", priceMin: "20", priceMax: "20", priceDiscountRate: "40",
+            sales: 900, ratingStar: 5, commissionRate: "15", commission: "3.00",
+            periodStartTime: null, periodEndTime: null
+          }
+        ],
+        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+      }
+    });
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("Expected successful search");
+    expect(result.products[0].productName).toBe("Oportunidade maior");
+    expect(result.products[0].opportunityScore).toBeGreaterThan(
+      result.products[1].opportunityScore ?? -1
+    );
+    expect(result.products[0].opportunityScoreReasons.length).toBeGreaterThan(0);
+  });
+
   it("releases a failed provider reservation through the server-only RPC", async () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
     prepareAuthorizedWorkspace("member");
