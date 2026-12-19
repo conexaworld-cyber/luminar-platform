@@ -94,7 +94,7 @@ A escolha de hub no onboarding é uma preferência de navegação e nunca conced
 
 Uma operação de marketplace exige, simultaneamente, membership ativa, entitlement vigente do hub, conexão ativa no mesmo workspace e grant explícito para a capability exata. Um grant de Seller não pode ser usado no Affiliate, nem uma capability pode ser inferida de uma conexão ativa. O papel analyst permanece somente leitura para operações server-side.
 
-As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). O browser não pode criar ou alterar entitlements; a leitura de metadados seguros da projeção canônica é limitada por RLS à membership ativa. Referências de assinatura permanecem em private.hub_subscriptions, sem acesso pelo Data API. Webhooks de billing, deduplicação de eventos e catálogo comercial continuam pendentes; nenhuma integração ou processamento externo foi ativado.
+As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). O browser não pode criar ou alterar entitlements; a leitura de metadados seguros da projeção canônica é limitada por RLS à membership ativa. Referências de assinatura permanecem em private.hub_subscriptions, sem USAGE ou grants diretos para anon, authenticated ou service_role; quando o billing for integrado, operações usarão RPCs server-only estreitas. Webhooks de billing, deduplicação de eventos e catálogo comercial continuam pendentes; nenhuma integração ou processamento externo foi ativado.
 
 
 ## Carteira e ledger de créditos (branch-only)

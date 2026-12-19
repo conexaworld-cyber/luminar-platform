@@ -38,7 +38,7 @@ The workspace SELECT policy intentionally checks created_by + workspace_type = p
 | profiles | Own user row (implemented) | Own row (implemented) | Own editable profile fields only (implemented) | No direct client delete |
 | workspaces | Own personal workspace (implemented) | Personal workspace created by auth.uid() (implemented) | None in first release | None in first release |
 | workspace_members | Own membership row (implemented) | Own active owner membership for own personal workspace (implemented) | None in first release | None in first release |
-| private.hub_subscriptions | No browser visibility | Backend/billing only | Backend/billing only | No direct delete; retention workflow only |
+| private.hub_subscriptions | No direct access; private schema has no USAGE for API roles | Future billing RPC only | Future billing RPC only | No direct access; owner-controlled retention only |
 | workspace_hub_entitlements | Active workspace members under RLS; safe plan/access metadata only | Backend only | Backend only | No direct client delete |
 | marketplace_connections | Workspace members or designated integration managers; only safe metadata | Validated OAuth callback/backend only | Backend only for status and connection metadata | Server disconnect workflow only |
 | marketplace_connection_grants | Workspace owners/admins or integration managers | Backend only | Backend only | Backend only |
@@ -122,7 +122,7 @@ As quatro tabelas estão apenas na migração de branch `20261217030000_create_s
 
 | Objeto | RLS | Browser roles | Backend confiável |
 |---|---:|---|---|
-| private.hub_subscriptions | Enabled | Sem USAGE/SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| private.hub_subscriptions | Enabled | Sem USAGE ou grants diretos | Sem USAGE ou grants diretos; acesso futuro por RPC SECURITY DEFINER |
 | public.workspace_hub_entitlements | Enabled | SELECT seguro sob RLS de membership; sem DML | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
 | public.marketplace_connection_grants | Enabled | Sem grants diretos; função booleana restrita | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
 

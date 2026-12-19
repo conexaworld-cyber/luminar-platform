@@ -63,6 +63,15 @@ select pg_catalog.set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-0
 select pg_catalog.set_config('luminar.test.import_workspace_d', public.provision_personal_workspace('seller', 'Import D')::text, true);
 reset role;
 
+-- Seed the canonical access projection for every fixture workspace so each
+-- negative case reaches its intended auth, role or legal-consent guard.
+insert into public.workspace_hub_entitlements (workspace_id, hub_key, plan_code, status)
+values
+  (current_setting('luminar.test.import_workspace_a')::uuid, 'seller', 'seller_test', 'active'),
+  (current_setting('luminar.test.import_workspace_b')::uuid, 'seller', 'seller_test', 'active'),
+  (current_setting('luminar.test.import_workspace_c')::uuid, 'seller', 'seller_test', 'active'),
+  (current_setting('luminar.test.import_workspace_d')::uuid, 'seller', 'seller_test', 'active');
+
 update public.workspace_members
 set role = 'analyst'
 where user_id = 'b2000000-0000-4000-8000-000000000042';

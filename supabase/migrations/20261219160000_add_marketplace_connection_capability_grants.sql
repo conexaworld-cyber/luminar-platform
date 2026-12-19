@@ -3,8 +3,7 @@
 -- Plan prices, credit values and quotas are intentionally not assumed here.
 
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
-grant usage on schema private to service_role;
+revoke all on schema private from public, anon, authenticated, service_role;
 
 create table private.hub_subscriptions (
   id uuid primary key default gen_random_uuid(),
@@ -48,7 +47,6 @@ for each row execute function public.set_updated_at();
 
 alter table private.hub_subscriptions enable row level security;
 revoke all on table private.hub_subscriptions from public, anon, authenticated, service_role;
-grant select, insert, update on table private.hub_subscriptions to service_role;
 
 create table public.marketplace_connection_grants (
   id uuid primary key default gen_random_uuid(),

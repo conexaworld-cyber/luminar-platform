@@ -12,12 +12,13 @@ select extensions.ok(
   'private subscription schema is unavailable to browser roles'
 );
 select extensions.ok(
-  has_table_privilege('service_role', 'private.hub_subscriptions', 'SELECT')
-  and has_table_privilege('service_role', 'private.hub_subscriptions', 'INSERT')
-  and has_table_privilege('service_role', 'private.hub_subscriptions', 'UPDATE')
+  not has_schema_privilege('service_role', 'private', 'USAGE')
+  and not has_table_privilege('service_role', 'private.hub_subscriptions', 'SELECT')
+  and not has_table_privilege('service_role', 'private.hub_subscriptions', 'INSERT')
+  and not has_table_privilege('service_role', 'private.hub_subscriptions', 'UPDATE')
   and not has_table_privilege('service_role', 'private.hub_subscriptions', 'DELETE')
   and not has_table_privilege('service_role', 'private.hub_subscriptions', 'TRUNCATE'),
-  'service_role has subscription lifecycle read/insert/update privileges only'
+  'private subscription references are inaccessible through direct API-role grants'
 );
 
 select extensions.ok(to_regclass('public.workspace_hub_entitlements') is not null, 'hub_entitlements table exists');

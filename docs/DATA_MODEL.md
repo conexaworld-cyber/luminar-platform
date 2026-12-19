@@ -92,7 +92,7 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 - Uma linha por assinatura externa, associada a workspace_id + hub_id.
 - provider, provider_customer_ref e provider_subscription_ref; provider_subscription_ref é único dentro do provedor.
 - Status de ciclo de vida: incomplete, trialing, active, past_due, canceled ou expired.
-- A tabela fica no schema private, com RLS e acesso somente ao service_role para SELECT/INSERT/UPDATE; sem DELETE/TRUNCATE.
+- A tabela fica no schema private, com RLS e sem USAGE ou grants diretos para anon, authenticated ou service_role. O ciclo de vida será conectado por RPCs estreitas SECURITY DEFINER quando o billing for integrado.
 - A FK composta exige que workspace_id + hub_id correspondam a uma linha existente em workspace_hub_entitlements. Referências e fatos do provedor não são expostos pelo Data API.
 
 ### workspace_hub_entitlements
