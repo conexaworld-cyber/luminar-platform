@@ -72,7 +72,7 @@ test("Affiliate overview presents the Garimpo as a preview and keeps future tool
   await page.goto("/affiliate");
   await expect(page.getByText("Hub de afiliados")).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
-  await expect(page.getByText("Prévia de interface")).toBeVisible();
+  await expect(page.getByText("Prévia de interface", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Campanhas" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Estúdio de conteúdo" })).toBeVisible();
   await expect(page.getByText("Em breve")).toHaveCount(4);
