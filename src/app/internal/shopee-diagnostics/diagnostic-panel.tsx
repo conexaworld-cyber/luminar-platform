@@ -11,6 +11,7 @@ type DiagnosticReport = {
   sampleFields?: string[];
   message?: string;
   providerCode?: number | string | null;
+  providerMessage?: string | null;
 };
 
 export function ShopeeDiagnosticPanel() {
@@ -106,7 +107,7 @@ export function ShopeeDiagnosticPanel() {
 
       {report?.status === "error" ? (
         <p role="alert" className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-[var(--foreground)]">
-          {report.message} Código do provedor: {report.providerCode ?? "não informado"}.
+          {report.message} Código do provedor: {report.providerCode ?? "não informado"}. {report.providerMessage ? `Detalhe: ${report.providerMessage}` : ""}
         </p>
       ) : null}
     </section>
