@@ -11,6 +11,7 @@ test("Seller workspace exposes the shared shell and truthful connection states",
   await expect(page.getByText("Em breve")).toHaveCount(4);
   await expect(page.getByRole("link", { name: /Amazon|Mercado Livre|SHEIN|AliExpress/ })).toHaveCount(0);
   await expect(page.getByText("Nenhum conector foi apresentado como conectado.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir catálogo Seller" })).toBeVisible();
 });
 
 test("workspace navigation opens the catalog and switches hubs", async ({ page }) => {
