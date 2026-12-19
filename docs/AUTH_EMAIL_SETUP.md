@@ -40,7 +40,7 @@ O modelo de confirmação de cadastro usa `{{ .ConfirmationURL }}` dentro de `/a
 
 O modelo de recuperação usa `{{ .TokenHash }}` e encaminha para `/auth/email-link?token_hash=...&type=recovery`. A página inicial apenas valida o formato e apresenta um formulário explícito. O formulário envia o token por POST same-origin para `/auth/confirm`; o servidor verifica o TokenHash com `verifyOtp`, cria a sessão segura por cookie e redireciona para `/update-password`. Um GET de pré-carregamento de e-mail não consome o token.
 
-**Ação operacional após o deploy deste incremento:** atualizar novamente o template **Reset password** no Supabase com o arquivo `supabase/templates/auth-recovery.html`. O template atual salvo no painel ainda pode estar usando `{{ .ConfirmationURL }}`. Não é necessário alterar o modelo **Confirm signup** neste incremento.
+O template **Reset password** foi atualizado manualmente no painel do Supabase, conforme o fluxo de configuração realizado. O arquivo versionado `supabase/templates/auth-recovery.html` continua sendo a referência para futuras alterações. Não é necessário alterar o modelo **Confirm signup** neste incremento.
 
 Mantenha confirmação de e-mail habilitada e `mailer_autoconfirm=false`. Não direcione o modelo de cadastro para `/onboarding` sem passar pelo callback assinado existente.
 
