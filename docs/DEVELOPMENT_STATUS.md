@@ -234,3 +234,12 @@ Atualizado em 2026-12-19.
 - O relatório expõe somente metadados técnicos (latência, contagem, paginação e nomes dos campos), nunca valores de produto, credenciais ou mensagem bruta do provedor.
 - Testes cobrem ambiente bloqueado, origem externa, confirmação, payload grande, sucesso e erro sanitizado.
 - Ainda não foi executada chamada real à Shopee; a ferramenta está pronta no preview para verificação autenticada controlada.
+
+
+## Incremento dependente — contrato normalizado de ofertas
+
+- Criada branch `feat/affiliate-normalized-offer-contract`, baseada na PR #18 ainda não mesclada.
+- Introduz `NormalizedAffiliateOffer` e adapter Shopee para mapear `productOfferV2` com caminhos de origem e observação temporal.
+- Preço/comissão não recebem moeda presumida; rating não recebe escala presumida; período de vendas é preservado como intervalo reportado, sem ser chamado de mensal; concorrência permanece explicitamente ausente na consulta atual.
+- A Server Action inclui o contrato normalizado em cada resultado, preservando o fluxo atual de rate limit, reserva e settlement.
+- Esta branch é empilhada sobre a PR #18 e não deve ser mesclada antes dela.
