@@ -1,20 +1,36 @@
 # Estado do desenvolvimento
 
-Atualizado em 2026-12-18.
+Atualizado em 2026-12-19.
 
-## Release atual — PR #11 (2026-12-18)
+## Produção — referência atual
 
-> Esta seção é a referência operacional mais recente. Os registros de incrementos mais antigos abaixo preservam o histórico e não substituem este estado.
+- Repositório: `conexaworld-cyber/luminar-platform`.
+- `main` em `c15f8f33dce76ee23146a5434b05f405a21b727f`; último deployment de produção verificado: Vercel `dpl_Btbfpi6CHQcvrpRydFgKoPJ2mkVK`, estado `READY`, ligado a esse SHA.
+- Domínio canônico de produção: `https://luminar-platform-app.vercel.app`.
+- Supabase `luminar-platform` (`iyckoxyjjnsuaykcjzee`, região `sa-east-1`) permanece sem alteração neste incremento.
 
-- PR #11 (`feat(auth): add scanner-safe confirmation emails and Resend setup`) foi integrada. Commit de merge em `main`: `d6964d542bb239173fa4f9915c9a96ab8425f800`. A branch de trabalho `fix/affiliate-analyst-credit-authorization` foi sincronizada até esse commit sem force-push.
-- Vercel Production: deployment `dpl_24WJHJwRALnQKydphnrwaBtQv8zj`, SHA exato do merge, estado `READY`; alias canônico `https://luminar-platform-app.vercel.app`.
-- Smoke tests de produção: `/auth/email-link` HTTP 200, sem CTA de confirmação para link ausente, com `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer`; `/seller/products` HTTP 200.
-- Preview do commit de PR #11 também ficou `READY` e foi validada antes do merge.
-- CI pós-merge: Quality #302 passou (TypeScript, ESLint, unit, build, Chromium e E2E); Database Tests #70 passou (stack local isolada, reconstrução de todas as migrations versionadas, pgTAP e limpeza). Os gates pré-merge também passaram: Quality #301 e Database Tests #69.
-- O incremento adiciona templates de confirmação/recuperação e a intersticial anti-scanner `/auth/email-link`. A abertura da página não consome o token; um link validado exige ação explícita do usuário.
-- O domínio `mail.shiqi.com.br` segue verificado no Resend em `sa-east-1`, com envio habilitado e tracking de abertura/clique desativado. SMTP/From, Site URL, Redirect URLs e templates ainda não foram aplicados ao Supabase; nenhum e-mail real foi enviado e nenhuma API key nova foi criada.
-- O Production Vercel ainda não tem `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `NEXT_PUBLIC_SITE_URL`. As flags `LUMINAR_AUTH_ENABLED` e `LUMINAR_LEGAL_CONSENT_READY` seguem desligadas; as minutas legais seguem em draft e não publicadas.
-- PR #11 não contém migration de banco. Nenhuma migration hospedada, configuração Auth/SMTP, variável de ambiente, segredo ou flag foi alterada neste release. A migration existente de importação CSV permanece aplicada conforme o histórico operacional; o gate de importação continua fechado.
+## Incremento em desenvolvimento — PR #18
+
+- PR #18: https://github.com/conexaworld-cyber/luminar-platform/pull/18 — draft, ainda não mesclada.
+- Branch: `feat/shopee-affiliate-contract-and-opportunity-score`.
+- Cliente server-only da Shopee reforçado com validação Zod em runtime, normalização de escalares e erros, assinatura SHA-256 e testes de contrato.
+- Score v1 implementado com razões, cobertura e confiança; cálculo e ordenação dependem da flag independente `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED`, desligada por padrão.
+- Garimpo só mostra a pontuação e sua composição quando a flag independente estiver habilitada; a pesquisa continua bloqueada por `LUMINAR_AFFILIATE_SEARCH_RELEASED=false`.
+- Página interna `/internal/shopee-diagnostics` e endpoint de diagnóstico disponíveis somente em deployments Preview: uma consulta de leitura com limite de 1 item, sem reserva de créditos e com retorno apenas de metadados sanitizados.
+- SSO Protection da Vercel foi verificado como habilitado para deployments fora de domínios customizados. As variáveis sensíveis `SHOPEE_AFFILIATE_APP_ID` e `SHOPEE_AFFILIATE_APP_SECRET` aparecem configuradas para Production, Preview e Development; os valores não foram revelados nem inspecionados.
+- A última Quality concluída antes da inclusão do diagnóstico passou integralmente (Quality #330); Quality #331, que inclui a rota/página de diagnóstico e os ajustes de interface, está em execução e precisa ser confirmada antes de declarar o incremento aprovado.
+- A chamada real à Shopee ainda não foi executada. O contrato e os significados dos campos precisam ser confrontados com o Open API Explorer autenticado da conta antes de validar pesos e liberar a pontuação.
+- Nenhum merge, deploy de produção, alteração no Supabase remoto, ativação de Auth/consentimento ou abertura do release gate foi realizado neste incremento.
+
+## Bloqueios de produto e liberação
+
+- Auth e consentimento legal seguem desligados até SMTP, redirects, documentos aprovados e testes reais de e-mail.
+- Termos e Política ainda são minutas; não podem ser publicados ou aceitos como vigentes.
+- O acesso à API Affiliate está configurado no ambiente, mas só será considerado comprovado após uma chamada autenticada bem-sucedida e conferência do schema.
+- A métrica de concorrência/quantidade de afiliados não está confirmada no contrato consultado; não deve ser inventada nem usada no score enquanto não houver campo autorizado.
+- Os pesos e tetos do score v1 são hipóteses técnicas, não critérios comerciais validados.
+
+---
 
 ## Atualização Auth — sessão e navegação dos hubs
 
