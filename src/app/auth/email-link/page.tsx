@@ -1,14 +1,21 @@
 import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import styles from "@/components/auth/auth-shell.module.css";
-import { getSafeSupabaseAuthEmailLink } from "@/lib/supabase/email-links";
+import {
+  getSafeSupabaseAuthEmailLink,
+  getSafeSupabaseAuthRecoveryTokenHash
+} from "@/lib/supabase/email-links";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 type AuthEmailLinkPageProps = {
-  searchParams: Promise<{ confirmation_url?: string | string[] }>;
+  searchParams: Promise<{
+    confirmation_url?: string | string[];
+    token_hash?: string | string[];
+    type?: string | string[];
+  }>;
 };
 
 export default async function AuthEmailLinkPage({ searchParams }: AuthEmailLinkPageProps) {
@@ -16,7 +23,12 @@ export default async function AuthEmailLinkPage({ searchParams }: AuthEmailLinkP
   const rawConfirmationUrl = typeof params.confirmation_url === "string"
     ? params.confirmation_url
     : null;
-  const safeLink = getSafeSupabaseAuthEmailLink(rawConfirmationUrl);
+  const rawTokenHash = typeof params.token_hash === "string" ? params.token_hash : null;
+  const rawType = typeof params.type === "string" ? params.type : null;
+
+  const safeLink = rawConfirmationUrl
+    ? getSafeSupabaseAuthEmailLink(rawConfirmationUrl)
+    : getSafeSupabaseAuthRecoveryTokenHash(rawTokenHash, rawType);
 
   const isSignup = safeLink?.purpose === "signup";
   const title = safeLink
@@ -45,17 +57,27 @@ export default async function AuthEmailLinkPage({ searchParams }: AuthEmailLinkP
             <p>
               {isSignup
                 ? "Abra o link de confirmação somente quando estiver pronto. Essa etapa evita que verificadores automáticos de e-mail consumam o link antes de você."
-                : "O link será validado pelo Supabase e depois abrirá a tela protegida para definir uma nova senha."}
+                : "A recuperação só será validada depois do envio explícito deste formulário. A abertura automática da mensagem não consome o token."}
             </p>
           </div>
-          <a
-            className={styles.primaryButton}
-            href={safeLink.href}
-            rel="noreferrer noopener"
-            referrerPolicy="no-referrer"
-          >
-            {isSignup ? "Confirmar meu e-mail" : "Continuar para redefinir senha"}
-          </a>
+          {safeLink.purpose === "recovery" && safeLink.tokenHash ? (
+            <form method="post" action="/auth/confirm" className={styles.form}>
+              <input type="hidden" name="token_hash" value={safeLink.tokenHash} />
+              <input type="hidden" name="type" value="recovery" />
+              <button className={styles.primaryButton} type="submit">
+                Continuar para redefinir senha
+              </button>
+            </form>
+          ) : safeLink.href ? (
+            <a
+              className={styles.primaryButton}
+              href={safeLink.href}
+              rel="noreferrer noopener"
+              referrerPolicy="no-referrer"
+            >
+              Confirmar meu e-mail
+            </a>
+          ) : null}
           <div className={styles.formMeta}>
             <span>O link é de uso único.</span>
             <Link className={styles.textLink} href="/login">Voltar ao login</Link>

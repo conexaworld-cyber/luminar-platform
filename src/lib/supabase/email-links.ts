@@ -3,8 +3,9 @@ import { getSupabasePublicConfig } from "@/lib/supabase/config";
 export type SupabaseAuthEmailPurpose = "signup" | "recovery";
 
 export type SafeSupabaseAuthEmailLink = {
-  href: string;
+  href?: string;
   purpose: SupabaseAuthEmailPurpose;
+  tokenHash?: string;
 };
 
 /**
@@ -75,4 +76,26 @@ export function getSafeSupabaseAuthEmailLink(
   } catch {
     return null;
   }
+}
+
+/**
+ * Validate a recovery TokenHash for the scanner-safe, server-side POST flow.
+ * Only recovery is accepted here; signup continues through its signed legal
+ * callback and cannot bypass the legal-acceptance proof.
+ */
+export function getSafeSupabaseAuthRecoveryTokenHash(
+  tokenHash: string | null | undefined,
+  type: string | null | undefined
+): SafeSupabaseAuthEmailLink | null {
+  if (
+    type !== "recovery" ||
+    typeof tokenHash !== "string" ||
+    !/^[A-Za-z0-9_-]{32,256}$/.test(tokenHash)
+  ) {
+    return null;
+  }
+
+  if (!getSupabasePublicConfig()) return null;
+
+  return { purpose: "recovery", tokenHash };
 }
