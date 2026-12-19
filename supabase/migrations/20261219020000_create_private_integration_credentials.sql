@@ -1,40 +1,24 @@
+-- Store marketplace credentials with the existing Supabase Vault extension.
+-- Vault encrypts and authenticates secrets at rest in Postgres and in backups.
+-- Browser roles cannot access Vault. The trusted service_role is the server
+-- boundary and accesses credentials only through server-side code/RPCs.
+
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
-grant usage on schema private to service_role;
+revoke all on schema private from public, anon, authenticated, service_role;
 
 create table private.integration_credentials (
   connection_id uuid primary key,
   workspace_id uuid not null,
   marketplace_key text not null
     check (marketplace_key in ('shopee', 'mercado-livre', 'amazon', 'shein', 'aliexpress')),
-  envelope_version smallint not null default 1 check (envelope_version = 1),
+  vault_secret_id uuid not null unique,
   credential_version bigint not null default 1 check (credential_version > 0),
-  kms_key_arn text not null,
-  wrapped_dek text not null,
-  nonce text not null,
-  ciphertext text not null,
-  authentication_tag text not null,
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
   constraint integration_credentials_connection_fk
     foreign key (workspace_id, connection_id)
     references public.marketplace_connections (workspace_id, id)
-    on delete cascade,
-  constraint integration_credentials_kms_key_arn check (
-    kms_key_arn ~ '^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[A-Fa-f0-9-]{36}$'
-  ),
-  constraint integration_credentials_wrapped_dek_length check (
-    pg_catalog.length(wrapped_dek) between 80 and 8192
-  ),
-  constraint integration_credentials_nonce_length check (
-    pg_catalog.octet_length(pg_catalog.decode(nonce, 'base64')) = 12
-  ),
-  constraint integration_credentials_auth_tag_length check (
-    pg_catalog.octet_length(pg_catalog.decode(authentication_tag, 'base64')) = 16
-  ),
-  constraint integration_credentials_ciphertext_length check (
-    pg_catalog.length(ciphertext) between 1 and 87384
-  )
+    on delete restrict
 );
 
 create index integration_credentials_workspace_idx
@@ -42,19 +26,24 @@ create index integration_credentials_workspace_idx
 
 alter table private.integration_credentials enable row level security;
 
-revoke all on table private.integration_credentials from public, anon, authenticated, service_role;
-grant select, insert, update, delete on table private.integration_credentials to service_role;
+revoke all on table private.integration_credentials
+  from public, anon, authenticated, service_role;
+
+-- The built-in Vault grants its decrypted view to the trusted service_role.
+-- Keep that server-only capability; revoke all browser/public access.
+revoke all on schema vault from public, anon, authenticated;
+revoke all on table vault.secrets from public, anon, authenticated;
+revoke all on table vault.decrypted_secrets from public, anon, authenticated;
+revoke all on function vault.create_secret(text, text, text, uuid)
+  from public, anon, authenticated, service_role;
+revoke all on function vault.update_secret(uuid, text, text, text, uuid)
+  from public, anon, authenticated, service_role;
 
 create or replace function public.store_marketplace_credential(
   p_workspace_id uuid,
   p_connection_id uuid,
   p_marketplace_key text,
-  p_envelope_version smallint,
-  p_kms_key_arn text,
-  p_wrapped_dek text,
-  p_nonce text,
-  p_ciphertext text,
-  p_authentication_tag text
+  p_credentials jsonb
 )
 returns bigint
 language plpgsql
@@ -62,57 +51,105 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_credential_version bigint;
+  v_connection_status text;
+  v_secret_id uuid;
+  v_existing_version bigint;
+  v_next_version bigint;
+  v_secret_name text;
+  v_secret_description text;
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception using errcode = '42501', message = 'Trusted server role is required';
   end if;
-  if p_workspace_id is null or p_connection_id is null
+
+  if p_workspace_id is null
+     or p_connection_id is null
+     or p_marketplace_key is null
      or p_marketplace_key not in ('shopee', 'mercado-livre', 'amazon', 'shein', 'aliexpress')
-     or p_envelope_version <> 1
-     or p_kms_key_arn !~ '^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[A-Fa-f0-9-]{36}$'
-     or pg_catalog.length(p_wrapped_dek) not between 80 and 8192
-     or pg_catalog.octet_length(pg_catalog.decode(p_nonce, 'base64')) <> 12
-     or pg_catalog.octet_length(pg_catalog.decode(p_authentication_tag, 'base64')) <> 16
-     or pg_catalog.length(p_ciphertext) not between 1 and 87384 then
-    raise exception using errcode = '22023', message = 'Invalid encrypted marketplace credential envelope';
+     or p_credentials is null
+     or pg_catalog.jsonb_typeof(p_credentials) <> 'object'
+     or pg_catalog.octet_length(p_credentials::text) > 65536 then
+    raise exception using errcode = '22023', message = 'Invalid marketplace credential input';
   end if;
 
-  if not exists (
-    select 1 from public.marketplace_connections as c
-    where c.id = p_connection_id
-      and c.workspace_id = p_workspace_id
-      and c.marketplace_key = p_marketplace_key
-      and c.status in ('active', 'needs_reauth')
+  select c.status into v_connection_status
+  from public.marketplace_connections as c
+  where c.id = p_connection_id
+    and c.workspace_id = p_workspace_id
+    and c.marketplace_key = p_marketplace_key
+  for update;
+
+  if not found or v_connection_status not in (
+    'pending_authorization', 'active', 'expired', 'needs_reauth'
   ) then
-    raise exception using errcode = '42501', message = 'An active matching marketplace connection is required';
+    raise exception using errcode = '42501', message = 'A matching non-disconnected marketplace connection is required';
   end if;
 
-  insert into private.integration_credentials (
-    workspace_id, connection_id, marketplace_key, envelope_version,
-    credential_version, kms_key_arn, wrapped_dek, nonce, ciphertext, authentication_tag
-  ) values (
-    p_workspace_id, p_connection_id, p_marketplace_key, p_envelope_version,
-    1, p_kms_key_arn, p_wrapped_dek, p_nonce, p_ciphertext, p_authentication_tag
-  )
-  on conflict (connection_id) do update set
-    credential_version = private.integration_credentials.credential_version + 1,
-    envelope_version = excluded.envelope_version,
-    kms_key_arn = excluded.kms_key_arn,
-    wrapped_dek = excluded.wrapped_dek,
-    nonce = excluded.nonce,
-    ciphertext = excluded.ciphertext,
-    authentication_tag = excluded.authentication_tag,
-    updated_at = pg_catalog.now()
-  where private.integration_credentials.workspace_id = excluded.workspace_id
-    and private.integration_credentials.marketplace_key = excluded.marketplace_key
-  returning credential_version into v_credential_version;
+  v_secret_name := 'luminar_marketplace_' || p_connection_id::text;
+  v_secret_description := 'workspace=' || p_workspace_id::text
+    || '; marketplace=' || p_marketplace_key
+    || '; connection=' || p_connection_id::text;
 
-  if not found then
-    raise exception using errcode = '42501', message = 'Credential cannot be reassigned to another workspace or marketplace';
+  select c.vault_secret_id, c.credential_version
+    into v_secret_id, v_existing_version
+  from private.integration_credentials as c
+  where c.connection_id = p_connection_id
+    and c.workspace_id = p_workspace_id
+    and c.marketplace_key = p_marketplace_key
+  for update;
+
+  if found then
+    if exists (select 1 from vault.secrets as s where s.id = v_secret_id) then
+      perform vault.update_secret(
+        v_secret_id,
+        p_credentials::text,
+        v_secret_name,
+        v_secret_description,
+        null
+      );
+    else
+      v_secret_id := vault.create_secret(
+        p_credentials::text,
+        v_secret_name,
+        v_secret_description,
+        null
+      );
+    end if;
+
+    v_next_version := v_existing_version + 1;
+    update private.integration_credentials
+    set vault_secret_id = v_secret_id,
+        credential_version = v_next_version,
+        updated_at = pg_catalog.now()
+    where connection_id = p_connection_id
+      and workspace_id = p_workspace_id
+      and marketplace_key = p_marketplace_key;
+  else
+    v_secret_id := vault.create_secret(
+      p_credentials::text,
+      v_secret_name,
+      v_secret_description,
+      null
+    );
+
+    insert into private.integration_credentials (
+      workspace_id,
+      connection_id,
+      marketplace_key,
+      vault_secret_id,
+      credential_version
+    ) values (
+      p_workspace_id,
+      p_connection_id,
+      p_marketplace_key,
+      v_secret_id,
+      1
+    );
+
+    v_next_version := 1;
   end if;
 
-  return v_credential_version;
+  return v_next_version;
 end;
 $$;
 
@@ -126,31 +163,59 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_result jsonb;
+  v_marketplace_key text;
+  v_credential_version bigint;
+  v_secret_id uuid;
+  v_decrypted_secret text;
+  v_credentials jsonb;
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception using errcode = '42501', message = 'Trusted server role is required';
   end if;
+
   if p_workspace_id is null or p_connection_id is null then
     raise exception using errcode = '22023', message = 'Invalid marketplace credential lookup';
   end if;
 
-  select pg_catalog.jsonb_build_object(
-    'workspace_id', c.workspace_id,
-    'connection_id', c.connection_id,
-    'marketplace_key', c.marketplace_key,
-    'envelope_version', c.envelope_version,
-    'credential_version', c.credential_version,
-    'kms_key_arn', c.kms_key_arn,
-    'wrapped_dek', c.wrapped_dek,
-    'nonce', c.nonce,
-    'ciphertext', c.ciphertext,
-    'authentication_tag', c.authentication_tag
-  ) into v_result
+  select c.marketplace_key, c.credential_version, c.vault_secret_id
+    into v_marketplace_key, v_credential_version, v_secret_id
   from private.integration_credentials as c
-  where c.workspace_id = p_workspace_id and c.connection_id = p_connection_id;
+  join public.marketplace_connections as connection
+    on connection.workspace_id = c.workspace_id
+   and connection.id = c.connection_id
+   and connection.marketplace_key = c.marketplace_key
+  where c.workspace_id = p_workspace_id
+    and c.connection_id = p_connection_id;
 
-  return v_result;
+  if not found then
+    return null;
+  end if;
+
+  select d.decrypted_secret into v_decrypted_secret
+  from vault.decrypted_secrets as d
+  where d.id = v_secret_id;
+
+  if not found then
+    raise exception using errcode = 'P0001', message = 'Vault secret is missing for this marketplace connection';
+  end if;
+
+  begin
+    v_credentials := v_decrypted_secret::jsonb;
+  exception when others then
+    raise exception using errcode = 'P0001', message = 'Vault secret payload is not valid JSON';
+  end;
+
+  if pg_catalog.jsonb_typeof(v_credentials) <> 'object' then
+    raise exception using errcode = 'P0001', message = 'Vault secret payload must be a JSON object';
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'workspace_id', p_workspace_id,
+    'connection_id', p_connection_id,
+    'marketplace_key', v_marketplace_key,
+    'credential_version', v_credential_version,
+    'credentials', v_credentials
+  );
 end;
 $$;
 
@@ -164,42 +229,56 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_deleted integer;
+  v_secret_id uuid;
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception using errcode = '42501', message = 'Trusted server role is required';
   end if;
+
   if p_workspace_id is null or p_connection_id is null then
     raise exception using errcode = '22023', message = 'Invalid marketplace credential deletion';
   end if;
 
+  select c.vault_secret_id into v_secret_id
+  from private.integration_credentials as c
+  where c.workspace_id = p_workspace_id
+    and c.connection_id = p_connection_id
+  for update;
+
+  if not found then
+    return false;
+  end if;
+
   delete from private.integration_credentials
-  where workspace_id = p_workspace_id and connection_id = p_connection_id;
-  get diagnostics v_deleted = row_count;
-  return v_deleted = 1;
+  where workspace_id = p_workspace_id
+    and connection_id = p_connection_id;
+
+  delete from vault.secrets
+  where id = v_secret_id;
+
+  return true;
 end;
 $$;
 
-revoke all on function public.store_marketplace_credential(uuid, uuid, text, smallint, text, text, text, text, text)
+revoke all on function public.store_marketplace_credential(uuid, uuid, text, jsonb)
   from public, anon, authenticated, service_role;
 revoke all on function public.get_marketplace_credential(uuid, uuid)
   from public, anon, authenticated, service_role;
 revoke all on function public.delete_marketplace_credential(uuid, uuid)
   from public, anon, authenticated, service_role;
 
-grant execute on function public.store_marketplace_credential(uuid, uuid, text, smallint, text, text, text, text, text)
+grant execute on function public.store_marketplace_credential(uuid, uuid, text, jsonb)
   to service_role;
 grant execute on function public.get_marketplace_credential(uuid, uuid)
   to service_role;
 grant execute on function public.delete_marketplace_credential(uuid, uuid)
   to service_role;
 
-comment on schema private is 'Non-Data-API storage for encrypted marketplace credentials and other server-only integration material.';
 comment on table private.integration_credentials is
-  'Envelope-encrypted marketplace OAuth/API credentials. Only a trusted server workload with KMS access may use the wrapped DEK.';
-comment on function public.store_marketplace_credential(uuid, uuid, text, smallint, text, text, text, text, text) is
-  'Stores an encrypted credential envelope for a matching active workspace connection. Trusted service role only.';
+  'Maps marketplace connections to Supabase Vault encrypted secrets. Direct API-role access is revoked.';
+comment on function public.store_marketplace_credential(uuid, uuid, text, jsonb) is
+  'Stores or rotates a marketplace credential in Supabase Vault. Trusted server role only.';
 comment on function public.get_marketplace_credential(uuid, uuid) is
-  'Returns the encrypted envelope for an exact workspace and connection. Trusted service role only.';
+  'Returns decrypted credentials only through a trusted server-role-only RPC.';
 comment on function public.delete_marketplace_credential(uuid, uuid) is
-  'Deletes the encrypted credential envelope for an exact workspace and connection. Trusted service role only.';
+  'Deletes the Vault secret and metadata for an exact workspace connection. Trusted server role only.';

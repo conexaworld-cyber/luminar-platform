@@ -1,49 +1,40 @@
 # ADR-0003 — Proteção de credenciais de marketplaces
 
-- Status: accepted; application code and migration prepared; AWS account federation and hosted migration remain pending.
-- Date: 2026-12-18.
+- Status: accepted; Supabase Vault selected as the no-additional-service-cost implementation.
+- Date: 2026-12-19.
+- Supersedes: the initial AWS KMS + Vercel OIDC proposal.
 - Scope: OAuth access/refresh tokens and marketplace API credentials.
 
 ## Context
 
-A Luminar conecta contas externas de Seller e Afiliado. Esses tokens podem permitir leitura e alteração de dados em marketplaces e precisam sobreviver a reinícios, rotação e processamento assíncrono. Guardá-los em colunas normais junto dos metadados de conexão aumenta o impacto de vazamentos por consultas, logs, exports ou APIs.
+A Luminar conecta contas externas de Seller e Afiliado. Esses tokens podem permitir leitura e alteração de dados em marketplaces e precisam sobreviver a reinícios, rotação e processamento assíncrono. Guardá-los em colunas normais junto dos metadados de conexão aumenta o impacto de vazamentos por consultas, logs, exports ou APIs. A arquitetura também precisa evitar criar uma cobrança de serviço KMS adicional nesta fase.
 
 ## Decision
 
 1. public.marketplace_connections guarda somente metadados de conexão.
-2. Segredos ficam em private.integration_credentials, fora do Data API; são cifrados pela aplicação antes de persistir.
-3. Usar AWS KMS Customer Managed Key (CMK) + Vercel OIDC:
-   - Gerar uma DEK AES-256 por conexão e gravação de credencial via GenerateDataKey.
-   - Cifrar o payload OAuth com AES-256-GCM, nonce de 96 bits e authentication tag de 128 bits.
-   - Persistir ciphertext, nonce, tag e wrapped DEK.
-   - Usar encryption context e AAD associados a workspace_id, connection_id, marketplace_key e envelope_version.
-   - A CMK não sai do AWS KMS; o serviço recebe somente a DEK em memória.
-   - AWS_ROLE_ARN e AWS_REGION são configuração server-only, nunca NEXT_PUBLIC_*. O runtime recebe role temporária por OIDC; nenhuma access key longa é criada.
-4. O role AWS deve confiar somente no sub exato da equipe/projeto/ambiente Vercel autorizado e ter ações KMS apenas na CMK da Luminar.
-5. Somente código server-only e o role confiável podem descriptografar tokens. Rotas de UI e queries de usuário não recebem ciphertext nem payload.
-6. Rotação de chave usa re-encryption/rewrap da DEK sem expor o segredo em logs. Revogação chama o provedor quando possível e remove material local em seguida.
+2. O conteúdo das credenciais fica em Supabase Vault, a extensão vault já instalada no projeto.
+3. private.integration_credentials contém apenas a relação workspace/conexão/marketplace, o UUID do segredo Vault e a versão.
+4. Vault mantém o payload em repouso com authenticated encryption. A view vault.decrypted_secrets não tem grants para anon ou authenticated.
+5. A role service_role permanece a identidade confiável do servidor; somente código server-only pode usar essa identidade. As funções SECURITY DEFINER em public validam auth.jwt()->>'role' = 'service_role' e a associação exata de workspace, connection e marketplace.
+6. Os módulos TypeScript que chamam essas RPCs são server-only. Segredos não podem chegar ao browser, logs, Sentry, PostHog, traces ou mensagens de erro.
 7. OAuth usa state aleatório, curto prazo, uso único e PKCE quando suportado. A transação associa usuário, workspace, marketplace, hub e redirect permitido; não confiar em workspace ou destino enviados livremente no callback.
-8. Logs, Sentry, PostHog, traces e mensagens de erro nunca incluem token, authorization header, client secret, code ou payload OAuth.
+8. Atualizar credenciais preserva o mesmo segredo lógico e incrementa credential_version; desconectar remove o segredo depois de iniciar a revogação remota oficial quando disponível.
 
-## Consequences
+## Security boundary and trade-offs
 
-- O banco guarda ciphertext e metadados de rotação, não segredo utilizável em texto claro.
-- O provisionamento AWS é feito por infra/aws/luminar-kms-oidc.yml; docs/KMS_AWS_OIDC_SETUP.md descreve as etapas e os três parâmetros Vercel necessários.
-- A role de produção não deve ser reutilizada em Preview ou Development. Ambientes separados exigem roles e trust policies próprias.
-- Workers terão privilégios específicos para descriptografar; credenciais de runtime não serão compartilhadas com browser.
-- Desconectar uma conta precisa diferenciar desconexão lógica, revogação remota pendente e exclusão do ciphertext.
-- Acesso de suporte a credenciais não será oferecido no dashboard.
+Supabase Vault fornece cifragem autenticada em repouso integrada ao Postgres e protege segredos em backups/replication streams. Isso evita uma chave KMS externa e não exige um fornecedor/conta AWS adicional.
+
+A fronteira de confiança, porém, permanece dentro do projeto Supabase. Um administrador/proprietário do banco ou a identidade service_role faz parte da fronteira de confiança e pode acessar recursos internos do Vault. Esta opção não oferece a separação operacional independente que AWS KMS ou outro HSM gerenciado poderia fornecer futuramente. A evolução para KMS externo será reavaliada quando o volume/risco justificar o custo adicional.
 
 ## Alternatives considered
 
-- Colunas de token em public.marketplace_connections: rejeitado por misturar metadados comuns e segredos acessíveis por caminhos de consulta.
-- Supabase Vault como único mecanismo: não escolhido para tokens de produção porque o produto está publicado como Public Alpha; permanece candidato somente para avaliação futura de segredos internos do banco.
-- Criptografia somente com variável de ambiente estática: rejeitada como destino final por dificultar rotação, separação por ambiente e gerenciamento de chave.
-- AWS Secrets Manager com um secret por conexão: não adotado inicialmente porque cada credencial de marketplace já é armazenada no PostgreSQL; envelope encryption evita duplicar o payload em um segundo serviço e permite guardar somente a DEK envelopada no banco.
+- AWS KMS + Vercel OIDC: tecnicamente forte, mas cada chave customer-managed tem custo recorrente; adiado para quando a operação justificar o custo.
+- Chave estática em variável de ambiente da Vercel: não escolhida; aumentaria o impacto de uma exposição do runtime e exigiria gerenciar rotação de chave da aplicação.
+- Tokens em colunas de public.marketplace_connections: rejeitado por misturar metadados comuns e segredos acessíveis por caminhos de consulta.
+- Um segredo por integração num serviço externo: rejeitado nesta etapa por adicionar outro serviço e custo.
 
 ## Required verification
 
-- Testes garantem que metadados e endpoints nunca retornam ciphertext ou material de chave a membros comuns.
-- Credenciais não aparecem em logs, erros, traces, telemetria ou snapshots.
-- Testar rotação, token expirado, refresh concorrente, revogação, falha de KMS e recuperação após indisponibilidade.
-- Revisar acesso de workers e KMS antes de abrir qualquer conector.
+- pgTAP valida RLS, ausência de grants diretos às roles de API e privilégios RPC server-only.
+- Testes unitários validam o contrato TypeScript das operações store/get/delete.
+- Testar OAuth real, refresh concorrente, revogação, token expirado e falhas do Vault antes de liberar cada conector.
