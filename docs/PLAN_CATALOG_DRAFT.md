@@ -58,3 +58,18 @@ A regra deve ser definida centralmente no servidor e versionada. O navegador nun
 ## Decisão nesta etapa
 
 Manter este catálogo como proposta interna. Não ativar preços de ações, não conceder saldo de produção e não criar entitlement real enquanto não houver custo medido, política comercial aprovada, aceite legal e workspace provisionado por fluxo de cadastro válido. Os saldos de teste devem existir apenas em transações de teste revertidas.
+
+
+## Conversão técnica preliminar de créditos (não comercial)
+
+Para tornar a simulação reproduzível, o incremento de catálogo usa temporariamente:
+- imagem: 1 crédito;
+- vídeo de 10 segundos em Grok Lite: 10 créditos;
+- vídeo de 10 segundos em MiniMax: 20 créditos.
+
+A partir desses custos provisórios:
+- Criador: 100 imagens + 18 vídeos padrão = 280 créditos/mês;
+- Estúdio: 100 imagens + até 300 vídeos padrão = 3.100 créditos/mês;
+- Max: 300 imagens + até 300 vídeos padrão = 3.300 créditos/mês.
+
+Os preços técnicos estão cadastrados com `is_active=false`, os planos permanecem `draft` e nenhum valor em BRL foi definido. A proporção 1:10:20 é uma hipótese de produto para simulação; substituir após medir custos, retries, infraestrutura, câmbio, tributos e margem. Esses números não concedem saldo a nenhum workspace.
