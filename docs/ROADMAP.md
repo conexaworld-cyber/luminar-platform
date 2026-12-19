@@ -117,3 +117,14 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [x] Retornar somente latência, paginação, quantidade e nomes de campos; nenhum valor de produto, App ID, Secret ou corpo bruto é exposto.
 - [x] Testar bloqueio fora de Preview, CSRF básico, confirmação, limite de payload, sanitização e chamada única.
 - [ ] Executar o diagnóstico no preview protegido por SSO e confrontar o schema observado com o Open API Explorer autenticado.
+
+
+## Contrato comum de ofertas Affiliate
+
+- [x] Definir modelo cross-marketplace com origem, coleta, produto, loja, preço, comissão, desempenho, atribuição e concorrência.
+- [x] Criar primeiro adapter Shopee Affiliate para `productOfferV2`, preservando valores brutos, caminhos de origem e unidades não confirmadas.
+- [x] Integrar o adapter à resposta server-side do Garimpo sem alterar rate limit, reserva de créditos, autorização ou settlement.
+- [x] Exibir intervalo reportado, proveniência e limitações em detalhes progressivos na oferta.
+- [ ] Executar CI completa e revisão da PR dependente da PR #18.
+- [ ] Confirmar significado das métricas e unidades no Open API Explorer autenticado da Shopee antes de derivar moeda, janelas mensais ou ranking final.
+- [ ] Implementar adapters individuais para Mercado Livre, Amazon, SHEIN e AliExpress somente após confirmar as respectivas APIs/programas de afiliados oficiais.
