@@ -96,6 +96,7 @@ export function normalizeShopeeAffiliateOffer(
     hub: "affiliate",
     fetchedAt: observedAt,
     source: {
+      channel: "official_api",
       api: "affiliate",
       operation: "productOfferV2"
     },
