@@ -128,3 +128,14 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Executar CI completa e revisão da PR dependente da PR #18.
 - [ ] Confirmar significado das métricas e unidades no Open API Explorer autenticado da Shopee antes de derivar moeda, janelas mensais ou ranking final.
 - [ ] Implementar adapters individuais para Mercado Livre, Amazon, SHEIN e AliExpress somente após confirmar as respectivas APIs/programas de afiliados oficiais.
+
+
+## Brazil affiliate connector prioritization (reviewed 2026-12-19)
+
+- [x] Verify official program/API availability for Mercado Livre, Amazon Brasil, SHEIN Brasil and AliExpress.
+- [ ] Finish authenticated Shopee call and confirm GraphQL field semantics.
+- [ ] Verify Amazon Associates Brasil final acceptance and Creators API qualification (10 qualifying sales in the preceding 30 days) before building the adapter.
+- [ ] Verify the currently supported AliExpress Affiliate API in the Portals/Open Platform console; legacy Affiliate API documentation is marked deprecated.
+- [ ] Design SHEIN around its new Brazil affiliate center and platform-generated product/campaign links unless a documented approved API becomes available.
+- [ ] Keep Mercado Livre affiliate flows manual or via an explicitly approved partner while its official developer docs say affiliate APIs are unavailable.
+- [ ] Do not use scraping or undocumented endpoints as a substitute for missing affiliate APIs.
