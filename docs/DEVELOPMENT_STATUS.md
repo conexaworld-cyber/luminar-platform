@@ -196,3 +196,14 @@ Atualizado em 2026-12-18.
 - Corrigida a expressão SQL de preço/moeda que estava sem a aspa final do padrão regex.
 - Configuração e workflow estão versionadas no branch. O primeiro resultado da execução automatizada ainda precisa ser observado; não afirmar que migrações/pgTAP passaram até a workflow concluir.
 - Nada foi aplicado ao Supabase live; Auth continua desabilitado; sem merge ou deploy.
+
+
+
+## Incremento — contrato Shopee Affiliate e ranking explicável v1 (branch em validação)
+
+- O cliente server-only valida em runtime o envelope GraphQL e os campos usados pelo Garimpo com Zod; respostas incompatíveis falham fechadas.
+- A assinatura SHA-256 é calculada sobre o JSON exato transmitido; credenciais permanecem no servidor. Falhas de rede/timeout e HTTP são normalizadas sem registrar segredos nem corpos de resposta.
+- Testes unitários cobrem assinatura, credenciais ausentes, validação de entrada, timeout, HTTP/JSON/GraphQL inválidos, contrato de produto, escalares e geração de short link.
+- Criado score determinístico v1 explicável por métrica, com cobertura/confiança. A resposta interna do Garimpo inclui score e justificativas e ordena os resultados pelo score.
+- Heurística usa apenas comissão percentual, vendas no período informado pela Shopee, avaliação e desconto; não infere moeda nem concorrência. Pesos e tetos ainda são hipóteses e não devem orientar recomendações visíveis antes de validação com dados reais.
+- Nenhuma chamada live, liberação do Garimpo, alteração no Supabase remoto ou deploy foi realizada neste incremento.
