@@ -99,7 +99,7 @@ export function ShopeeGarimpoSearch() {
                     <div className="mt-3 rounded-lg border border-violet-100 bg-violet-50/60 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-semibold text-violet-900">
-                          Pontuação de oportunidade: {product.opportunityScore}/100
+                          Índice experimental: {product.opportunityScore}/100
                         </p>
                         <span className="text-[11px] text-violet-700">
                           Confiança {confidenceLabels[product.opportunityScoreConfidence]} · cobertura {product.opportunityScoreCoverage}%
