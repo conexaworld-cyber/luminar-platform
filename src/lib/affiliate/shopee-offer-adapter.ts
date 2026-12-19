@@ -106,8 +106,8 @@ export function normalizeShopeeAffiliateOffer(
       imageUrl: safeHttpsUrl(product.imageUrl)
     },
     shop: {
-      externalId: product.shopId,
-      name: product.shopName,
+      externalId: rawValue(product.shopId),
+      name: rawValue(product.shopName),
       type: Number.isFinite(product.shopType) ? product.shopType : null
     },
     pricing: {
