@@ -93,7 +93,7 @@ describe("Shopee Affiliate API client", () => {
         ", Signature=" +
         expectedSignature
     });
-    expect(body).toContain('"keyword":"fone bluetooth"');
+    expect(JSON.parse(body).query).toContain('keyword: "fone bluetooth"');
     expect(body).not.toContain("test-secret");
     expect(result.productOfferV2.nodes[0].itemId).toBe("123");
     expect(result.productOfferV2.nodes[0].sales).toBe(321);
