@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(20);
+select extensions.plan(21);
 
 select extensions.ok(to_regclass('public.hub_plan_catalog') is not null, 'hub plan catalog exists');
 select extensions.ok((select relrowsecurity from pg_catalog.pg_class where oid='public.hub_plan_catalog'::regclass), 'hub plan catalog has RLS enabled');
