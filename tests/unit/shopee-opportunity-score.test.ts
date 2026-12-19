@@ -39,6 +39,17 @@ describe("Shopee opportunity score v1", () => {
     expect(result.reasons).toHaveLength(2);
   });
 
+  it("withholds a numeric score when signal coverage is below 55%", () => {
+    const result = scoreShopeeAffiliateOpportunity({
+      commissionRate: "20%"
+    });
+
+    expect(result.score).toBeNull();
+    expect(result.coverage).toBe(30);
+    expect(result.confidence).toBe("low");
+    expect(result.reasons).toHaveLength(1);
+  });
+
   it("returns insufficient when no metric is usable", () => {
     const result = scoreShopeeAffiliateOpportunity({
       sales: "unknown",
