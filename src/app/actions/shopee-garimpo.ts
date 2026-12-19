@@ -8,6 +8,12 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { searchShopeeAffiliateProducts } from "@/lib/shopee-affiliate-api";
+import {
+  scoreShopeeAffiliateOpportunity,
+  type ShopeeOpportunityScore
+} from "@/lib/affiliate/opportunity-score";
+import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
+import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
@@ -22,38 +28,23 @@ type ProductResult = {
   imageUrl: string;
   priceMin: string;
   priceMax: string;
+  priceDiscountRate: string;
   sales: number | null;
   ratingStar: number | null;
   commissionRate: string;
   commission: string;
   periodStartTime: string | number | null;
   periodEndTime: string | number | null;
+  opportunityScore: ShopeeOpportunityScore["score"];
+  opportunityScoreCoverage: number;
+  opportunityScoreConfidence: ShopeeOpportunityScore["confidence"];
+  opportunityScoreReasons: ShopeeOpportunityScore["reasons"];
+  normalizedOffer: NormalizedAffiliateOffer;
 };
 
 export type ShopeeGarimpoSearchResult =
   | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean }
   | { status: "error"; message: string };
-
-function safeShopeeUrl(value: unknown): string {
-  if (typeof value !== "string") return "";
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" || !(url.hostname === "shopee.com.br" || url.hostname.endsWith(".shopee.com.br"))) return "";
-    return url.toString();
-  } catch {
-    return "";
-  }
-}
-
-function safeImageUrl(value: unknown): string {
-  if (typeof value !== "string") return "";
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.toString() : "";
-  } catch {
-    return "";
-  }
-}
 
 async function authorizeAffiliateWorkspace(): Promise<
   | { status: "ready"; workspaceId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
@@ -214,21 +205,48 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
-  const products = response.productOfferV2.nodes.map((product) => ({
-    itemId: String(product.itemId),
-    productName: product.productName,
-    productLink: safeShopeeUrl(product.productLink),
-    offerLink: safeShopeeUrl(product.offerLink),
-    imageUrl: safeImageUrl(product.imageUrl),
-    priceMin: product.priceMin,
-    priceMax: product.priceMax,
-    sales: Number.isFinite(product.sales) ? product.sales : null,
-    ratingStar: Number.isFinite(product.ratingStar) ? product.ratingStar : null,
-    commissionRate: product.commissionRate,
-    commission: product.commission,
-    periodStartTime: product.periodStartTime ?? null,
-    periodEndTime: product.periodEndTime ?? null
-  }));
+  const scoringReleased = process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true";
+  const fetchedAt = new Date().toISOString();
+  const products = response.productOfferV2.nodes.map((product) => {
+    const normalizedOffer = normalizeShopeeAffiliateOffer(product, fetchedAt);
+    const sales = normalizedOffer.performance.reportedSales.value;
+    const ratingStar = normalizedOffer.performance.rating.value;
+    const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
+      sales,
+      ratingStar,
+      commissionRate: normalizedOffer.commission.rate.raw,
+      priceDiscountRate: normalizedOffer.pricing.discountRate.raw
+    }) : null;
+
+    return {
+      itemId: normalizedOffer.product.externalId ?? "",
+      productName: normalizedOffer.product.title ?? "",
+      productLink: normalizedOffer.product.productUrl ?? "",
+      offerLink: normalizedOffer.attribution.affiliateUrl ?? "",
+      imageUrl: normalizedOffer.product.imageUrl ?? "",
+      priceMin: normalizedOffer.pricing.min.raw ?? "",
+      priceMax: normalizedOffer.pricing.max.raw ?? "",
+      priceDiscountRate: normalizedOffer.pricing.discountRate.raw ?? "",
+      sales,
+      ratingStar,
+      commissionRate: normalizedOffer.commission.rate.raw ?? "",
+      commission: normalizedOffer.commission.perSale.raw ?? "",
+      periodStartTime: normalizedOffer.performance.salesPeriod.startRaw,
+      periodEndTime: normalizedOffer.performance.salesPeriod.endRaw,
+      opportunityScore: opportunity?.score ?? null,
+      opportunityScoreCoverage: opportunity?.coverage ?? 0,
+      opportunityScoreConfidence: opportunity?.confidence ?? "insufficient",
+      opportunityScoreReasons: opportunity?.reasons ?? [],
+      normalizedOffer
+    };
+  });
+
+  // The score has its own release gate while field semantics are being validated.
+  if (scoringReleased) {
+    products.sort((left, right) =>
+      (right.opportunityScore ?? -1) - (left.opportunityScore ?? -1)
+    );
+  }
 
   return {
     status: "success",

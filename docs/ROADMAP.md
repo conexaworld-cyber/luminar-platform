@@ -91,3 +91,79 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Completar e obter aprovação jurídica dos textos.
 - [ ] Publicar versões finais e configurar SMTP/redirects no Supabase.
 - [ ] Provisionar segredos server-only e testar signup real com mailbox.
+
+
+
+## Incremento de integração Shopee Affiliate — contrato e score v1
+
+- [x] Reforçar validação runtime do contrato GraphQL da Shopee com schema Zod; respostas incompletas/incompatíveis falham fechadas.
+- [x] Cobrir assinatura SHA-256, credenciais ausentes, validação de entrada, timeout/rede, HTTP, JSON, erros GraphQL, escalares e validação de short link com testes unitários.
+- [x] Criar pontuação de oportunidade v1 explicável, com cobertura de dados e pesos versionados; score fica nulo abaixo de 55% de cobertura e cálculo/ordenação permanecem protegidos por flag independente fechada por padrão.
+- [x] Preparar exibição da pontuação e composição em cada oferta, com tradução de confiança; a UI só recebe pontuação calculada quando a flag independente está habilitada.
+- [x] Ocultar formulário/botão de busca e mostrar estado passivo enquanto `LUMINAR_AFFILIATE_SEARCH_RELEASED` estiver desligada.
+- [x] Adicionar autorização obrigatória da equipe para PRs de forks na proteção Git da Vercel.
+- [ ] Executar CI completa da branch e corrigir eventuais falhas.
+- [ ] Confirmar schema, significado e janela de medição de `sales`, escala de comissão/desconto e campos disponíveis no Open API Explorer autenticado da conta Shopee.
+- [ ] Executar uma consulta real de baixo volume em ambiente protegido e comparar resposta com o contrato.
+- [ ] Validar empiricamente pesos e limites do score com amostra rotulada antes de usar para recomendações visíveis.
+- [ ] Só então habilitar a ordenação por score com `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true` e avaliar o release gate de busca com Auth/legal aprovados separadamente.
+
+
+
+## Diagnóstico protegido da Shopee Affiliate API
+
+- [x] Criar página e rota de diagnóstico exclusivas de Vercel Preview; em produção respondem 404.
+- [x] Exigir origem same-origin, POST JSON pequeno e confirmação explícita; consultar apenas um produto com limite 1.
+- [x] Retornar somente latência, paginação, quantidade e nomes de campos; nenhum valor de produto, App ID, Secret ou corpo bruto é exposto.
+- [x] Testar bloqueio fora de Preview, CSRF básico, confirmação, limite de payload, sanitização e chamada única.
+- [ ] Executar o diagnóstico no preview protegido por SSO e confrontar o schema observado com o Open API Explorer autenticado.
+
+
+## Contrato comum de ofertas Affiliate
+
+- [x] Definir modelo cross-marketplace com origem, coleta, produto, loja, preço, comissão, desempenho, atribuição e concorrência.
+- [x] Criar primeiro adapter Shopee Affiliate para `productOfferV2`, preservando valores brutos, caminhos de origem e unidades não confirmadas.
+- [x] Integrar o adapter à resposta server-side do Garimpo sem alterar rate limit, reserva de créditos, autorização ou settlement.
+- [x] Exibir intervalo reportado, proveniência e limitações em detalhes progressivos na oferta.
+- [ ] Executar CI completa e revisão da PR dependente da PR #18.
+- [ ] Confirmar significado das métricas e unidades no Open API Explorer autenticado da Shopee antes de derivar moeda, janelas mensais ou ranking final.
+- [ ] Implementar adapters individuais para Mercado Livre, Amazon, SHEIN e AliExpress somente após confirmar as respectivas APIs/programas de afiliados oficiais.
+
+
+## Brazil affiliate connector prioritization (reviewed 2026-12-19)
+
+- [x] Verify official program/API availability for Mercado Livre, Amazon Brasil, SHEIN Brasil and AliExpress.
+- [ ] Finish authenticated Shopee call and confirm GraphQL field semantics.
+- [ ] Verify Amazon Associates Brasil final acceptance and Creators API qualification (10 qualifying sales in the preceding 30 days) before building the adapter.
+- [ ] Verify the currently supported AliExpress Affiliate API in the Portals/Open Platform console; legacy Affiliate API documentation is marked deprecated.
+- [ ] Design SHEIN around its new Brazil affiliate center and platform-generated product/campaign links unless a documented approved API becomes available.
+- [ ] Keep Mercado Livre affiliate flows manual or via an explicitly approved partner while its official developer docs say affiliate APIs are unavailable.
+- [ ] Do not use scraping or undocumented endpoints as a substitute for missing affiliate APIs.
+
+
+## Estado de conectores exposto na interface
+
+- [x] Separar o estado de integração Affiliate e Seller por marketplace no catálogo de domínio.
+- [x] Representar Shopee em validação; Amazon condicionada à elegibilidade da Creators API; Mercado Livre sem API pública Affiliate; SHEIN via plataforma nativa; AliExpress com API antiga descontinuada e substituta pendente de confirmação.
+- [x] Exibir no Hub Overview o estado e o caminho operacional de cada marketplace, sem declarar conexões como prontas.
+- [x] Cobrir a matriz de disponibilidade e a independência entre os hubs com testes unitários.
+
+
+## Prioridade de lançamento — Shopee first (decisão de produto)
+
+- [x] Definir Shopee como o único marketplace disponível no primeiro lançamento, cobrindo os hubs Afiliado e Seller.
+- [x] Manter Mercado Livre, Amazon, SHEIN e AliExpress visíveis somente como `Em breve`, sem links de entrada ou acesso a módulos.
+- [x] Separar o estado de Shopee Seller (API/credenciais Seller pendentes) do estado de Shopee Affiliate (API oficial em validação).
+- [ ] Fechar autenticação e leitura real da Shopee Affiliate API, validar campos e liberar o Garimpo de forma controlada.
+- [ ] Obter e validar o acesso oficial Shopee Seller/Open Platform, implementar OAuth/conexão de loja e operações necessárias de catálogo/anúncios.
+- [ ] Validar os fluxos de Seller e Afiliado ponta a ponta com clientes-piloto antes de ativar a primeira cobrança/lançamento.
+- [ ] Só depois do primeiro lançamento Shopee iniciar a habilitação dos demais marketplaces.
+
+
+## Curadoria open source para a Luminar
+
+- [x] Pesquisar mais de 100 resultados/candidatos GitHub em Shopee, e-commerce, PIM, filas/workflows, mídia, AI, upload, busca, analytics, suporte e integrações.
+- [x] Selecionar 45 projetos finalistas com classificação entre candidato a integração, biblioteca/utilitário, referência e evitar/deferir.
+- [x] Registrar licenças e alertas de uso comercial em `docs/OPEN_SOURCE_PROJECT_RESEARCH.md`.
+- [ ] Revisar o Shopee TypeScript SDK e o mock Open Platform comparando cada contrato com a documentação oficial antes de qualquer adoção.
+- [ ] Não adicionar dependências que dupliquem Supabase Queues, PostHog, Sentry, Resend ou a importação CSV já existente.

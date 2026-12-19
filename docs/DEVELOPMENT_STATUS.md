@@ -1,20 +1,38 @@
 # Estado do desenvolvimento
 
-Atualizado em 2026-12-18.
+Atualizado em 2026-12-19.
 
-## Release atual — PR #11 (2026-12-18)
+## Produção — referência atual
 
-> Esta seção é a referência operacional mais recente. Os registros de incrementos mais antigos abaixo preservam o histórico e não substituem este estado.
+- Repositório: `conexaworld-cyber/luminar-platform`.
+- `main` em `c15f8f33dce76ee23146a5434b05f405a21b727f`; deployment de produção verificado: `dpl_Btbfpi6CHQcvrpRydFgKoPJ2mkVK`, estado `READY`, ligado a esse SHA.
+- Domínio canônico: `https://luminar-platform-app.vercel.app`.
+- Supabase `luminar-platform` (`iyckoxyjjnsuaykcjzee`, região `sa-east-1`) não foi alterado por este incremento.
 
-- PR #11 (`feat(auth): add scanner-safe confirmation emails and Resend setup`) foi integrada. Commit de merge em `main`: `d6964d542bb239173fa4f9915c9a96ab8425f800`. A branch de trabalho `fix/affiliate-analyst-credit-authorization` foi sincronizada até esse commit sem force-push.
-- Vercel Production: deployment `dpl_24WJHJwRALnQKydphnrwaBtQv8zj`, SHA exato do merge, estado `READY`; alias canônico `https://luminar-platform-app.vercel.app`.
-- Smoke tests de produção: `/auth/email-link` HTTP 200, sem CTA de confirmação para link ausente, com `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer`; `/seller/products` HTTP 200.
-- Preview do commit de PR #11 também ficou `READY` e foi validada antes do merge.
-- CI pós-merge: Quality #302 passou (TypeScript, ESLint, unit, build, Chromium e E2E); Database Tests #70 passou (stack local isolada, reconstrução de todas as migrations versionadas, pgTAP e limpeza). Os gates pré-merge também passaram: Quality #301 e Database Tests #69.
-- O incremento adiciona templates de confirmação/recuperação e a intersticial anti-scanner `/auth/email-link`. A abertura da página não consome o token; um link validado exige ação explícita do usuário.
-- O domínio `mail.shiqi.com.br` segue verificado no Resend em `sa-east-1`, com envio habilitado e tracking de abertura/clique desativado. SMTP/From, Site URL, Redirect URLs e templates ainda não foram aplicados ao Supabase; nenhum e-mail real foi enviado e nenhuma API key nova foi criada.
-- O Production Vercel ainda não tem `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `NEXT_PUBLIC_SITE_URL`. As flags `LUMINAR_AUTH_ENABLED` e `LUMINAR_LEGAL_CONSENT_READY` seguem desligadas; as minutas legais seguem em draft e não publicadas.
-- PR #11 não contém migration de banco. Nenhuma migration hospedada, configuração Auth/SMTP, variável de ambiente, segredo ou flag foi alterada neste release. A migration existente de importação CSV permanece aplicada conforme o histórico operacional; o gate de importação continua fechado.
+## Incremento em desenvolvimento — PR #20
+
+- PR #20: https://github.com/conexaworld-cyber/luminar-platform/pull/20 — draft, aberta contra `main`, ainda não mesclada.
+- Branch: `feat/affiliate-normalized-offer-contract-v2`.
+- Inclui hardening do cliente Shopee Affiliate com validação runtime Zod, assinatura SHA-256, normalização de escalares e tratamento sanitizado de erros.
+- Inclui score v1 explicável por métrica, com cobertura/confiança; cálculo e ordenação requerem `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true`, desligada por padrão. A nota fica nula abaixo de 55% de cobertura.
+- A busca continua bloqueada por `LUMINAR_AFFILIATE_SEARCH_RELEASED=false`; a UI não exibe campo/botão e informa que não inicia consulta nem consumo de créditos enquanto a flag estiver desligada.
+- Inclui diagnóstico interno `/internal/shopee-diagnostics` somente em Vercel Preview, SSO-protected, com consulta de leitura limitada a um produto e retorno apenas de metadados sanitizados. A chamada real ainda não foi executada.
+- Inclui contrato `NormalizedAffiliateOffer` e adapter Shopee para `productOfferV2`, com proveniência e valores brutos; moeda, escala da avaliação e contagem de afiliados não são presumidas.
+- Inclui matriz documentada de disponibilidade Affiliate para Brasil: Amazon Creators API condicional, Mercado Livre sem API Affiliate pública verificada, SHEIN via nova plataforma sem API pública confirmada, AliExpress legacy Affiliate API documentada como deprecated.
+- SSO Protection está habilitado para deployments não customizados. Git Fork Protection foi configurado para exigir autorização da equipe para PRs de forks. As variáveis sensíveis Shopee estão cadastradas, mas não foram lidas nem validadas por inspeção.
+- Quality #340 passou no conjunto de funcionalidades integrado. Quality #341 está em execução para o HEAD `e93d7b35b807f8c6a65436c236c3973dfd003c06`: TypeScript, ESLint, testes unitários e build já passaram; instalação do Chromium/Playwright ainda estava em execução na última consulta.
+- O check Vercel Preview não está produzindo novos builds por limite da cota do plano (`build-rate-limit`). Isso não afeta a produção; nenhum upgrade foi feito.
+- Nenhuma chamada autenticada real à Shopee, merge, deploy de produção, migração Supabase remota ou abertura de release gate foi realizada.
+
+## Bloqueios para liberação
+
+- Confirmar no Open API Explorer autenticado o schema, semântica, moedas, escalas e janela temporal de métricas da Shopee antes de validar o ranking.
+- Executar uma consulta live limitada a um produto em deployment Preview protegido após revisar o isolamento de segredos e a proteção de PRs de forks.
+- Validar pesos/tetos do score com dados reais rotulados antes de recomendação comercial.
+- Auth e consentimento seguem desligados até SMTP/redirects, documentos legais aprovados e testes reais de e-mail. Termos/Política continuam minutas.
+- Não implementar scraping, endpoints não documentados ou usar Seller API como substituto de autorização Affiliate.
+
+---
 
 ## Atualização Auth — sessão e navegação dos hubs
 
@@ -196,3 +214,69 @@ Atualizado em 2026-12-18.
 - Corrigida a expressão SQL de preço/moeda que estava sem a aspa final do padrão regex.
 - Configuração e workflow estão versionadas no branch. O primeiro resultado da execução automatizada ainda precisa ser observado; não afirmar que migrações/pgTAP passaram até a workflow concluir.
 - Nada foi aplicado ao Supabase live; Auth continua desabilitado; sem merge ou deploy.
+
+
+
+## Incremento — contrato Shopee Affiliate e ranking explicável v1 (branch em validação)
+
+- O cliente server-only valida em runtime o envelope GraphQL e os campos usados pelo Garimpo com Zod; respostas incompatíveis falham fechadas.
+- A assinatura SHA-256 é calculada sobre o JSON exato transmitido; credenciais permanecem no servidor. Falhas de rede/timeout e HTTP são normalizadas sem registrar segredos nem corpos de resposta.
+- Testes unitários cobrem assinatura, credenciais ausentes, validação de entrada, timeout, HTTP/JSON/GraphQL inválidos, contrato de produto, escalares e geração de short link.
+- Criado score determinístico v1 explicável por métrica, com cobertura/confiança. A resposta interna só calcula e ordena por score quando `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true`; a flag permanece fechada por padrão.
+- Heurística usa apenas comissão percentual, vendas reportadas (janela temporal não confirmada), avaliação e desconto; não infere moeda nem concorrência. Pesos e tetos ainda são hipóteses e não devem orientar recomendações visíveis antes de validação com dados reais.
+- Nenhuma chamada live ou liberação do Garimpo foi realizada. O branch PR gerou automaticamente um preview Vercel `READY`; nenhum deploy de produção nem alteração no Supabase remoto foi executada.
+
+
+
+## Incremento — diagnóstico interno de baixo volume
+
+- Página /internal/shopee-diagnostics e rota POST vinculada somente ao ambiente VERCEL_ENV=preview; em produção e desenvolvimento local ficam indisponíveis.
+- O projeto Vercel foi verificado com SSO Protection habilitado para todos os deployments fora de domínios customizados; o preview em vercel.app exige autenticação da equipe.
+- A execução exige Origin same-origin, JSON pequeno e confirmação explícita; faz uma consulta de leitura com limite 1 e não usa rate limit nem créditos de workspace.
+- O relatório expõe somente metadados técnicos (latência, contagem, paginação e nomes dos campos), nunca valores de produto, credenciais ou mensagem bruta do provedor.
+- Testes cobrem ambiente bloqueado, origem externa, confirmação, payload grande, sucesso e erro sanitizado.
+- Ainda não foi executada chamada real à Shopee; a ferramenta está pronta no preview para verificação autenticada controlada.
+
+
+## Incremento dependente — contrato normalizado de ofertas
+
+- Criada branch `feat/affiliate-normalized-offer-contract`, baseada na PR #18 ainda não mesclada.
+- Introduz `NormalizedAffiliateOffer` e adapter Shopee para mapear `productOfferV2` com caminhos de origem e observação temporal.
+- Preço/comissão não recebem moeda presumida; rating não recebe escala presumida; período de vendas é preservado como intervalo reportado, sem ser chamado de mensal; concorrência permanece explicitamente ausente na consulta atual.
+- A Server Action inclui o contrato normalizado em cada resultado, preservando o fluxo atual de rate limit, reserva e settlement.
+- Esta branch é empilhada sobre a PR #18 e não deve ser mesclada antes dela.
+
+
+## Affiliate marketplace readiness review — 2026-12-19
+
+- Added `docs/MULTIMARKETPLACE_AFFILIATE_AVAILABILITY.md` with official-source evidence and a realistic Brazil integration order.
+- Amazon Brasil: target adapter is Creators API (OAuth 2.0), conditional on Associates enrollment, final approval and the published qualifying-sales requirement.
+- Mercado Livre: official developer documentation states affiliate APIs are not currently available.
+- SHEIN Brasil: old program is closed; new affiliate platform requires fresh registration. No public API reference for the new Brazil platform was verified.
+- AliExpress: public legacy Affiliate API documentation is marked deprecated; replacement and app permissions remain unverified.
+- The normalized offer contract now distinguishes `official_api`, `approved_partner_api` and `manual` source channels.
+
+
+## Matriz operacional de conectores na interface
+
+- O catálogo `src/lib/marketplaces.ts` agora mantém estados distintos `seller` e `affiliate` por marketplace.
+- O Hub Overview apresenta status e próximo caminho conforme a disponibilidade brasileira verificada, sem inferir que uma API Seller habilita Affiliate ou vice-versa.
+- Shopee Affiliate permanece em validação; Amazon exige elegibilidade da conta; Mercado Livre indica ausência de API pública Affiliate; SHEIN aponta para a central nativa; AliExpress aguarda confirmação de API substituta.
+- Todos os cinco conectores Seller permanecem explicitamente não conectados e sujeitos à autorização própria.
+
+
+## Decisão de escopo — lançamento Shopee first
+
+- O primeiro lançamento da Luminar será focado exclusivamente em Shopee Afiliados e Shopee Vendedores.
+- Mercado Livre, Amazon, SHEIN e AliExpress continuam no catálogo visual apenas como `Em breve`; seus caminhos Seller e Affiliate têm `launchAccess: "coming_soon"` e não mostram links de entrada.
+- Shopee Seller permanece como primeiro canal Seller, mas a API oficial Seller ainda não está conectada. O catálogo central é a base interna; publicação, pedidos e sincronização exigem acesso/credenciais Shopee Seller oficiais.
+- Shopee Affiliate permanece no escopo inicial, mas a busca oficial continua fechada até chamada real bem-sucedida e conferência do schema.
+- O código de catálogo mantém o lançamento de Seller em Shopee-only; os demais canais não devem ser liberados por simples inclusão de credenciais sem teste e aprovação específica.
+
+
+## Pesquisa de projetos open source — 2026-12-19
+
+- Adicionado `docs/OPEN_SOURCE_PROJECT_RESEARCH.md`, com 45 finalistas selecionados de mais de 100 candidatos/resultados brutos de pesquisas GitHub.
+- A lista diferencia integração, biblioteca, referência e itens a evitar/deferir, com alertas de licença (MIT, Apache, GPL/AGPL, SUL, Elastic e licenças comerciais).
+- Prioridade imediata: validar Shopee Seller/Open Platform SDKs e mock contra documentação oficial, avaliar Sharp e manter importação atual. Media/AI/search/workflow extras ficam para depois de dados e uso real.
+- Nenhum projeto adicional foi instalado como consequência desta pesquisa.

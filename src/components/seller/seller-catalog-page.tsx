@@ -327,7 +327,7 @@ export function SellerCatalogPage() {
                 Catálogo de produtos
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-500">
-                Cadastre e organize seus produtos em um catálogo central. A publicação nos marketplaces será habilitada após a conexão oficial de cada canal.
+                Cadastre e organize os produtos da sua operação Shopee. A publicação, o estoque e os pedidos serão habilitados depois da conexão oficial da API Seller; os outros marketplaces permanecem bloqueados e aparecem como Em breve.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">

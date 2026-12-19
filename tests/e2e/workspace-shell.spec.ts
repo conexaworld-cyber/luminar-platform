@@ -7,8 +7,11 @@ test("Seller workspace exposes the shared shell and truthful connection states",
   await expect(page.getByRole("navigation", { name: "Navegação do ambiente" })).toBeVisible();
   await expect(page.getByText("Modo de prévia")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
-  await expect(page.getByText("Integração não conectada").first()).toBeVisible();
+  await expect(page.getByText("API Seller pendente")).toBeVisible();
+  await expect(page.getByText("Em breve", { exact: true })).toHaveCount(4);
+  await expect(page.getByRole("link", { name: /Amazon|Mercado Livre|SHEIN|AliExpress/ })).toHaveCount(0);
   await expect(page.getByText("Nenhum conector foi apresentado como conectado.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir catálogo Seller" })).toBeVisible();
 });
 
 test("workspace navigation opens the catalog and switches hubs", async ({ page }) => {
@@ -27,7 +30,9 @@ test("Affiliate workspace exposes the Shopee preview without claiming a live int
   await page.goto("/affiliate");
   await expect(page.getByRole("heading", { name: "Ferramentas do Afiliado" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
-  await expect(page.getByText("Integração não conectada").first()).toBeVisible();
+  await expect(page.getByText("API oficial em validação").first()).toBeVisible();
+  await expect(page.getByText("Em breve", { exact: true })).toHaveCount(4);
+  await expect(page.getByRole("link", { name: /Amazon|Mercado Livre|SHEIN|AliExpress/ })).toHaveCount(0);
   await page.getByRole("link", { name: "Abrir prévia do Garimpo" }).click();
   await expect(page).toHaveURL(/\/affiliate\/shopee\/garimpo$/);
   await expect(page.getByRole("heading", { name: "Garimpo de produtos" })).toBeVisible();
