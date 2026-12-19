@@ -78,7 +78,8 @@ export async function POST(request: Request): Promise<Response> {
       keyword: "fone bluetooth",
       page: 1,
       limit: 1,
-      sortType: 1
+      listType: 0,
+      sortType: 5
     });
     const sample = result.productOfferV2.nodes[0];
 
@@ -98,7 +99,10 @@ export async function POST(request: Request): Promise<Response> {
       status: "error",
       elapsedMs: Math.max(0, Date.now() - startedAt),
       message: "A consulta de diagnóstico não foi concluída. Verifique a configuração e o acesso no Open API Explorer.",
-      providerCode
+      providerCode,
+      providerMessage: error instanceof ShopeeAffiliateApiError
+        ? error.message.slice(0, 240)
+        : null
     }, 502);
   }
 }
