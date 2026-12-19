@@ -4,7 +4,7 @@
 
 update public.hub_plan_catalog
 set features = pg_catalog.jsonb_set(
-      pg_catalog.coalesce(features, '{}'::jsonb),
+      coalesce(features, '{}'::jsonb),
       '{video_duration_seconds}',
       '8'::jsonb,
       true
