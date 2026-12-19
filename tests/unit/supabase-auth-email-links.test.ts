@@ -5,11 +5,15 @@ vi.mock("@/lib/supabase/config", async () => {
   return { ...actual };
 });
 
-import { getSafeSupabaseAuthEmailLink } from "@/lib/supabase/email-links";
+import {
+  getSafeSupabaseAuthEmailLink,
+  getSafeSupabaseAuthRecoveryTokenHash
+} from "@/lib/supabase/email-links";
 
 const supabaseUrl = "https://project-ref.supabase.co";
 const siteUrl = "https://luminar-platform-app.vercel.app";
 const acceptanceToken = "a".repeat(64);
+const recoveryTokenHash = "b".repeat(64);
 
 function signupLink(overrides: {
   host?: string;
@@ -65,6 +69,24 @@ describe("Supabase Auth email interstitial URL validation", () => {
     expect(getSafeSupabaseAuthEmailLink(recoveryLink())?.purpose).toBe("recovery");
   });
 
+  it("accepts a recovery TokenHash for the explicit same-origin POST flow", () => {
+    configurePublicUrls();
+
+    expect(getSafeSupabaseAuthRecoveryTokenHash(recoveryTokenHash, "recovery")).toEqual({
+      purpose: "recovery",
+      tokenHash: recoveryTokenHash
+    });
+  });
+
+  it("rejects unsupported, malformed or overlong recovery TokenHash values", () => {
+    configurePublicUrls();
+
+    expect(getSafeSupabaseAuthRecoveryTokenHash(recoveryTokenHash, "email")).toBeNull();
+    expect(getSafeSupabaseAuthRecoveryTokenHash("short", "recovery")).toBeNull();
+    expect(getSafeSupabaseAuthRecoveryTokenHash("x".repeat(257), "recovery")).toBeNull();
+    expect(getSafeSupabaseAuthRecoveryTokenHash("x".repeat(64) + ".", "recovery")).toBeNull();
+  });
+
   it("rejects an external confirmation host and a non-verification path", () => {
     configurePublicUrls();
 
@@ -114,5 +136,6 @@ describe("Supabase Auth email interstitial URL validation", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
 
     expect(getSafeSupabaseAuthEmailLink(signupLink())).toBeNull();
+    expect(getSafeSupabaseAuthRecoveryTokenHash(recoveryTokenHash, "recovery")).toBeNull();
   });
 });
