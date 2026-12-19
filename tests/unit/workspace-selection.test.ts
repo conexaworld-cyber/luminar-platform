@@ -1,27 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { resolveActiveWorkspaceId, type WorkspaceMembership } from "../../src/lib/workspace-selection";
+import { resolveSelectedWorkspaceId } from "../../src/lib/workspace-selection";
 
-const memberships: WorkspaceMembership[] = [
+const memberships = [
   { workspace_id: "workspace-a" },
   { workspace_id: "workspace-b" }
 ];
 
-describe("resolveActiveWorkspaceId", () => {
-  it("keeps the cookie workspace only when it belongs to an active membership", () => {
-    expect(resolveActiveWorkspaceId(memberships, "workspace-b")).toBe("workspace-b");
+describe("resolveSelectedWorkspaceId", () => {
+  it("preserves a preferred workspace only when it belongs to an active membership", () => {
+    expect(resolveSelectedWorkspaceId(memberships, "workspace-b")).toBe("workspace-b");
   });
 
-  it("ignores a stale cookie and requires an explicit choice for multiple memberships", () => {
-    expect(resolveActiveWorkspaceId(memberships, "workspace-removed")).toBeNull();
-    expect(resolveActiveWorkspaceId(memberships, null)).toBeNull();
+  it("does not select a workspace from an invalid or stale cookie", () => {
+    expect(resolveSelectedWorkspaceId(memberships, "workspace-removed")).toBeNull();
   });
 
-  it("selects the only active membership when no valid cookie exists", () => {
-    expect(resolveActiveWorkspaceId([memberships[0]], null)).toBe("workspace-a");
-    expect(resolveActiveWorkspaceId([memberships[0]], "workspace-removed")).toBe("workspace-a");
+  it("selects the only active workspace without requiring an explicit choice", () => {
+    expect(resolveSelectedWorkspaceId([memberships[0]], null)).toBe("workspace-a");
+  });
+
+  it("does not guess when multiple active workspaces exist without a selection", () => {
+    expect(resolveSelectedWorkspaceId(memberships, null)).toBeNull();
   });
 
   it("returns null when the user has no active memberships", () => {
-    expect(resolveActiveWorkspaceId([], "workspace-a")).toBeNull();
+    expect(resolveSelectedWorkspaceId([], "workspace-a")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # Tenant Row-Level Security Policy Matrix
 
-Status: aplicado parcialmente em 2026-12-16. As tabelas profiles, workspaces e workspace_members têm RLS e grants efetivos; billing, hubs e integrações permanecem no desenho, ainda não criados.
+Status: aplicado parcialmente. Identity/workspace baseline está no Supabase live. Catálogo Seller, entitlements e grants de marketplace estão em migrations de branch/PR, ainda não aplicadas ao banco hospedado.
 
 ## Two independent controls
 
@@ -38,13 +38,15 @@ The workspace SELECT policy intentionally checks created_by + workspace_type = p
 | profiles | Own user row (implemented) | Own row (implemented) | Own editable profile fields only (implemented) | No direct client delete |
 | workspaces | Own personal workspace (implemented) | Personal workspace created by auth.uid() (implemented) | None in first release | None in first release |
 | workspace_members | Own membership row (implemented) | Own active owner membership for own personal workspace (implemented) | None in first release | None in first release |
-| hub_subscriptions | Workspace owner/admin under billing visibility policy | Backend/billing only | Backend/billing only | Backend lifecycle only |
-| hub_entitlements | Workspace members; expose only safe plan/access fields | Backend only | Backend only | Backend only |
+| private.hub_subscriptions | No direct access; private schema has no USAGE for API roles | Future billing RPC only | Future billing RPC only | No direct access; owner-controlled retention only |
+| workspace_hub_entitlements | Active workspace members under RLS; safe plan/access metadata only | Backend only | Backend only | No direct client delete |
 | marketplace_connections | Workspace members or designated integration managers; only safe metadata | Validated OAuth callback/backend only | Backend only for status and connection metadata | Server disconnect workflow only |
 | marketplace_connection_grants | Workspace owners/admins or integration managers | Backend only | Backend only | Backend only |
 | private.integration_credentials | No Data API access; backend worker only | Backend worker only | Backend worker only | Backend revocation/retention process |
-| hub_credit_wallets | Owner/admin or explicitly authorized usage view | Backend only | Backend transaction only | Never direct delete |
-| usage_ledger | Workspace members with permitted hub/usage visibility | Backend only | Never update | Never delete ledger entries |
+| workspace_hub_credit_accounts | Active workspace members under RLS | Backend only | Backend transaction only | No direct delete |
+| workspace_hub_credit_reservations | Active workspace members under RLS | Backend reservation RPC only | Backend settlement RPC only | No direct delete |
+| workspace_hub_credit_ledger | Active workspace members under RLS | Backend append only | Never update | Never delete ledger entries |
+| workspace_hub_action_prices | No browser visibility | Backend configuration only | Backend configuration only | No direct delete |
 | audit_events | Owner/admin with audit permission; minimize fields | Backend only | Never update | Retention process only |
 
 ## Canonical predicates
@@ -114,3 +116,35 @@ The two current rows in legal_document_versions are drafts; therefore they are n
 | seller_catalog_sync_events | Enabled | SELECT somente se membership ativa | SELECT/INSERT | Append-only por grants e triggers; sem UPDATE/DELETE/TRUNCATE |
 
 As quatro tabelas estão apenas na migração de branch `20261217030000_create_seller_catalog_core.sql`; não existem no Supabase live. A policy consulta `workspace_members` por `workspace_id`, `auth.uid()` e `status = active`, sem consultar `workspaces`, para evitar ciclo de RLS. O browser não tem grants de escrita. Antes de qualquer operação via `service_role`, o backend deve validar sessão, membership, entitlement Seller e conexão/capacidade exata. Testes pgTAP versionados em `supabase/tests/seller_catalog.test.sql`, ainda não executados.
+
+
+## Incremento de branch — entitlements e grants de marketplace
+
+| Objeto | RLS | Browser roles | Backend confiável |
+|---|---:|---|---|
+| private.hub_subscriptions | Enabled | Sem USAGE ou grants diretos | Sem USAGE ou grants diretos; acesso futuro por RPC SECURITY DEFINER |
+| public.workspace_hub_entitlements | Enabled | SELECT seguro sob RLS de membership; sem DML | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| public.marketplace_connection_grants | Enabled | Sem grants diretos; função booleana restrita | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+
+- has_active_hub_entitlement só retorna booleano depois de verificar auth.uid(), membership ativa, status e janela efetiva do hub.
+- has_marketplace_connection_capability exige entitlement do hub, conexão ativa e grant exato não revogado para workspace + conexão + hub + capability.
+- Os helpers SECURITY DEFINER usam search_path vazio e EXECUTE apenas para authenticated; tabelas sensíveis não são expostas por SELECT ao browser.
+- O helper server-only também aplica o papel da membership: analyst pode ler, mas não executar operações de escrita.
+- pgTAP cobre isolamento de hubs/workspaces, expiração, suspensão, grants revogados, conexão inativa e privilégios das tabelas/funções.
+
+Esses objetos permanecem somente na PR/branch; não foram aplicados ao Supabase live.
+
+
+## Crédito, reserva e liquidação
+
+- As carteiras e o ledger são os objetos canônicos workspace_hub_credit_accounts, workspace_hub_credit_reservations e workspace_hub_credit_ledger já versionados na main.
+- workspace_hub_action_prices é server-owned e não é exposta ao browser; reserve_hub_action_credits calcula o custo no banco e reserva atomicamente.
+- settle_hub_action_credit_reservation é executável somente por service_role. O ledger permanece append-only.
+- Nenhuma migration paralela de carteira ou novo catálogo de custos é criado por esta PR.
+
+
+A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o valor a partir de `hub_operation_credit_costs`, catálogo server-managed que começa vazio. Operações sem custo configurado são bloqueadas.
+
+
+| hub_operation_credit_costs | Enabled | Sem SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| settle_hub_credit_reservation | N/A | Sem EXECUTE | EXECUTE apenas para service_role |

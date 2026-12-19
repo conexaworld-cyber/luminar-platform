@@ -12,7 +12,7 @@ export const SELLER_WORKSPACE_COOKIE = "luminar_seller_workspace";
 
 export type SellerCatalogAccessResult =
   | { status: "ready"; userId: string; workspaceId: string; role: SellerRole; client: SellerCatalogClient }
-  | { status: "disabled" | "unavailable" | "unauthenticated" | "legal_required" | "forbidden" | "workspace_required" };
+  | { status: "disabled" | "unavailable" | "unauthenticated" | "legal_required" | "entitlement_required" | "forbidden" | "workspace_required" };
 
 export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Promise<SellerCatalogAccessResult> {
   if (!isAuthFeatureEnabled()) return { status: "disabled" };
@@ -54,6 +54,13 @@ export async function getSellerCatalogAccess(requestedWorkspaceId?: string): Pro
     if (!membership || !["owner", "admin", "member", "analyst"].includes(membership.role)) {
       return { status: "forbidden" };
     }
+
+    const { data: hasSellerEntitlement, error: entitlementError } = await client.rpc("has_active_hub_entitlement", {
+      p_workspace_id: selectedWorkspaceId,
+      p_hub_id: "seller"
+    });
+    if (entitlementError || typeof hasSellerEntitlement !== "boolean") return { status: "unavailable" };
+    if (!hasSellerEntitlement) return { status: "entitlement_required" };
 
     return {
       status: "ready",

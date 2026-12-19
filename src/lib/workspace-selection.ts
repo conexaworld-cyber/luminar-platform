@@ -9,3 +9,10 @@ export function resolveActiveWorkspaceId(
   }
   return memberships.length === 1 ? memberships[0].workspace_id : null;
 }
+
+export function resolveSelectedWorkspaceId(
+  memberships: readonly WorkspaceMembership[],
+  preferredWorkspaceId: string | null | undefined
+): string | null {
+  return resolveActiveWorkspaceId(memberships, preferredWorkspaceId ?? null);
+}

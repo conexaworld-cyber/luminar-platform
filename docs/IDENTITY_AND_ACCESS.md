@@ -1,6 +1,6 @@
 # Identity, Workspaces and Access Model
 
-Status: proposed architecture with reviewed data-model baseline; no database objects or authentication provider configuration have been deployed.
+Status: identity/workspace baseline is deployed; hub subscriptions, effective entitlements and marketplace grants are implemented in a branch-only migration and are not applied to the hosted project.
 
 ## Goals
 - One Luminar identity per person.
@@ -61,13 +61,15 @@ See docs/DATA_MODEL.md for the ERD, constraints, indexes, table boundaries and t
 - profiles
 - workspaces
 - workspace_members
-- hub_subscriptions
-- hub_entitlements
+- private.hub_subscriptions
+- workspace_hub_entitlements
 - marketplace_connections
 - marketplace_connection_grants
 - private.integration_credentials
-- hub_credit_wallets
-- usage_ledger
+- workspace_hub_credit_accounts
+- workspace_hub_credit_reservations
+- workspace_hub_credit_ledger
+- workspace_hub_action_prices
 - audit_events
 
 ## Implementation gate
@@ -84,3 +86,31 @@ See docs/DATA_MODEL.md for the ERD, constraints, indexes, table boundaries and t
 - Enabling OAuth providers or marketplace API credentials.
 - Payment processing, team invitations and role-management screens.
 - Reusing the legacy project's database, Auth users, secrets or storage.
+
+
+## Effective entitlements and connection capabilities (branch-only)
+
+A escolha de hub no onboarding é uma preferência de navegação e nunca concede acesso comercial. Cada workspace recebe entitlements independentes para Seller e Affiliate. A projeção effective access é mantida por um backend confiável e validada por status e janela temporal; a referência da assinatura fica no schema private, não exposto pelo Data API.
+
+Uma operação de marketplace exige, simultaneamente, membership ativa, entitlement vigente do hub, conexão ativa no mesmo workspace e grant explícito para a capability exata. Um grant de Seller não pode ser usado no Affiliate, nem uma capability pode ser inferida de uma conexão ativa. O papel analyst permanece somente leitura para operações server-side.
+
+As funções SQL retornam apenas booleanos e validam o usuário com auth.uid(). O browser não pode criar ou alterar entitlements; a leitura de metadados seguros da projeção canônica é limitada por RLS à membership ativa. Referências de assinatura permanecem em private.hub_subscriptions, sem USAGE ou grants diretos para anon, authenticated ou service_role; quando o billing for integrado, operações usarão RPCs server-only estreitas. Webhooks de billing, deduplicação de eventos e catálogo comercial continuam pendentes; nenhuma integração ou processamento externo foi ativado.
+
+
+## Carteira e ledger de créditos (branch-only)
+
+Cada workspace possui uma carteira independente por hub Seller/Affiliate. O saldo é inteiro e separado em disponível e reservado. Uma operação paga primeiro reserva o máximo configurado; ao terminar, o backend captura o custo efetivo e libera o excedente, ou libera toda a reserva se a operação falhar. A concessão de créditos é operação confiável e idempotente; a aplicação nunca aceita saldo, custo ou workspace enviados pelo browser como autoridade.
+
+A autorização de reserva requer membership ativa, entitlement vigente do hub e papel com permissão de escrita. Uma reserva já criada pode ser liquidada mesmo se o entitlement expirar durante o processamento. O ledger é append-only e não expõe leitura/escrita direta pelo browser; a consulta de saldo é uma RPC restrita por membership.
+
+Nenhum catálogo de planos, preço, cota, saldo inicial, custo de geração ou provedor de cobrança foi definido nesta etapa. Esses dados ficam pendentes de decisão comercial.
+
+
+## Custo por operação — cálculo no banco
+
+`public.hub_operation_credit_costs` mantém custo por hub + operation_key em catálogo confiável e vazio por padrão. A RPC recebe operação e quantidade; PostgreSQL consulta e bloqueia a linha de custo e calcula o total na transação. Sem custo configurado, a reserva é negada. Nenhum preço foi presumido.
+
+
+## Segurança da liquidação de créditos
+
+A captura do consumo efetivo ou a liberação de uma reserva é restrita ao `service_role` (worker confiável). Usuários autenticados não podem escolher o débito final nem liberar seus próprios créditos por uma chamada RPC. A liquidação será conectada ao worker de geração quando o pipeline e as credenciais server-side estiverem configurados.
