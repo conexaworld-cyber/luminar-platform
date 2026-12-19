@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   searchShopeeAffiliateProducts: vi.fn(),
   createSupabaseServerClient: vi.fn(),
+  createSupabaseAdminClient: vi.fn(),
+  adminRpc: vi.fn(),
   isAuthFeatureEnabled: vi.fn(),
   getCurrentLegalDocuments: vi.fn(),
   getUser: vi.fn(),
@@ -17,6 +19,10 @@ vi.mock("@/lib/shopee-affiliate-api", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: mocks.createSupabaseServerClient
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createSupabaseAdminClient: mocks.createSupabaseAdminClient
 }));
 
 vi.mock("@/lib/supabase/config", () => ({
@@ -98,6 +104,8 @@ function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}
     };
     return query;
   });
+  mocks.createSupabaseAdminClient.mockReturnValue({ rpc: mocks.adminRpc });
+  mocks.adminRpc.mockResolvedValue({ data: "captured", error: null });
   mocks.createSupabaseServerClient.mockResolvedValue({
     auth: { getUser: mocks.getUser },
     from: mocks.from,
@@ -198,4 +206,83 @@ describe("Shopee Garimpo release gate and authorization", () => {
     }));
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
   });
+
+  it("fails closed before consuming rate limits when the server-only settlement client is unavailable", async () => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    prepareAuthorizedWorkspace("member");
+    mocks.createSupabaseAdminClient.mockReturnValue(null);
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result).toEqual({
+      status: "error",
+      message: "A confirmação segura do consumo está indisponível. Nenhuma busca foi iniciada."
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+
+  it("settles a successful Shopee search through the server-only RPC", async () => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    prepareAuthorizedWorkspace("member");
+    const reservationId = "62000000-0000-4000-8000-000000000061";
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
+      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
+      return { data: null, error: { message: "Unexpected user RPC" } };
+    });
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({
+      productOfferV2: {
+        nodes: [{
+          itemId: 123,
+          productName: "Produto teste",
+          productLink: "https://shopee.com.br/product.i.1.2",
+          offerLink: "https://shopee.com.br/product.i.1.2",
+          imageUrl: "https://cf.shopee.com.br/file/image",
+          priceMin: "10",
+          priceMax: "12",
+          sales: 3,
+          ratingStar: 4.8,
+          commissionRate: "5%",
+          commission: "0.60",
+          periodStartTime: null,
+          periodEndTime: null
+        }],
+        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+      }
+    });
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result).toMatchObject({ status: "success", page: 1, hasNextPage: false });
+    expect(mocks.adminRpc).toHaveBeenCalledWith("settle_hub_action_credit_reservation", {
+      p_reservation_id: reservationId,
+      p_workspace_id: "workspace-1",
+      p_hub_key: "affiliate",
+      p_action: "capture"
+    });
+  });
+
+  it("releases a failed provider reservation through the server-only RPC", async () => {
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+    prepareAuthorizedWorkspace("member");
+    const reservationId = "62000000-0000-4000-8000-000000000062";
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
+      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
+      return { data: null, error: { message: "Unexpected user RPC" } };
+    });
+    mocks.searchShopeeAffiliateProducts.mockRejectedValue(new Error("provider unavailable"));
+
+    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
+
+    expect(result).toMatchObject({ status: "error" });
+    expect(mocks.adminRpc).toHaveBeenCalledWith("settle_hub_action_credit_reservation", {
+      p_reservation_id: reservationId,
+      p_workspace_id: "workspace-1",
+      p_hub_key: "affiliate",
+      p_action: "release"
+    });
+  });
+
 });

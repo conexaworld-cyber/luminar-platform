@@ -5,6 +5,7 @@ import { z } from "zod";
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { searchShopeeAffiliateProducts } from "@/lib/shopee-affiliate-api";
 
@@ -127,6 +128,14 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const access = await authorizeAffiliateWorkspace();
   if (access.status !== "ready") return access;
 
+  // Settlement changes the workspace ledger and must use a server-only credential.
+  // Resolve it before rate limiting/reservation so missing admin configuration
+  // cannot start a provider operation that the application cannot settle.
+  const settlementClient = createSupabaseAdminClient();
+  if (!settlementClient) {
+    return { status: "error", message: "A confirmação segura do consumo está indisponível. Nenhuma busca foi iniciada." };
+  }
+
   const requestId = randomUUID();
   const { data: rateAllowed, error: rateLimitError } = await access.client.rpc(
     "consume_hub_action_rate_limit",
@@ -172,8 +181,10 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   } catch (error) {
     // A provider failure releases the reservation. If release itself fails,
     // the reservation remains visible for reconciliation instead of being lost.
-    await access.client.rpc("settle_hub_credit_reservation", {
+    await settlementClient.rpc("settle_hub_action_credit_reservation", {
       p_reservation_id: reservationId,
+      p_workspace_id: access.workspaceId,
+      p_hub_key: "affiliate",
       p_action: "release"
     });
     const message = error instanceof Error ? error.message : "";
@@ -185,9 +196,14 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
-  const { error: settlementError } = await access.client.rpc(
-    "settle_hub_credit_reservation",
-    { p_reservation_id: reservationId, p_action: "capture" }
+  const { error: settlementError } = await settlementClient.rpc(
+    "settle_hub_action_credit_reservation",
+    {
+      p_reservation_id: reservationId,
+      p_workspace_id: access.workspaceId,
+      p_hub_key: "affiliate",
+      p_action: "capture"
+    }
   );
   if (settlementError) {
     // Do not release a successful provider operation after a capture failure:
