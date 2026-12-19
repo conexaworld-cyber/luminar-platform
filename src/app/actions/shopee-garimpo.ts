@@ -223,15 +223,16 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
+  const scoringReleased = process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true";
   const products = response.productOfferV2.nodes.map((product) => {
     const sales = Number.isFinite(product.sales) ? product.sales : null;
     const ratingStar = Number.isFinite(product.ratingStar) ? product.ratingStar : null;
-    const opportunity = scoreShopeeAffiliateOpportunity({
+    const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
       sales,
       ratingStar,
       commissionRate: product.commissionRate,
       priceDiscountRate: product.priceDiscountRate
-    });
+    }) : null;
 
     return {
       itemId: String(product.itemId),
@@ -248,16 +249,19 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       commission: product.commission,
       periodStartTime: product.periodStartTime ?? null,
       periodEndTime: product.periodEndTime ?? null,
-      opportunityScore: opportunity.score,
-      opportunityScoreCoverage: opportunity.coverage,
-      opportunityScoreConfidence: opportunity.confidence,
-      opportunityScoreReasons: opportunity.reasons
+      opportunityScore: opportunity?.score ?? null,
+      opportunityScoreCoverage: opportunity?.coverage ?? 0,
+      opportunityScoreConfidence: opportunity?.confidence ?? "insufficient",
+      opportunityScoreReasons: opportunity?.reasons ?? []
     };
   });
 
-  products.sort((left, right) =>
-    (right.opportunityScore ?? -1) - (left.opportunityScore ?? -1)
-  );
+  // The score has its own release gate while field semantics are being validated.
+  if (scoringReleased) {
+    products.sort((left, right) =>
+      (right.opportunityScore ?? -1) - (left.opportunityScore ?? -1)
+    );
+  }
 
   return {
     status: "success",
