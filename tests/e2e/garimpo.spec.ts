@@ -14,6 +14,10 @@ test("Shopee Garimpo explains missing integration without inventing metrics", as
   await expect(page.getByRole("heading", { name: "Garimpo de produtos" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "A conexão oficial ainda não está configurada" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "O que vamos analisar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Busca oficial em validação" })).toBeVisible();
+  await expect(page.getByLabel("Nome do produto")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Buscar produtos" })).toHaveCount(0);
+  await expect(page.getByText(/Nenhuma consulta será iniciada e nenhum crédito será consumido/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Vendas recentes" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Comissão" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Concorrência" })).toBeVisible();
