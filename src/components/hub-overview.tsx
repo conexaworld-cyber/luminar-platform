@@ -153,7 +153,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
                       </span>
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-semibold text-neutral-900">{marketplace.name}</h3>
-                        <p className="mt-0.5 text-xs text-neutral-500">{marketplace[hub].label}</p>
+                        <p className="mt-0.5 text-xs text-neutral-500">Canal de operação</p>
                       </div>
                     </div>
                     <span className="mt-1 size-2 shrink-0 rounded-full bg-neutral-300" aria-label="Não conectado" />
