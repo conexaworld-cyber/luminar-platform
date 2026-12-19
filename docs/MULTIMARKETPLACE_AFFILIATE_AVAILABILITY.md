@@ -54,3 +54,12 @@ No scraping, undocumented private endpoints, reverse-engineered mobile requests,
 5. Keep Mercado Livre affiliate discovery/link generation manual or partner-based until an official API is made available.
 
 This status is a technical readiness assessment, not a guarantee of marketplace approval or API access.
+
+
+## Release gate Shopee-first
+
+A disponibilidade técnica de outros programas não significa acesso liberado na Luminar. Para o primeiro lançamento:
+
+- Shopee Seller e Shopee Afiliado são os únicos canais no escopo.
+- Mercado Livre, Amazon, SHEIN e AliExpress ficam bloqueados em ambos os hubs e devem aparecer apenas como `Em breve`.
+- Cada marketplace futuro precisa de uma decisão explícita de release, autenticação oficial, testes e validação jurídica/comercial antes de alterar `launchAccess`.
