@@ -75,7 +75,7 @@ test("Seller product editor validates GTIN and optional shipping dimensions with
   await page.getByLabel("Largura (mm)").fill("180");
   await page.getByLabel("Altura (mm)").fill("40");
 
-  await page.getByRole("button", { name: "Cadastrar produto", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Cadastrar produto", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "As operações do catálogo ainda não estão habilitadas."
   })).toBeVisible();
