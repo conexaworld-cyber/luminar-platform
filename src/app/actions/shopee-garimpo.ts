@@ -219,8 +219,8 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     }) : null;
 
     return {
-      itemId: normalizedOffer.product.externalId,
-      productName: normalizedOffer.product.title,
+      itemId: normalizedOffer.product.externalId ?? "",
+      productName: normalizedOffer.product.title ?? "",
       productLink: normalizedOffer.product.productUrl ?? "",
       offerLink: normalizedOffer.attribution.affiliateUrl ?? "",
       imageUrl: normalizedOffer.product.imageUrl ?? "",
