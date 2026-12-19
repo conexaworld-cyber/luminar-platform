@@ -272,3 +272,11 @@ Atualizado em 2026-12-19.
 - Shopee Seller permanece como primeiro canal Seller, mas a API oficial Seller ainda não está conectada. O catálogo central é a base interna; publicação, pedidos e sincronização exigem acesso/credenciais Shopee Seller oficiais.
 - Shopee Affiliate permanece no escopo inicial, mas a busca oficial continua fechada até chamada real bem-sucedida e conferência do schema.
 - O código de catálogo mantém o lançamento de Seller em Shopee-only; os demais canais não devem ser liberados por simples inclusão de credenciais sem teste e aprovação específica.
+
+
+## Pesquisa de projetos open source — 2026-12-19
+
+- Adicionado `docs/OPEN_SOURCE_PROJECT_RESEARCH.md`, com 45 finalistas selecionados de mais de 100 candidatos/resultados brutos de pesquisas GitHub.
+- A lista diferencia integração, biblioteca, referência e itens a evitar/deferir, com alertas de licença (MIT, Apache, GPL/AGPL, SUL, Elastic e licenças comerciais).
+- Prioridade imediata: validar Shopee Seller/Open Platform SDKs e mock contra documentação oficial, avaliar Sharp e manter importação atual. Media/AI/search/workflow extras ficam para depois de dados e uso real.
+- Nenhum projeto adicional foi instalado como consequência desta pesquisa.
