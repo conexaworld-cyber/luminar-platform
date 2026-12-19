@@ -1,0 +1,97 @@
+# Pacote de revisão jurídica — Luminar
+
+**Status: preparado para revisão profissional; não aprovado e não publicável.**  
+**Data de preparação:** 19 de dezembro de 2026  
+**Escopo:** Termos de Uso, Política de Privacidade, cadastro, consentimento, retenção, créditos e integrações com marketplaces.
+
+Este pacote organiza os pontos que precisam ser decididos e aprovados por assessoria jurídica brasileira. Não substitui parecer jurídico. Nenhuma informação societária, base legal, prazo de retenção, preço, garantia ou responsabilidade deve ser presumida.
+
+## 1. Estado verificado
+
+- O banco de produção contém duas versões legais, ambas `2026.12-draft.1`, com status `draft` e `is_current=false`.
+- Não existe versão publicada/atual dos Termos ou da Política de Privacidade.
+- O ledger de aceite está vazio.
+- O cadastro e as rotas de autenticação são condicionados por `LUMINAR_AUTH_ENABLED` e `LUMINAR_LEGAL_CONSENT_READY`, que permanecem desligadas.
+- A interface distingue aceite dos Termos de ciência da Política de Privacidade; a ciência não é tratada como consentimento genérico.
+- O sistema tem registros de workspace, catálogo, reservas/ledger de créditos e credenciais de marketplaces em Supabase Vault. Ainda não há conexões reais com marketplace.
+- O domínio de envio `mail.shiqi.com.br` foi verificado no Resend e há mensagens de recuperação entregues. Isso não substitui a revisão do texto legal ou a validação humana do fluxo de recuperação.
+
+## 2. Informações que o controlador precisa fornecer
+
+Preencher e validar com documentos societários:
+
+| Campo | Informação necessária | Estado |
+|---|---|---|
+| Controlador | Razão social e nome fantasia | Pendente |
+| Identificação | CNPJ e endereço da sede | Pendente |
+| Representação | Representante legal e poderes | Pendente |
+| Contato geral | E-mail e canal de suporte | Pendente |
+| Privacidade | Canal do titular e contato do encarregado/DPO, quando aplicável | Pendente |
+| Operação | Países onde a entidade e a equipe operam | Pendente |
+| Domínios | Domínios oficiais da aplicação e comunicação | Confirmar domínio público final |
+
+## 3. Revisão dos Termos de Uso
+
+A assessoria deve completar e aprovar, no mínimo:
+
+1. **Partes e objeto:** entidade prestadora, usuário, escopo preciso de Luminar Seller e Luminar Afiliado.
+2. **Elegibilidade e conta:** idade mínima, dados cadastrais, confirmação de e-mail, segurança e recuperação.
+3. **Planos e cobrança:** catálogo por hub, preços, tributos, renovação, pagamento, cancelamento, inadimplência, reembolso e regras de alteração.
+4. **Créditos:** unidade de consumo, momento da reserva/captura/liberação, validade, expiração, estorno por falha, saldo não utilizado e tratamento na rescisão.
+5. **Integrações:** independência da Luminar em relação a cada marketplace, autorização revogável, escopos, quotas, indisponibilidade e alterações de API.
+6. **IA e conteúdo:** licenças sobre entradas/saídas, direitos de terceiros, responsabilidade por revisão/publicação e limitações reais dos modelos.
+7. **Uso aceitável:** fraude, abuso, automação indevida, violação de regras de terceiros e medidas de suspensão/contestação.
+8. **Disponibilidade e responsabilidade:** SLA, manutenção, falhas de terceiros, precisão/atualização dos dados e limites admitidos em lei.
+9. **Dados e encerramento:** exportação, exclusão, retenção legal e tratamento de créditos/assinaturas.
+10. **Alterações e litígios:** comunicação de mudanças, lei aplicável, solução de disputas e foro, conforme legislação aplicável.
+
+**Ponto de bloqueio comercial:** não há preços em BRL, provedor de pagamento ou política final de créditos aprovada. O catálogo preliminar de planos é apenas um cenário de capacidade; não deve ser descrito como oferta comercial vigente.
+
+## 4. Revisão da Política de Privacidade
+
+A assessoria e o responsável técnico devem validar conjuntamente:
+
+- Inventário efetivo de dados por fluxo: conta/Auth, perfil, workspace/membership, catálogo seller, conexão marketplace, credenciais OAuth, prompts/uploads, conteúdo gerado, telemetria, suporte, billing e ledger.
+- Para cada categoria: finalidade específica, base legal proposta, necessidade/minimização, fonte, destinatário, prazo/critério de retenção e descarte.
+- Papéis de controlador, operador e suboperadores em cada fluxo.
+- Lista real de fornecedores e regiões: Supabase (banco/Auth/Vault), Vercel (hosting), Resend (e-mail) e quaisquer provedores de IA, analytics, pagamentos e automação realmente habilitados.
+- Transferências internacionais, países envolvidos, suboperadores e mecanismo jurídico aplicável.
+- Direitos dos titulares, canal de atendimento, verificação de identidade e prazos operacionais.
+- Cookies, logs, analytics, rastreamento de conversão e preferências de privacidade.
+- Política etária e controles para dados de crianças/adolescentes, conforme a legislação aplicável.
+- Segurança e incidentes: controles efetivamente implantados, comunicação, registro e resposta. Não declarar certificações ou controles não comprovados.
+
+## 5. Retenção e exclusão — decisões pendentes
+
+O inventário interno atual contém dez categorias, mas os períodos e critérios estão pendentes de decisão jurídica. É necessário aprovar regras separadas para:
+
+- conta, autenticação e sessões;
+- perfil, workspace e membership;
+- billing, assinaturas, créditos e ledger;
+- catálogo, anúncios e sincronizações;
+- credenciais e tokens de marketplace;
+- prompts, arquivos enviados e conteúdo gerado;
+- logs, telemetria e segurança;
+- suporte e comunicações;
+- registros de solicitações de titulares;
+- evidências de aceite e obrigações legais.
+
+Não ativar exclusão automática, anonimização ou retenção legal com períodos inventados. Definir gatilho, período, exceções, responsável e evidência de execução para cada categoria.
+
+## 6. Integrações e marcas de terceiros
+
+A redação deve evitar sugerir parceria, endosso ou equivalência entre marketplaces. A Luminar deve descrever cada integração somente com base em acesso e escopos aprovados. A disponibilidade de APIs, métricas e funcionalidades pode variar por programa, país, tipo de conta e revisão do aplicativo.
+
+## 7. Critérios para publicação
+
+- [ ] Dados da entidade controladora preenchidos e confirmados.
+- [ ] Inventário de dados e fornecedores revisado.
+- [ ] Bases legais e retenção revisadas para cada finalidade.
+- [ ] Termos de Uso revisados e aprovados por assessoria jurídica.
+- [ ] Política de Privacidade revisada e aprovada por assessoria jurídica.
+- [ ] Regras de planos, cobrança e créditos aprovadas.
+- [ ] Texto final compatível com a implementação real.
+- [ ] Versões finais identificadas, datadas, com hash e aprovação registrada.
+- [ ] Revisão de segurança e teste do fluxo de aceite concluídos.
+
+Somente depois desses critérios, uma pessoa autorizada deve aprovar publicação e habilitação do consentimento legal. Até lá, manter as versões em `draft` e as flags desligadas.
