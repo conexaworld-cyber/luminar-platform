@@ -147,3 +147,14 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [x] Representar Shopee em validação; Amazon condicionada à elegibilidade da Creators API; Mercado Livre sem API pública Affiliate; SHEIN via plataforma nativa; AliExpress com API antiga descontinuada e substituta pendente de confirmação.
 - [x] Exibir no Hub Overview o estado e o caminho operacional de cada marketplace, sem declarar conexões como prontas.
 - [x] Cobrir a matriz de disponibilidade e a independência entre os hubs com testes unitários.
+
+
+## Prioridade de lançamento — Shopee first (decisão de produto)
+
+- [x] Definir Shopee como o único marketplace disponível no primeiro lançamento, cobrindo os hubs Afiliado e Seller.
+- [x] Manter Mercado Livre, Amazon, SHEIN e AliExpress visíveis somente como `Em breve`, sem links de entrada ou acesso a módulos.
+- [x] Separar o estado de Shopee Seller (API/credenciais Seller pendentes) do estado de Shopee Affiliate (API oficial em validação).
+- [ ] Fechar autenticação e leitura real da Shopee Affiliate API, validar campos e liberar o Garimpo de forma controlada.
+- [ ] Obter e validar o acesso oficial Shopee Seller/Open Platform, implementar OAuth/conexão de loja e operações necessárias de catálogo/anúncios.
+- [ ] Validar os fluxos de Seller e Afiliado ponta a ponta com clientes-piloto antes de ativar a primeira cobrança/lançamento.
+- [ ] Só depois do primeiro lançamento Shopee iniciar a habilitação dos demais marketplaces.
