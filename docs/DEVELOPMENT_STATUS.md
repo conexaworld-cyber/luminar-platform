@@ -5,30 +5,32 @@ Atualizado em 2026-12-19.
 ## Produção — referência atual
 
 - Repositório: `conexaworld-cyber/luminar-platform`.
-- `main` em `c15f8f33dce76ee23146a5434b05f405a21b727f`; último deployment de produção verificado: Vercel `dpl_Btbfpi6CHQcvrpRydFgKoPJ2mkVK`, estado `READY`, ligado a esse SHA.
-- Domínio canônico de produção: `https://luminar-platform-app.vercel.app`.
-- Supabase `luminar-platform` (`iyckoxyjjnsuaykcjzee`, região `sa-east-1`) permanece sem alteração neste incremento.
+- `main` em `c15f8f33dce76ee23146a5434b05f405a21b727f`; deployment de produção verificado: `dpl_Btbfpi6CHQcvrpRydFgKoPJ2mkVK`, estado `READY`, ligado a esse SHA.
+- Domínio canônico: `https://luminar-platform-app.vercel.app`.
+- Supabase `luminar-platform` (`iyckoxyjjnsuaykcjzee`, região `sa-east-1`) não foi alterado por este incremento.
 
-## Incremento em desenvolvimento — PR #18
+## Incremento em desenvolvimento — PR #20
 
-- PR #18: https://github.com/conexaworld-cyber/luminar-platform/pull/18 — draft, ainda não mesclada.
-- Branch: `feat/shopee-affiliate-contract-and-opportunity-score`.
-- Cliente server-only da Shopee reforçado com validação Zod em runtime, normalização de escalares e erros, assinatura SHA-256 e testes de contrato.
-- Score v1 implementado com razões, cobertura e confiança; cálculo e ordenação dependem da flag independente `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED`, desligada por padrão. O score fica nulo quando a cobertura é inferior a 55%.
-- Garimpo só mostra a pontuação e sua composição quando a flag independente estiver habilitada; a pesquisa continua bloqueada por `LUMINAR_AFFILIATE_SEARCH_RELEASED=false`.
-- Página interna `/internal/shopee-diagnostics` e endpoint de diagnóstico disponíveis somente em deployments Preview: uma consulta de leitura com limite de 1 item, sem reserva de créditos e com retorno apenas de metadados sanitizados.
-- SSO Protection da Vercel foi verificado como habilitado para deployments fora de domínios customizados; Git Fork Protection foi configurado como habilitado para exigir autorização de membro da equipe antes de preview de PRs originadas em forks. As variáveis sensíveis `SHOPEE_AFFILIATE_APP_ID` e `SHOPEE_AFFILIATE_APP_SECRET` aparecem configuradas para Production, Preview e Development; os valores não foram revelados nem inspecionados.
-- A última Quality concluída antes da inclusão do diagnóstico passou integralmente (Quality #330); Quality #331, que inclui a rota/página de diagnóstico e os ajustes de interface, está em execução e precisa ser confirmada antes de declarar o incremento aprovado.
-- A chamada real à Shopee ainda não foi executada. O significado e a janela temporal do campo `sales`, as escalas de comissão/desconto e o schema precisam ser confrontados com o Open API Explorer autenticado antes de validar pesos e liberar a pontuação.
-- Nenhum merge, deploy de produção, alteração no Supabase remoto, ativação de Auth/consentimento ou abertura do release gate foi realizado neste incremento.
+- PR #20: https://github.com/conexaworld-cyber/luminar-platform/pull/20 — draft, aberta contra `main`, ainda não mesclada.
+- Branch: `feat/affiliate-normalized-offer-contract-v2`.
+- Inclui hardening do cliente Shopee Affiliate com validação runtime Zod, assinatura SHA-256, normalização de escalares e tratamento sanitizado de erros.
+- Inclui score v1 explicável por métrica, com cobertura/confiança; cálculo e ordenação requerem `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true`, desligada por padrão. A nota fica nula abaixo de 55% de cobertura.
+- A busca continua bloqueada por `LUMINAR_AFFILIATE_SEARCH_RELEASED=false`; a UI não exibe campo/botão e informa que não inicia consulta nem consumo de créditos enquanto a flag estiver desligada.
+- Inclui diagnóstico interno `/internal/shopee-diagnostics` somente em Vercel Preview, SSO-protected, com consulta de leitura limitada a um produto e retorno apenas de metadados sanitizados. A chamada real ainda não foi executada.
+- Inclui contrato `NormalizedAffiliateOffer` e adapter Shopee para `productOfferV2`, com proveniência e valores brutos; moeda, escala da avaliação e contagem de afiliados não são presumidas.
+- Inclui matriz documentada de disponibilidade Affiliate para Brasil: Amazon Creators API condicional, Mercado Livre sem API Affiliate pública verificada, SHEIN via nova plataforma sem API pública confirmada, AliExpress legacy Affiliate API documentada como deprecated.
+- SSO Protection está habilitado para deployments não customizados. Git Fork Protection foi configurado para exigir autorização da equipe para PRs de forks. As variáveis sensíveis Shopee estão cadastradas, mas não foram lidas nem validadas por inspeção.
+- Quality #340 passou no conjunto de funcionalidades integrado. Quality #341 está em execução para o HEAD `e93d7b35b807f8c6a65436c236c3973dfd003c06`: TypeScript, ESLint, testes unitários e build já passaram; instalação do Chromium/Playwright ainda estava em execução na última consulta.
+- O check Vercel Preview não está produzindo novos builds por limite da cota do plano (`build-rate-limit`). Isso não afeta a produção; nenhum upgrade foi feito.
+- Nenhuma chamada autenticada real à Shopee, merge, deploy de produção, migração Supabase remota ou abertura de release gate foi realizada.
 
-## Bloqueios de produto e liberação
+## Bloqueios para liberação
 
-- Auth e consentimento legal seguem desligados até SMTP, redirects, documentos aprovados e testes reais de e-mail.
-- Termos e Política ainda são minutas; não podem ser publicados ou aceitos como vigentes.
-- O acesso à API Affiliate está configurado no ambiente, mas só será considerado comprovado após uma chamada autenticada bem-sucedida e conferência do schema.
-- A métrica de concorrência/quantidade de afiliados não está confirmada no contrato consultado; não deve ser inventada nem usada no score enquanto não houver campo autorizado.
-- Os pesos e tetos do score v1 são hipóteses técnicas, não critérios comerciais validados.
+- Confirmar no Open API Explorer autenticado o schema, semântica, moedas, escalas e janela temporal de métricas da Shopee antes de validar o ranking.
+- Executar uma consulta live limitada a um produto em deployment Preview protegido após revisar o isolamento de segredos e a proteção de PRs de forks.
+- Validar pesos/tetos do score com dados reais rotulados antes de recomendação comercial.
+- Auth e consentimento seguem desligados até SMTP/redirects, documentos legais aprovados e testes reais de e-mail. Termos/Política continuam minutas.
+- Não implementar scraping, endpoints não documentados ou usar Seller API como substituto de autorização Affiliate.
 
 ---
 
