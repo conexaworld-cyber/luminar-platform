@@ -90,3 +90,29 @@ test("workspace overview keeps the main content usable on mobile", async ({ page
   const affiliateHasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(affiliateHasHorizontalOverflow).toBe(false);
 });
+
+
+test("Affiliate content studio organizes a local brief without invoking generation services", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/affiliate/studio");
+  await expect(page.getByRole("heading", { name: "Estúdio de conteúdo" })).toBeVisible();
+  await expect(page.getByText("Planejamento disponível · geração em preparação")).toBeVisible();
+  await page.getByLabel(/Produto ou oferta/).fill("Organizador de cozinha");
+  await page.getByLabel("Benefício que merece destaque").fill("Aproveita melhor o espaço e deixa os utensílios acessíveis.");
+  await page.getByRole("button", { name: /Organizar briefing/ }).click();
+  await expect(page.getByRole("heading", { name: "Organizador de cozinha" })).toBeVisible();
+  await expect(page.getByText("Vídeo vertical · 10 segundos · 9:16")).toBeVisible();
+  await expect(page.getByText("0–2s", { exact: true })).toBeVisible();
+  await expect(page.getByText("2–7s", { exact: true })).toBeVisible();
+  await expect(page.getByText("7–10s", { exact: true })).toBeVisible();
+  await expect(page.getByText("Estrutura editorial, não é uma geração por IA nem um arquivo final.")).toBeVisible();
+});
+
+test("Affiliate content studio remains usable on mobile without horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/affiliate/studio");
+  await expect(page.getByRole("heading", { name: "Estúdio de conteúdo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Imagem Peça estática" })).toBeVisible();
+  const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(hasHorizontalOverflow).toBe(false);
+});
