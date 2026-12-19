@@ -31,6 +31,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Estado do desenvolvimento](docs/DEVELOPMENT_STATUS.md)
+- [Contexto de design para Open Design](DESIGN.md)
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
 - [Open Design — Motion & Visual Craft Playbook](docs/OPEN_DESIGN_MOTION_PLAYBOOK.md)
 - [Open Design — Luminar Core](docs/OPEN_DESIGN_LUMINAR_CORE.md)
