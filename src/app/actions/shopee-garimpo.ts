@@ -8,6 +8,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { searchShopeeAffiliateProducts } from "@/lib/shopee-affiliate-api";
+import {
+  scoreShopeeAffiliateOpportunity,
+  type ShopeeOpportunityScore
+} from "@/lib/affiliate/opportunity-score";
 
 const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
@@ -22,12 +26,17 @@ type ProductResult = {
   imageUrl: string;
   priceMin: string;
   priceMax: string;
+  priceDiscountRate: string;
   sales: number | null;
   ratingStar: number | null;
   commissionRate: string;
   commission: string;
   periodStartTime: string | number | null;
   periodEndTime: string | number | null;
+  opportunityScore: ShopeeOpportunityScore["score"];
+  opportunityScoreCoverage: number;
+  opportunityScoreConfidence: ShopeeOpportunityScore["confidence"];
+  opportunityScoreReasons: ShopeeOpportunityScore["reasons"];
 };
 
 export type ShopeeGarimpoSearchResult =
@@ -214,21 +223,41 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
-  const products = response.productOfferV2.nodes.map((product) => ({
-    itemId: String(product.itemId),
-    productName: product.productName,
-    productLink: safeShopeeUrl(product.productLink),
-    offerLink: safeShopeeUrl(product.offerLink),
-    imageUrl: safeImageUrl(product.imageUrl),
-    priceMin: product.priceMin,
-    priceMax: product.priceMax,
-    sales: Number.isFinite(product.sales) ? product.sales : null,
-    ratingStar: Number.isFinite(product.ratingStar) ? product.ratingStar : null,
-    commissionRate: product.commissionRate,
-    commission: product.commission,
-    periodStartTime: product.periodStartTime ?? null,
-    periodEndTime: product.periodEndTime ?? null
-  }));
+  const products = response.productOfferV2.nodes.map((product) => {
+    const sales = Number.isFinite(product.sales) ? product.sales : null;
+    const ratingStar = Number.isFinite(product.ratingStar) ? product.ratingStar : null;
+    const opportunity = scoreShopeeAffiliateOpportunity({
+      sales,
+      ratingStar,
+      commissionRate: product.commissionRate,
+      priceDiscountRate: product.priceDiscountRate
+    });
+
+    return {
+      itemId: String(product.itemId),
+      productName: product.productName,
+      productLink: safeShopeeUrl(product.productLink),
+      offerLink: safeShopeeUrl(product.offerLink),
+      imageUrl: safeImageUrl(product.imageUrl),
+      priceMin: product.priceMin,
+      priceMax: product.priceMax,
+      priceDiscountRate: product.priceDiscountRate,
+      sales,
+      ratingStar,
+      commissionRate: product.commissionRate,
+      commission: product.commission,
+      periodStartTime: product.periodStartTime ?? null,
+      periodEndTime: product.periodEndTime ?? null,
+      opportunityScore: opportunity.score,
+      opportunityScoreCoverage: opportunity.coverage,
+      opportunityScoreConfidence: opportunity.confidence,
+      opportunityScoreReasons: opportunity.reasons
+    };
+  });
+
+  products.sort((left, right) =>
+    (right.opportunityScore ?? -1) - (left.opportunityScore ?? -1)
+  );
 
   return {
     status: "success",
