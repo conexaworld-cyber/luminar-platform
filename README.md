@@ -14,8 +14,8 @@ Marketplaces previstos: Shopee, Mercado Livre, Amazon, SHEIN e AliExpress Brasil
 ## Princípios
 
 - Muita capacidade por trás. Pouca complexidade na frente.
-- Interface clean, objetiva, responsiva e progressiva.
-- Luminar tem direção visual própria: branco, neutros, hierarquia tipográfica clara e acento violeta.
+- Interface simples de operar, premium na apresentação, responsiva e progressiva.
+- Luminar tem direção visual própria, tokens de marca e composição expressiva quando a superfície pede; não usar templates genéricos como ponto de partida.
 - Monólito modular TypeScript no início.
 - Segredos, autorização, créditos e regras financeiras somente no backend.
 - Tarefas longas processadas por filas e workers.
@@ -31,8 +31,11 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Estado do desenvolvimento](docs/DEVELOPMENT_STATUS.md)
+- [Contexto de design para Open Design](DESIGN.md)
 - [Brief de Open Design](docs/OPEN_DESIGN_BRIEF.md)
+- [Open Design — Motion & Visual Craft Playbook](docs/OPEN_DESIGN_MOTION_PLAYBOOK.md)
 - [Open Design — Luminar Core](docs/OPEN_DESIGN_LUMINAR_CORE.md)
+- [Instruções para agentes](AGENTS.md)
 - [Open Design — Catálogo de Produtos do Seller](docs/OPEN_DESIGN_SELLER_CATALOG.md)
 - [Plano ECC — Catálogo de Produtos do Seller](docs/PLANS/FEATURE-SELLER-CATALOG.md)
 - [ADR-0009 — modelo canônico do Catálogo Seller](docs/ADR/0009-canonical-seller-catalog.md)
