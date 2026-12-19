@@ -139,7 +139,6 @@ export function HubOverview({ hub }: { hub: HubId }) {
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {marketplaces.map((marketplace) => {
-              const isShopeeAffiliate = isAffiliate && marketplace.id === "shopee";
               return (
                 <article key={marketplace.id} className="rounded-2xl border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-300">
                   <div className="flex items-start justify-between gap-3">
