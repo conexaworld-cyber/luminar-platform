@@ -14,12 +14,12 @@ Atualizado em 2026-12-19.
 - PR #18: https://github.com/conexaworld-cyber/luminar-platform/pull/18 — draft, ainda não mesclada.
 - Branch: `feat/shopee-affiliate-contract-and-opportunity-score`.
 - Cliente server-only da Shopee reforçado com validação Zod em runtime, normalização de escalares e erros, assinatura SHA-256 e testes de contrato.
-- Score v1 implementado com razões, cobertura e confiança; cálculo e ordenação dependem da flag independente `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED`, desligada por padrão.
+- Score v1 implementado com razões, cobertura e confiança; cálculo e ordenação dependem da flag independente `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED`, desligada por padrão. O score fica nulo quando a cobertura é inferior a 55%.
 - Garimpo só mostra a pontuação e sua composição quando a flag independente estiver habilitada; a pesquisa continua bloqueada por `LUMINAR_AFFILIATE_SEARCH_RELEASED=false`.
 - Página interna `/internal/shopee-diagnostics` e endpoint de diagnóstico disponíveis somente em deployments Preview: uma consulta de leitura com limite de 1 item, sem reserva de créditos e com retorno apenas de metadados sanitizados.
 - SSO Protection da Vercel foi verificado como habilitado para deployments fora de domínios customizados. As variáveis sensíveis `SHOPEE_AFFILIATE_APP_ID` e `SHOPEE_AFFILIATE_APP_SECRET` aparecem configuradas para Production, Preview e Development; os valores não foram revelados nem inspecionados.
 - A última Quality concluída antes da inclusão do diagnóstico passou integralmente (Quality #330); Quality #331, que inclui a rota/página de diagnóstico e os ajustes de interface, está em execução e precisa ser confirmada antes de declarar o incremento aprovado.
-- A chamada real à Shopee ainda não foi executada. O contrato e os significados dos campos precisam ser confrontados com o Open API Explorer autenticado da conta antes de validar pesos e liberar a pontuação.
+- A chamada real à Shopee ainda não foi executada. O significado e a janela temporal do campo `sales`, as escalas de comissão/desconto e o schema precisam ser confrontados com o Open API Explorer autenticado antes de validar pesos e liberar a pontuação.
 - Nenhum merge, deploy de produção, alteração no Supabase remoto, ativação de Auth/consentimento ou abertura do release gate foi realizado neste incremento.
 
 ## Bloqueios de produto e liberação
@@ -221,7 +221,7 @@ Atualizado em 2026-12-19.
 - A assinatura SHA-256 é calculada sobre o JSON exato transmitido; credenciais permanecem no servidor. Falhas de rede/timeout e HTTP são normalizadas sem registrar segredos nem corpos de resposta.
 - Testes unitários cobrem assinatura, credenciais ausentes, validação de entrada, timeout, HTTP/JSON/GraphQL inválidos, contrato de produto, escalares e geração de short link.
 - Criado score determinístico v1 explicável por métrica, com cobertura/confiança. A resposta interna só calcula e ordena por score quando `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true`; a flag permanece fechada por padrão.
-- Heurística usa apenas comissão percentual, vendas no período informado pela Shopee, avaliação e desconto; não infere moeda nem concorrência. Pesos e tetos ainda são hipóteses e não devem orientar recomendações visíveis antes de validação com dados reais.
+- Heurística usa apenas comissão percentual, vendas reportadas (janela temporal não confirmada), avaliação e desconto; não infere moeda nem concorrência. Pesos e tetos ainda são hipóteses e não devem orientar recomendações visíveis antes de validação com dados reais.
 - Nenhuma chamada live ou liberação do Garimpo foi realizada. O branch PR gerou automaticamente um preview Vercel `READY`; nenhum deploy de produção nem alteração no Supabase remoto foi executada.
 
 
