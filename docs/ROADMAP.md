@@ -91,3 +91,16 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Completar e obter aprovação jurídica dos textos.
 - [ ] Publicar versões finais e configurar SMTP/redirects no Supabase.
 - [ ] Provisionar segredos server-only e testar signup real com mailbox.
+
+
+
+## Incremento de integração Shopee Affiliate — contrato e score v1
+
+- [x] Reforçar validação runtime do contrato GraphQL da Shopee com schema Zod; respostas incompletas/incompatíveis falham fechadas.
+- [x] Cobrir assinatura SHA-256, credenciais ausentes, validação de entrada, timeout/rede, HTTP, JSON, erros GraphQL, escalares e validação de short link com testes unitários.
+- [x] Criar pontuação de oportunidade v1 explicável, com cobertura de dados e pesos versionados; incluir score, confiança e justificativas na resposta interna da busca e ordenar por score.
+- [ ] Executar CI completa da branch e corrigir eventuais falhas.
+- [ ] Confirmar schema e campos no Open API Explorer autenticado da conta Shopee.
+- [ ] Executar uma consulta real de baixo volume em ambiente protegido e comparar resposta com o contrato.
+- [ ] Validar empiricamente pesos e limites do score com amostra rotulada antes de usar para recomendações visíveis.
+- [ ] Só então avaliar o release gate com Auth/legal ainda aprovados separadamente.
