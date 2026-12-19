@@ -21,6 +21,7 @@ export type NormalizedAffiliateOffer = {
   hub: "affiliate";
   fetchedAt: string;
   source: {
+    channel: "official_api" | "approved_partner_api" | "manual";
     api: "affiliate";
     operation: string;
   };
