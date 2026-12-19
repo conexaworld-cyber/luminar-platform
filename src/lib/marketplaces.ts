@@ -1,4 +1,5 @@
 export type HubId = "seller" | "affiliate";
+export type MarketplaceLaunchAccess = "launch" | "coming_soon";
 
 export type MarketplaceIntegrationState =
   | "not_connected"
@@ -6,7 +7,8 @@ export type MarketplaceIntegrationState =
   | "account_eligibility_required"
   | "no_public_affiliate_api"
   | "native_affiliate_platform"
-  | "legacy_api_deprecated";
+  | "legacy_api_deprecated"
+  | "coming_soon";
 
 export type MarketplaceIntegrationMode =
   | "official_api"
@@ -15,6 +17,7 @@ export type MarketplaceIntegrationMode =
   | "pending_verification";
 
 export type MarketplaceHubIntegration = {
+  launchAccess: MarketplaceLaunchAccess;
   state: MarketplaceIntegrationState;
   mode: MarketplaceIntegrationMode;
   label: string;
@@ -31,12 +34,31 @@ type MarketplaceDefinition = {
   affiliateCreative: "enabled" | "not_enabled";
 };
 
-const sellerPending: MarketplaceHubIntegration = {
+const shopeeSeller: MarketplaceHubIntegration = {
+  launchAccess: "launch",
   state: "not_connected",
-  mode: "pending_verification",
-  label: "Seller não conectado",
-  detail: "A autorização da API Seller precisa ser validada separadamente da integração de afiliados."
+  mode: "official_api",
+  label: "API Seller pendente",
+  detail: "O catálogo central faz parte do lançamento Shopee. Publicação, estoque e pedidos só serão habilitados depois da autorização e validação da API Seller oficial."
 };
+
+const shopeeAffiliate: MarketplaceHubIntegration = {
+  launchAccess: "launch",
+  state: "in_validation",
+  mode: "official_api",
+  label: "API oficial em validação",
+  detail: "A consulta autenticada real e a semântica dos campos da Shopee Affiliate API ainda precisam ser confirmadas antes da liberação da busca."
+};
+
+function comingSoon(): MarketplaceHubIntegration {
+  return {
+    launchAccess: "coming_soon",
+    state: "coming_soon",
+    mode: "pending_verification",
+    label: "Em breve",
+    detail: "Este marketplace está fora do primeiro lançamento. O acesso permanece bloqueado enquanto a Luminar concentra o desenvolvimento na Shopee."
+  };
+}
 
 export const MARKETPLACES = [
   {
@@ -44,13 +66,8 @@ export const MARKETPLACES = [
     name: "Shopee",
     accent: "#EE4D2D",
     hubs: ["seller", "affiliate"],
-    seller: sellerPending,
-    affiliate: {
-      state: "in_validation",
-      mode: "official_api",
-      label: "API oficial em validação",
-      detail: "A consulta autenticada real e a semântica dos campos ainda precisam ser confirmadas."
-    },
+    seller: shopeeSeller,
+    affiliate: shopeeAffiliate,
     affiliateCreative: "enabled"
   },
   {
@@ -58,13 +75,8 @@ export const MARKETPLACES = [
     name: "Mercado Livre",
     accent: "#FFE600",
     hubs: ["seller", "affiliate"],
-    seller: sellerPending,
-    affiliate: {
-      state: "no_public_affiliate_api",
-      mode: "manual",
-      label: "Sem API pública Affiliate",
-      detail: "A busca e os links devem usar a central nativa ou parceiro explicitamente aprovado até existir API oficial."
-    },
+    seller: comingSoon(),
+    affiliate: comingSoon(),
     affiliateCreative: "not_enabled"
   },
   {
@@ -72,13 +84,8 @@ export const MARKETPLACES = [
     name: "Amazon",
     accent: "#FF9900",
     hubs: ["seller", "affiliate"],
-    seller: sellerPending,
-    affiliate: {
-      state: "account_eligibility_required",
-      mode: "official_api",
-      label: "Qualificação necessária",
-      detail: "A Creators API exige conta Associates aprovada, qualificação do programa e credenciais próprias."
-    },
+    seller: comingSoon(),
+    affiliate: comingSoon(),
     affiliateCreative: "not_enabled"
   },
   {
@@ -86,13 +93,8 @@ export const MARKETPLACES = [
     name: "SHEIN",
     accent: "#171717",
     hubs: ["seller", "affiliate"],
-    seller: sellerPending,
-    affiliate: {
-      state: "native_affiliate_platform",
-      mode: "manual",
-      label: "Central nativa de afiliados",
-      detail: "O programa brasileiro foi migrado para uma nova plataforma; API pública para automação não foi confirmada."
-    },
+    seller: comingSoon(),
+    affiliate: comingSoon(),
     affiliateCreative: "not_enabled"
   },
   {
@@ -100,13 +102,8 @@ export const MARKETPLACES = [
     name: "AliExpress",
     accent: "#E43225",
     hubs: ["seller", "affiliate"],
-    seller: sellerPending,
-    affiliate: {
-      state: "legacy_api_deprecated",
-      mode: "pending_verification",
-      label: "API atual não confirmada",
-      detail: "A documentação pública encontrada da Affiliate API antiga está marcada como descontinuada; falta confirmar a substituta."
-    },
+    seller: comingSoon(),
+    affiliate: comingSoon(),
     affiliateCreative: "not_enabled"
   }
 ] as const satisfies readonly MarketplaceDefinition[];
@@ -124,6 +121,10 @@ export function getMarketplacesForHub(hub: HubId) {
 export function getMarketplaceIntegration(id: string, hub: HubId) {
   const marketplace = getMarketplace(id);
   return marketplace?.[hub];
+}
+
+export function isMarketplaceAvailableForHub(id: string, hub: HubId): boolean {
+  return getMarketplaceIntegration(id, hub)?.launchAccess === "launch";
 }
 
 export function getMarketplacesWithAffiliateCreative() {
