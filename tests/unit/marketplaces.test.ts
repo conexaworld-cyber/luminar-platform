@@ -55,7 +55,10 @@ describe("marketplace catalog", () => {
     });
   });
 
-  it("does not claim that any marketplace integration has been technically connected", () => {
-    expect(MARKETPLACES.some((item) => item.seller.state === "not_connected" && item.affiliate.state === "not_connected")).toBe(false);
+  it("does not confuse an Affiliate program path with a connected Seller API", () => {
+    expect(getMarketplaceIntegration("mercado-livre", "seller")?.state).toBe("not_connected");
+    expect(getMarketplaceIntegration("mercado-livre", "affiliate")?.state).toBe("no_public_affiliate_api");
+    expect(getMarketplaceIntegration("amazon", "seller")?.state).toBe("not_connected");
+    expect(getMarketplaceIntegration("amazon", "affiliate")?.state).toBe("account_eligibility_required");
   });
 });
