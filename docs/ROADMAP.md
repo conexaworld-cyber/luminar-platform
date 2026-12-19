@@ -139,3 +139,11 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Design SHEIN around its new Brazil affiliate center and platform-generated product/campaign links unless a documented approved API becomes available.
 - [ ] Keep Mercado Livre affiliate flows manual or via an explicitly approved partner while its official developer docs say affiliate APIs are unavailable.
 - [ ] Do not use scraping or undocumented endpoints as a substitute for missing affiliate APIs.
+
+
+## Estado de conectores exposto na interface
+
+- [x] Separar o estado de integração Affiliate e Seller por marketplace no catálogo de domínio.
+- [x] Representar Shopee em validação; Amazon condicionada à elegibilidade da Creators API; Mercado Livre sem API pública Affiliate; SHEIN via plataforma nativa; AliExpress com API antiga descontinuada e substituta pendente de confirmação.
+- [x] Exibir no Hub Overview o estado e o caminho operacional de cada marketplace, sem declarar conexões como prontas.
+- [x] Cobrir a matriz de disponibilidade e a independência entre os hubs com testes unitários.
