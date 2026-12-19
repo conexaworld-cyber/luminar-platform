@@ -20,7 +20,7 @@ describe("Shopee opportunity score v1", () => {
       confidence: "high",
       reasons: [
         { metric: "commissionRate", label: "Comissão", value: 10, points: 15, maxPoints: 30 },
-        { metric: "sales", label: "Vendas no período informado pela Shopee", value: 500, points: 17.5, maxPoints: 35 },
+        { metric: "sales", label: "Vendas reportadas pela Shopee (janela em validação)", value: 500, points: 17.5, maxPoints: 35 },
         { metric: "ratingStar", label: "Avaliação", value: 4.5, points: 22.5, maxPoints: 25 },
         { metric: "priceDiscountRate", label: "Desconto", value: 25, points: 5, maxPoints: 10 }
       ]
