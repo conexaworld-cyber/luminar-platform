@@ -12,6 +12,8 @@ import {
   scoreShopeeAffiliateOpportunity,
   type ShopeeOpportunityScore
 } from "@/lib/affiliate/opportunity-score";
+import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
+import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
@@ -37,32 +39,12 @@ type ProductResult = {
   opportunityScoreCoverage: number;
   opportunityScoreConfidence: ShopeeOpportunityScore["confidence"];
   opportunityScoreReasons: ShopeeOpportunityScore["reasons"];
+  normalizedOffer: NormalizedAffiliateOffer;
 };
 
 export type ShopeeGarimpoSearchResult =
   | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean }
   | { status: "error"; message: string };
-
-function safeShopeeUrl(value: unknown): string {
-  if (typeof value !== "string") return "";
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" || !(url.hostname === "shopee.com.br" || url.hostname.endsWith(".shopee.com.br"))) return "";
-    return url.toString();
-  } catch {
-    return "";
-  }
-}
-
-function safeImageUrl(value: unknown): string {
-  if (typeof value !== "string") return "";
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.toString() : "";
-  } catch {
-    return "";
-  }
-}
 
 async function authorizeAffiliateWorkspace(): Promise<
   | { status: "ready"; workspaceId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
@@ -224,35 +206,38 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   }
 
   const scoringReleased = process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true";
+  const fetchedAt = new Date().toISOString();
   const products = response.productOfferV2.nodes.map((product) => {
-    const sales = Number.isFinite(product.sales) ? product.sales : null;
-    const ratingStar = Number.isFinite(product.ratingStar) ? product.ratingStar : null;
+    const normalizedOffer = normalizeShopeeAffiliateOffer(product, fetchedAt);
+    const sales = normalizedOffer.performance.reportedSales.value;
+    const ratingStar = normalizedOffer.performance.rating.value;
     const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
       sales,
       ratingStar,
-      commissionRate: product.commissionRate,
-      priceDiscountRate: product.priceDiscountRate
+      commissionRate: normalizedOffer.commission.rate.raw,
+      priceDiscountRate: normalizedOffer.pricing.discountRate.raw
     }) : null;
 
     return {
-      itemId: String(product.itemId),
-      productName: product.productName,
-      productLink: safeShopeeUrl(product.productLink),
-      offerLink: safeShopeeUrl(product.offerLink),
-      imageUrl: safeImageUrl(product.imageUrl),
-      priceMin: product.priceMin,
-      priceMax: product.priceMax,
-      priceDiscountRate: product.priceDiscountRate,
+      itemId: normalizedOffer.product.externalId,
+      productName: normalizedOffer.product.title,
+      productLink: normalizedOffer.product.productUrl ?? "",
+      offerLink: normalizedOffer.attribution.affiliateUrl ?? "",
+      imageUrl: normalizedOffer.product.imageUrl ?? "",
+      priceMin: normalizedOffer.pricing.min.raw ?? "",
+      priceMax: normalizedOffer.pricing.max.raw ?? "",
+      priceDiscountRate: normalizedOffer.pricing.discountRate.raw ?? "",
       sales,
       ratingStar,
-      commissionRate: product.commissionRate,
-      commission: product.commission,
-      periodStartTime: product.periodStartTime ?? null,
-      periodEndTime: product.periodEndTime ?? null,
+      commissionRate: normalizedOffer.commission.rate.raw ?? "",
+      commission: normalizedOffer.commission.perSale.raw ?? "",
+      periodStartTime: normalizedOffer.performance.salesPeriod.startRaw,
+      periodEndTime: normalizedOffer.performance.salesPeriod.endRaw,
       opportunityScore: opportunity?.score ?? null,
       opportunityScoreCoverage: opportunity?.coverage ?? 0,
       opportunityScoreConfidence: opportunity?.confidence ?? "insufficient",
-      opportunityScoreReasons: opportunity?.reasons ?? []
+      opportunityScoreReasons: opportunity?.reasons ?? [],
+      normalizedOffer
     };
   });
 
