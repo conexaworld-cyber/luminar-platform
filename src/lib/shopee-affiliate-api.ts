@@ -103,15 +103,18 @@ function extractGraphqlError(value: unknown) {
     };
   }
 
-  const rawMessage = firstError.message;
-  const message =
-    typeof rawMessage === "string" && rawMessage.trim().length > 0
-      ? rawMessage.trim().slice(0, 240)
-      : "A Shopee Affiliate API rejeitou a consulta.";
-
   const extensions = isRecord(firstError.extensions)
     ? firstError.extensions
     : undefined;
+  const rawMessage =
+    typeof extensions?.message === "string"
+      ? extensions.message
+      : firstError.message;
+  const message =
+    typeof rawMessage === "string" && rawMessage.trim().length > 0
+      ? rawMessage.trim().replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, 240)
+      : "A Shopee Affiliate API rejeitou a consulta.";
+
   const rawCode = extensions?.code;
   const code =
     typeof rawCode === "number" || typeof rawCode === "string"
@@ -139,6 +142,7 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "Accept": "application/json",
         Authorization:
           "SHA256 Credential=" + appId +
           ", Timestamp=" + timestamp +
@@ -204,6 +208,7 @@ export async function searchShopeeAffiliateProducts(input: {
   keyword: string;
   page?: number;
   limit?: number;
+  listType?: number;
   sortType?: number;
 }): Promise<ShopeeAffiliateProductSearchResponse> {
   const keyword = input.keyword.trim();
@@ -215,6 +220,7 @@ export async function searchShopeeAffiliateProducts(input: {
 
   const page = input.page ?? 1;
   const limit = input.limit ?? 20;
+  const listType = input.listType ?? 0;
   const sortType = input.sortType ?? 5;
 
   if (!Number.isInteger(page) || page < 1 || page > 10_000) {
@@ -222,6 +228,9 @@ export async function searchShopeeAffiliateProducts(input: {
   }
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
     throw new ShopeeAffiliateApiError("O limite deve estar entre 1 e 50.");
+  }
+  if (![0, 1, 2].includes(listType)) {
+    throw new ShopeeAffiliateApiError("Tipo de lista inválido.");
   }
   if (![1, 2, 3, 4, 5].includes(sortType)) {
     throw new ShopeeAffiliateApiError("Ordenação de busca inválida.");
@@ -231,6 +240,7 @@ export async function searchShopeeAffiliateProducts(input: {
     "{",
     "  productOfferV2(",
     "    keyword: " + JSON.stringify(keyword) + ",",
+    "    listType: " + listType + ",",
     "    sortType: " + sortType + ",",
     "    page: " + page + ",",
     "    limit: " + limit,
@@ -259,7 +269,7 @@ export async function searchShopeeAffiliateProducts(input: {
     "    pageInfo { page limit hasNextPage }",
     "  }",
     "}"
-  ].join("\n");
+  ].join("\\n");
 
   return request(query, productSearchResponseSchema);
 }
@@ -314,7 +324,7 @@ export async function generateShopeeAffiliateShortLink(input: {
     "    shortLink",
     "  }",
     "}"
-  ].join("\n");
+  ].join("\\n");
 
   return request(query, shortLinkResponseSchema);
 }
