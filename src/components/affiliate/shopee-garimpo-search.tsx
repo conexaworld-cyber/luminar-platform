@@ -12,7 +12,7 @@ const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = 
   insufficient: "insuficiente"
 };
 
-export function ShopeeGarimpoSearch() {
+export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
@@ -43,6 +43,31 @@ export function ShopeeGarimpoSearch() {
       setPage(result.page);
       setHasNextPage(result.hasNextPage);
     });
+  }
+
+  if (!released) {
+    return (
+      <section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6" aria-labelledby="garimpo-search-title">
+        <div>
+          <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
+          <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">
+            Busca oficial em validação
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-neutral-500">
+            Estamos conferindo o acesso e os campos retornados pela API oficial da Shopee.
+            A busca será apresentada aqui quando os testes de integração e os controles
+            de acesso estiverem aprovados.
+          </p>
+        </div>
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
+          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+          <p className="text-xs leading-5 text-neutral-600">
+            Nenhuma consulta será iniciada e nenhum crédito será consumido enquanto
+            esta etapa permanecer em validação.
+          </p>
+        </div>
+      </section>
+    );
   }
 
   return (
