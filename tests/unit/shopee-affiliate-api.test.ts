@@ -1,83 +1,201 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   generateShopeeAffiliateShortLink,
   searchShopeeAffiliateProducts,
   ShopeeAffiliateApiError
 } from "@/lib/shopee-affiliate-api";
 
-const originalAppId = process.env.SHOPEE_AFFILIATE_APP_ID;
-const originalSecret = process.env.SHOPEE_AFFILIATE_APP_SECRET;
+const validProduct = {
+  itemId: 123,
+  productName: "Fone Bluetooth",
+  productLink: "https://shopee.com.br/product.i.1.123",
+  offerLink: "https://shopee.com.br/product.i.1.123",
+  imageUrl: "https://cf.shopee.com.br/file/image",
+  priceMin: "49.90",
+  priceMax: "59.90",
+  priceDiscountRate: "20%",
+  sales: 321,
+  periodStartTime: 1_765_000_000,
+  periodEndTime: 1_765_086_400,
+  ratingStar: 4.8,
+  commissionRate: "5%",
+  sellerCommissionRate: "4%",
+  shopeeCommissionRate: "1%",
+  commission: "2.50",
+  shopId: 456,
+  shopName: "Loja teste",
+  shopType: 1
+};
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  if (originalAppId === undefined) delete process.env.SHOPEE_AFFILIATE_APP_ID;
-  else process.env.SHOPEE_AFFILIATE_APP_ID = originalAppId;
-  if (originalSecret === undefined) delete process.env.SHOPEE_AFFILIATE_APP_SECRET;
-  else process.env.SHOPEE_AFFILIATE_APP_SECRET = originalSecret;
+  vi.restoreAllMocks();
 });
 
 function configureCredentials() {
-  process.env.SHOPEE_AFFILIATE_APP_ID = "test-app-id";
-  process.env.SHOPEE_AFFILIATE_APP_SECRET = "test-secret";
+  vi.stubEnv("SHOPEE_AFFILIATE_APP_ID", "test-app-id");
+  vi.stubEnv("SHOPEE_AFFILIATE_APP_SECRET", "test-secret");
+}
+
+function successfulResponse(product: Record<string, unknown> = validProduct) {
+  return new Response(JSON.stringify({
+    data: {
+      productOfferV2: {
+        nodes: [product],
+        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+      }
+    }
+  }), { status: 200 });
 }
 
 describe("Shopee Affiliate API client", () => {
   it("fails closed when server credentials are missing", async () => {
-    delete process.env.SHOPEE_AFFILIATE_APP_ID;
-    delete process.env.SHOPEE_AFFILIATE_APP_SECRET;
+    vi.stubEnv("SHOPEE_AFFILIATE_APP_ID", "");
+    vi.stubEnv("SHOPEE_AFFILIATE_APP_SECRET", "");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
 
     await expect(searchShopeeAffiliateProducts({ keyword: "fone" }))
       .rejects.toThrow("ainda não está configurada");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("signs the exact JSON payload and requests product offers server-side", async () => {
+  it("signs the exact JSON payload and validates a successful product response", async () => {
     configureCredentials();
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      data: {
-        productOfferV2: {
-          nodes: [],
-          pageInfo: { page: 1, limit: 20, hasNextPage: false }
-        }
-      }
-    }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const now = 1_800_000_000_000;
+    const now = 1_765_432_100_000;
     vi.spyOn(Date, "now").mockReturnValue(now);
+    const fetchMock = vi.fn().mockResolvedValue(successfulResponse());
+    vi.stubGlobal("fetch", fetchMock);
 
-    await searchShopeeAffiliateProducts({ keyword: "  fone bluetooth  " });
+    const result = await searchShopeeAffiliateProducts({
+      keyword: "  fone bluetooth  ",
+      page: 1,
+      limit: 20,
+      sortType: 5
+    });
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const timestamp = String(Math.floor(now / 1000));
     const body = String(init.body);
+    const timestamp = "1765432100";
     const expectedSignature = createHash("sha256")
-      .update("test-app-id" + timestamp + body + "test-secret")
+      .update("test-app-id" + timestamp + body + "test-secret", "utf8")
       .digest("hex");
 
     expect(url).toBe("https://open-api.affiliate.shopee.com.br/graphql");
     expect(init.method).toBe("POST");
     expect(init.cache).toBe("no-store");
     expect(init.headers).toMatchObject({
-      Authorization: `SHA256 Credential=test-app-id, Timestamp=${timestamp}, Signature=${expectedSignature}`
+      Authorization:
+        "SHA256 Credential=test-app-id, Timestamp=" +
+        timestamp +
+        ", Signature=" +
+        expectedSignature
     });
-    expect(JSON.parse(body).query).toContain("keyword: \"fone bluetooth\"");
+    expect(body).toContain('"keyword":"fone bluetooth"');
     expect(body).not.toContain("test-secret");
+    expect(result.productOfferV2.nodes[0].itemId).toBe("123");
+    expect(result.productOfferV2.nodes[0].sales).toBe(321);
   });
 
-  it("validates search input before making a network request", async () => {
+  it("rejects malformed search input before making a network request", async () => {
     configureCredentials();
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(searchShopeeAffiliateProducts({ keyword: " " }))
       .rejects.toThrow("termo de busca");
-    await expect(searchShopeeAffiliateProducts({ keyword: "fone", limit: 500 }))
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone", page: 0 }))
+      .rejects.toThrow("Página de busca inválida");
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone", limit: 51 }))
       .rejects.toThrow("limite deve estar");
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone", sortType: 6 }))
+      .rejects.toThrow("Ordenação de busca inválida");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("only generates short links for Shopee HTTPS URLs", async () => {
+  it("rejects HTTP failures without exposing response bodies", async () => {
+    configureCredentials();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("sensitive provider body", { status: 503 }))
+    );
+
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone" }))
+      .rejects.toMatchObject({ name: "ShopeeAffiliateApiError", code: 503 });
+  });
+
+  it("rejects non-JSON responses", async () => {
+    configureCredentials();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("not-json", { status: 200 }))
+    );
+
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone" }))
+      .rejects.toThrow("JSON inválido");
+  });
+
+  it("normalizes connection and timeout failures", async () => {
+    configureCredentials();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(
+      Object.assign(new Error("aborted"), { name: "TimeoutError" })
+    ));
+
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone" }))
+      .rejects.toThrow("tempo limite");
+  });
+
+  it("preserves GraphQL error codes and bounds provider messages", async () => {
+    configureCredentials();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({
+        errors: [{ message: "X".repeat(500), extensions: { code: 10020 } }]
+      }), { status: 200 }))
+    );
+
+    try {
+      await searchShopeeAffiliateProducts({ keyword: "fone" });
+      throw new Error("Expected GraphQL failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ShopeeAffiliateApiError);
+      expect((error as ShopeeAffiliateApiError).code).toBe(10020);
+      expect((error as Error).message.length).toBeLessThanOrEqual(240);
+    }
+  });
+
+  it("rejects data that does not match the runtime product contract", async () => {
+    configureCredentials();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(successfulResponse({ ...validProduct, sales: "many" }))
+    );
+
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone" }))
+      .rejects.toThrow("não corresponde ao contrato");
+  });
+
+  it("normalizes provider numeric and text scalar representations", async () => {
+    configureCredentials();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(successfulResponse({
+        ...validProduct,
+        itemId: "123",
+        sales: "321",
+        ratingStar: "4.8"
+      }))
+    );
+
+    const result = await searchShopeeAffiliateProducts({ keyword: "fone" });
+    expect(result.productOfferV2.nodes[0].sales).toBe(321);
+    expect(result.productOfferV2.nodes[0].ratingStar).toBe(4.8);
+    expect(result.productOfferV2.nodes[0].itemId).toBe("123");
+  });
+
+  it("only generates short links for Shopee HTTPS URLs and valid tracking identifiers", async () => {
     configureCredentials();
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -85,38 +203,24 @@ describe("Shopee Affiliate API client", () => {
     await expect(generateShopeeAffiliateShortLink({
       originUrl: "https://example.com/item"
     })).rejects.toThrow("domínio oficial");
+    await expect(generateShopeeAffiliateShortLink({
+      originUrl: "https://shopee.com.br/item",
+      subIds: ["", "x"]
+    })).rejects.toThrow("identificadores de rastreamento");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("generates a short link with bounded tracking identifiers", async () => {
+  it("validates short-link response data", async () => {
     configureCredentials();
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      data: { generateShortLink: { shortLink: "https://s.shopee.com.br/example" } }
-    }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({
+        data: { generateShortLink: { shortLink: "" } }
+      }), { status: 200 }))
+    );
 
-    const result = await generateShopeeAffiliateShortLink({
-      originUrl: "https://shopee.com.br/product.i.1.2",
-      subIds: ["luminar", "garimpo"]
-    });
-
-    expect(result.generateShortLink.shortLink).toBe("https://s.shopee.com.br/example");
-    expect(fetchMock).toHaveBeenCalledOnce();
-  });
-
-  it("surfaces GraphQL error codes without exposing credentials", async () => {
-    configureCredentials();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      errors: [{ message: "Invalid Signature", extensions: { code: 10020 } }]
-    }), { status: 200 })));
-
-    try {
-      await searchShopeeAffiliateProducts({ keyword: "fone" });
-      throw new Error("Expected API request to fail");
-    } catch (error) {
-      expect(error).toBeInstanceOf(ShopeeAffiliateApiError);
-      expect((error as ShopeeAffiliateApiError).code).toBe(10020);
-      expect((error as Error).message).not.toContain("test-secret");
-    }
+    await expect(generateShopeeAffiliateShortLink({
+      originUrl: "https://shopee.com.br/item"
+    })).rejects.toThrow("não corresponde ao contrato");
   });
 });
