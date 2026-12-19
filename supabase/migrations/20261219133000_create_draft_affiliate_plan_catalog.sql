@@ -22,7 +22,11 @@ create table public.hub_plan_catalog (
       billing_amount_cents is not null
       and billing_amount_cents >= 0
       and currency_code is not null
-      and currency_code ~ '^[A-Z]{3}
+      and pg_catalog.char_length(currency_code) = 3
+      and currency_code = pg_catalog.upper(currency_code)
+      and currency_code ~ '^[A-Z][A-Z][A-Z]'
+    )
+  ),
   constraint hub_plan_catalog_publish_guard check (
     status <> 'draft' or is_available_for_sale = false
   )
