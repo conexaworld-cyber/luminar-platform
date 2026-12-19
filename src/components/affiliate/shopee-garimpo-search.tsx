@@ -111,13 +111,19 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
                 <div className="min-w-0 flex-1">
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900">{product.productName}</h4>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
-                    {product.priceMin && <span>Preço informado: {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
-                    {product.sales !== null && <span>Vendas informadas: {product.sales.toLocaleString("pt-BR")}</span>}
+                    {product.priceMin && <span>Preço informado (moeda não fornecida): {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
+                    {product.sales !== null && <span>Vendas reportadas: {product.sales.toLocaleString("pt-BR")}</span>}
+                    {product.normalizedOffer.performance.salesPeriod.startAt && product.normalizedOffer.performance.salesPeriod.endAt && <span>Intervalo reportado: {new Date(product.normalizedOffer.performance.salesPeriod.startAt).toLocaleDateString("pt-BR")} – {new Date(product.normalizedOffer.performance.salesPeriod.endAt).toLocaleDateString("pt-BR")}</span>}
                     {product.ratingStar !== null && <span>Avaliação: {product.ratingStar}</span>}
                   </div>
-                  {(product.commissionRate || product.commission) && (
+                  {product.commissionRate && (
                     <p className="mt-2 text-xs font-medium text-emerald-700">
-                      Comissão informada: {[product.commissionRate, product.commission].filter(Boolean).join(" · ")}
+                      Taxa de comissão reportada: {product.commissionRate}
+                    </p>
+                  )}
+                  {product.commission && (
+                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                      Comissão estimada pela fonte (moeda não fornecida): {product.commission}
                     </p>
                   )}
                   {product.opportunityScore !== null && (
@@ -145,6 +151,17 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
                       </details>
                     </div>
                   )}
+                  <details className="mt-3 text-xs text-neutral-500">
+                    <summary className="cursor-pointer font-medium text-neutral-600">
+                      Origem e limitações dos dados
+                    </summary>
+                    <div className="mt-2 space-y-1 leading-5">
+                      <p>Fonte: Shopee Affiliate Open API · {product.normalizedOffer.source.operation}</p>
+                      <p>Consulta realizada: {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
+                      <p>Moeda e escala da avaliação não foram informadas neste retorno.</p>
+                      <p>Quantidade de afiliados concorrentes não está presente nesta consulta.</p>
+                    </div>
+                  </details>
                   {!product.sales && !product.commissionRate && !product.commission && (
                     <p className="mt-2 text-xs text-neutral-400">Dados de vendas e comissão não informados nesta oferta.</p>
                   )}
