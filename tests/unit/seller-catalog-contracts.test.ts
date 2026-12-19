@@ -17,6 +17,25 @@ describe("seller catalog product contracts", () => {
     expect(sellerProductInputSchema.safeParse({ title: "Produto teste", unexpected: true }).success).toBe(false);
   });
 
+
+
+  it("accepts barcode and optional shipping dimensions within database integer bounds", () => {
+    expect(sellerProductInputSchema.parse({
+      title: "Camiseta básica",
+      gtin: "7891234567895",
+      weightGrams: 350,
+      lengthMm: 250,
+      widthMm: 180,
+      heightMm: 40
+    })).toMatchObject({
+      gtin: "7891234567895",
+      weightGrams: 350,
+      lengthMm: 250,
+      widthMm: 180,
+      heightMm: 40
+    });
+  });
+
   it("accepts supported GTIN lengths and rejects invalid dimensions", () => {
     for (const gtin of ["12345678", "123456789012", "1234567890123", "12345678901234"]) {
       expect(sellerProductInputSchema.safeParse({ title: "Produto teste", gtin }).success).toBe(true);
