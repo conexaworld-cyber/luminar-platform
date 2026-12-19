@@ -153,20 +153,20 @@ export function HubOverview({ hub }: { hub: HubId }) {
                       </span>
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-semibold text-neutral-900">{marketplace.name}</h3>
-                        <p className="mt-0.5 text-xs text-neutral-500">Integração não conectada</p>
+                        <p className="mt-0.5 text-xs text-neutral-500">{marketplace[hub].label}</p>
                       </div>
                     </div>
                     <span className="mt-1 size-2 shrink-0 rounded-full bg-neutral-300" aria-label="Não conectado" />
                   </div>
-                  {isShopeeAffiliate ? (
-                    <Link href="/affiliate/shopee/garimpo" className="mt-5 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
+                  <div className="mt-4 border-t border-neutral-100 pt-3">
+                    <p className="text-xs font-semibold text-neutral-700">{marketplace[hub].label}</p>
+                    <p className="mt-1 text-xs leading-5 text-neutral-500">{marketplace[hub].detail}</p>
+                  </div>
+                  {isShopeeAffiliate && (
+                    <Link href="/affiliate/shopee/garimpo" className="mt-4 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
                       Abrir prévia do Garimpo
                       <ArrowUpRight size={15} aria-hidden="true" />
                     </Link>
-                  ) : (
-                    <p className="mt-5 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-400">
-                      A conexão será disponibilizada após a validação do conector oficial.
-                    </p>
                   )}
                 </article>
               );
