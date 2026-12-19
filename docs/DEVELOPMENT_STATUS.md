@@ -263,3 +263,12 @@ Atualizado em 2026-12-19.
 - O Hub Overview apresenta status e próximo caminho conforme a disponibilidade brasileira verificada, sem inferir que uma API Seller habilita Affiliate ou vice-versa.
 - Shopee Affiliate permanece em validação; Amazon exige elegibilidade da conta; Mercado Livre indica ausência de API pública Affiliate; SHEIN aponta para a central nativa; AliExpress aguarda confirmação de API substituta.
 - Todos os cinco conectores Seller permanecem explicitamente não conectados e sujeitos à autorização própria.
+
+
+## Decisão de escopo — lançamento Shopee first
+
+- O primeiro lançamento da Luminar será focado exclusivamente em Shopee Afiliados e Shopee Vendedores.
+- Mercado Livre, Amazon, SHEIN e AliExpress continuam no catálogo visual apenas como `Em breve`; seus caminhos Seller e Affiliate têm `launchAccess: "coming_soon"` e não mostram links de entrada.
+- Shopee Seller permanece como primeiro canal Seller, mas a API oficial Seller ainda não está conectada. O catálogo central é a base interna; publicação, pedidos e sincronização exigem acesso/credenciais Shopee Seller oficiais.
+- Shopee Affiliate permanece no escopo inicial, mas a busca oficial continua fechada até chamada real bem-sucedida e conferência do schema.
+- O código de catálogo mantém o lançamento de Seller em Shopee-only; os demais canais não devem ser liberados por simples inclusão de credenciais sem teste e aprovação específica.
