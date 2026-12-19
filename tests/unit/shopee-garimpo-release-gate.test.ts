@@ -245,6 +245,12 @@ describe("Shopee Garimpo release gate and authorization", () => {
           ratingStar: 4.8,
           commissionRate: "5%",
           commission: "0.60",
+          sellerCommissionRate: "4%",
+          shopeeCommissionRate: "1%",
+          shopId: "shop-1",
+          shopName: "Loja teste",
+          shopType: 1,
+          priceDiscountRate: "10%",
           periodStartTime: null,
           periodEndTime: null
         }],
@@ -255,6 +261,19 @@ describe("Shopee Garimpo release gate and authorization", () => {
     const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
 
     expect(result).toMatchObject({ status: "success", page: 1, hasNextPage: false });
+    if (result.status !== "success") throw new Error("Expected successful search");
+    expect(result.products[0].normalizedOffer).toMatchObject({
+      marketplaceId: "shopee",
+      hub: "affiliate",
+      source: { api: "affiliate", operation: "productOfferV2" },
+      pricing: { currencyCode: null },
+      commission: { currencyCode: null },
+      performance: { ratingScaleMax: null },
+      competition: {
+        affiliatePublisherCount: null,
+        availability: "not_in_current_offer_query"
+      }
+    });
     expect(mocks.adminRpc).toHaveBeenCalledWith("settle_hub_action_credit_reservation", {
       p_reservation_id: reservationId,
       p_workspace_id: "workspace-1",
