@@ -54,3 +54,39 @@ test("login explains when the current browser session has ended", async ({ page 
   await page.goto("/login?status=signed-out");
   await expect(page.getByRole("status")).toHaveText("Você saiu da sua conta neste navegador.");
 });
+
+
+test("Seller overview highlights the catalog as the first workspace action", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/seller");
+  await expect(page.getByText("Hub de vendedores")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Seu ambiente está sendo preparado" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir catálogo Seller" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Catálogo de produtos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pedidos" })).toBeVisible();
+  await expect(page.getByText("Em breve")).toHaveCount(4);
+});
+
+test("Affiliate overview presents the Garimpo as a preview and keeps future tools clearly marked", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/affiliate");
+  await expect(page.getByText("Hub de afiliados")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
+  await expect(page.getByText("Prévia de interface")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Campanhas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Estúdio de conteúdo" })).toBeVisible();
+  await expect(page.getByText("Em breve")).toHaveCount(4);
+});
+
+test("workspace overview keeps the main content usable on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/seller");
+  await expect(page.getByRole("heading", { name: "Luminar Seller" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir catálogo Seller" })).toBeVisible();
+  const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(hasHorizontalOverflow).toBe(false);
+  await page.goto("/affiliate");
+  await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
+  const affiliateHasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(affiliateHasHorizontalOverflow).toBe(false);
+});
