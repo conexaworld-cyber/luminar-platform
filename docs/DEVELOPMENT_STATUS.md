@@ -204,6 +204,6 @@ Atualizado em 2026-12-18.
 - O cliente server-only valida em runtime o envelope GraphQL e os campos usados pelo Garimpo com Zod; respostas incompatíveis falham fechadas.
 - A assinatura SHA-256 é calculada sobre o JSON exato transmitido; credenciais permanecem no servidor. Falhas de rede/timeout e HTTP são normalizadas sem registrar segredos nem corpos de resposta.
 - Testes unitários cobrem assinatura, credenciais ausentes, validação de entrada, timeout, HTTP/JSON/GraphQL inválidos, contrato de produto, escalares e geração de short link.
-- Criado score determinístico v1 explicável por métrica, com cobertura/confiança. A resposta interna do Garimpo inclui score e justificativas e ordena os resultados pelo score.
+- Criado score determinístico v1 explicável por métrica, com cobertura/confiança. A resposta interna só calcula e ordena por score quando `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true`; a flag permanece fechada por padrão.
 - Heurística usa apenas comissão percentual, vendas no período informado pela Shopee, avaliação e desconto; não infere moeda nem concorrência. Pesos e tetos ainda são hipóteses e não devem orientar recomendações visíveis antes de validação com dados reais.
-- Nenhuma chamada live, liberação do Garimpo, alteração no Supabase remoto ou deploy foi realizada neste incremento.
+- Nenhuma chamada live ou liberação do Garimpo foi realizada. O branch PR gerou automaticamente um preview Vercel `READY`; nenhum deploy de produção nem alteração no Supabase remoto foi executada.
