@@ -98,10 +98,10 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 
 - [x] Reforçar validação runtime do contrato GraphQL da Shopee com schema Zod; respostas incompletas/incompatíveis falham fechadas.
 - [x] Cobrir assinatura SHA-256, credenciais ausentes, validação de entrada, timeout/rede, HTTP, JSON, erros GraphQL, escalares e validação de short link com testes unitários.
-- [x] Criar pontuação de oportunidade v1 explicável, com cobertura de dados e pesos versionados; incluir score e justificativas na resposta interna, protegidos por flag independente que permanece fechada por padrão.
+- [x] Criar pontuação de oportunidade v1 explicável, com cobertura de dados e pesos versionados; score fica nulo abaixo de 55% de cobertura e cálculo/ordenação permanecem protegidos por flag independente fechada por padrão.
 - [x] Preparar exibição da pontuação e composição em cada oferta, com tradução de confiança; a UI só recebe pontuação calculada quando a flag independente está habilitada.
 - [ ] Executar CI completa da branch e corrigir eventuais falhas.
-- [ ] Confirmar schema e campos no Open API Explorer autenticado da conta Shopee.
+- [ ] Confirmar schema, significado e janela de medição de `sales`, escala de comissão/desconto e campos disponíveis no Open API Explorer autenticado da conta Shopee.
 - [ ] Executar uma consulta real de baixo volume em ambiente protegido e comparar resposta com o contrato.
 - [ ] Validar empiricamente pesos e limites do score com amostra rotulada antes de usar para recomendações visíveis.
 - [ ] Só então habilitar a ordenação por score com `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true` e avaliar o release gate de busca com Auth/legal aprovados separadamente.
