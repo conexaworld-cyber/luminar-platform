@@ -1,74 +1,215 @@
 import Link from "next/link";
 import {
-  ArrowRight, ArrowUpRight, BarChart3, Boxes, CircleCheck, Clock3,
-  Image, Package, ShoppingCart, Sparkles, Store, Wallet
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  Boxes,
+  CheckCircle2,
+  Clock3,
+  Compass,
+  Image,
+  Layers3,
+  Package,
+  ShoppingCart,
+  Sparkles,
+  Store,
+  Wallet
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { getMarketplacesForHub, type HubId } from "@/lib/marketplaces";
 import { WorkspaceShell } from "@/components/workspace-shell";
 
-type HubModule = { id: string; title: string; description: string; icon: LucideIcon; href?: string };
+type ModuleAvailability = "available" | "preview" | "planned";
+type HubModule = {
+  id: string;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  href?: string;
+  actionLabel?: string;
+  availability: ModuleAvailability;
+};
 
-const hubContent: Record<HubId, { title: string; intro: string; description: string; modules: HubModule[] }> = {
+type HubContent = {
+  title: string;
+  eyebrow: string;
+  intro: string;
+  description: string;
+  marketplaceDescription: string;
+  modulesTitle: string;
+  modulesDescription: string;
+  modules: HubModule[];
+};
+
+const hubContent: Record<HubId, HubContent> = {
   seller: {
     title: "Luminar Seller",
-    intro: "Inteligência para quem vende.",
-    description: "Organize sua operação, acompanhe seus canais e transforme informações confiáveis em decisões melhores.",
+    eyebrow: "Hub de vendedores",
+    intro: "Clareza para organizar e conduzir sua operação.",
+    description: "Comece pelo catálogo central e prepare a estrutura dos seus produtos. As informações de cada canal serão apresentadas quando suas fontes estiverem conectadas e validadas.",
+    marketplaceDescription: "A Shopee é o primeiro foco do plano de lançamento. O catálogo central já oferece uma base para organizar produtos, sem representar uma conexão ativa com a loja.",
+    modulesTitle: "Operação do Seller",
+    modulesDescription: "Um ponto de partida para estruturar produtos e, gradualmente, ampliar o controle da operação.",
     modules: [
-      { id: "products", title: "Produtos", description: "Catálogo centralizado, organização e informações dos seus anúncios.", icon: Package, href: "/seller/products" },
-      { id: "orders", title: "Pedidos", description: "Acompanhamento operacional conforme os dados liberados por cada marketplace.", icon: ShoppingCart },
-      { id: "intelligence", title: "Inteligência", description: "Indicadores, concorrência e análises baseadas em fontes verificadas.", icon: BarChart3 }
+      {
+        id: "products",
+        title: "Catálogo de produtos",
+        description: "Organize produtos em um catálogo central e consulte os dados disponíveis no seu workspace.",
+        icon: Package,
+        href: "/seller/products",
+        actionLabel: "Abrir catálogo",
+        availability: "available"
+      },
+      {
+        id: "orders",
+        title: "Pedidos",
+        description: "Prepare o acompanhamento operacional para quando houver uma fonte de pedidos validada.",
+        icon: ShoppingCart,
+        availability: "planned"
+      },
+      {
+        id: "intelligence",
+        title: "Inteligência comercial",
+        description: "Estruture análises de mercado, concorrência e desempenho com dados de origem verificável.",
+        icon: BarChart3,
+        availability: "planned"
+      }
     ]
   },
   affiliate: {
     title: "Luminar Afiliado",
-    intro: "Oportunidades para quem divulga.",
-    description: "Descubra produtos, organize campanhas e prepare conteúdos para uma operação de afiliados mais eficiente.",
+    eyebrow: "Hub de afiliados",
+    intro: "Da descoberta à divulgação, com mais organização.",
+    description: "Explore a prévia do Garimpo Shopee e conheça a estrutura que vai reunir pesquisa de oportunidades, campanhas e criação de conteúdo em um só ambiente.",
+    marketplaceDescription: "A Shopee é o primeiro foco do hub Afiliado. O Garimpo está disponível como prévia de interface; a busca oficial e os dados de oportunidades continuam indisponíveis.",
+    modulesTitle: "Ferramentas do Afiliado",
+    modulesDescription: "A estrutura está sendo construída para acompanhar as etapas de pesquisa, planejamento e criação.",
     modules: [
-      { id: "campaigns", title: "Campanhas", description: "Organização de campanhas, links e atividades de divulgação.", icon: Wallet },
-      { id: "content", title: "Conteúdo", description: "Área de trabalho para imagens, vídeos e materiais de divulgação.", icon: Image }
+      {
+        id: "garimpo",
+        title: "Garimpo Shopee",
+        description: "Conheça a experiência planejada para explorar produtos e entender os sinais de oportunidade.",
+        icon: Compass,
+        href: "/affiliate/shopee/garimpo",
+        actionLabel: "Abrir prévia do Garimpo",
+        availability: "preview"
+      },
+      {
+        id: "campaigns",
+        title: "Campanhas",
+        description: "Organize ideias, links e atividades de divulgação em jornadas de campanha.",
+        icon: Wallet,
+        availability: "planned"
+      },
+      {
+        id: "content",
+        title: "Estúdio de conteúdo",
+        description: "Prepare um espaço para roteiros, imagens, vídeos e materiais de divulgação.",
+        icon: Image,
+        availability: "planned"
+      }
     ]
   }
 };
 
-function StatusCard({ icon: Icon, label, value, detail }: { icon: LucideIcon; label: string; value: string; detail: string }) {
-  return (
-    <article className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-neutral-500">{label}</span>
-        <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-50 text-neutral-500">
-          <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-        </span>
+function HubArtwork({ hub }: { hub: HubId }) {
+  if (hub === "seller") {
+    return (
+      <div className="hub-overview-art hub-overview-art-seller" aria-hidden="true">
+        <div className="hub-art-orbit hub-art-orbit-one" />
+        <div className="hub-art-orbit hub-art-orbit-two" />
+        <div className="hub-art-sheet hub-art-sheet-back" />
+        <div className="hub-art-sheet hub-art-sheet-front">
+          <div className="hub-art-sheet-heading">
+            <span>ESTRUTURA DE PRODUTO</span>
+            <span className="hub-art-sheet-mark">L.</span>
+          </div>
+          <div className="hub-art-product">
+            <span className="hub-art-product-icon"><Package size={22} strokeWidth={1.5} /></span>
+            <div>
+              <strong>Produto central</strong>
+              <span>Organização por workspace</span>
+            </div>
+          </div>
+          <div className="hub-art-flowline"><span /><span /><span /></div>
+          <div className="hub-art-flowlabels">
+            <span>CATÁLOGO</span>
+            <span>ANÚNCIOS</span>
+            <span>CANAIS</span>
+          </div>
+          <div className="hub-art-sheet-footer">
+            <span>Uma estrutura organizada</span>
+            <Layers3 size={14} />
+          </div>
+        </div>
+        <span className="hub-art-float-label hub-art-float-label-seller">Seller workspace</span>
       </div>
-      <p className="mt-4 text-lg font-semibold tracking-tight text-neutral-900">{value}</p>
-      <p className="mt-1 text-xs leading-5 text-neutral-500">{detail}</p>
-    </article>
+    );
+  }
+
+  return (
+    <div className="hub-overview-art hub-overview-art-affiliate" aria-hidden="true">
+      <div className="hub-affiliate-orbit hub-affiliate-orbit-one" />
+      <div className="hub-affiliate-orbit hub-affiliate-orbit-two" />
+      <div className="hub-affiliate-orbit hub-affiliate-orbit-three" />
+      <div className="hub-affiliate-center">
+        <span><Compass size={25} strokeWidth={1.5} /></span>
+        <strong>AFILIADO</strong>
+      </div>
+      <div className="hub-affiliate-node hub-affiliate-node-top">
+        <span className="hub-affiliate-node-icon"><Compass size={15} /></span>
+        <span><small>01</small><strong>Garimpo</strong></span>
+      </div>
+      <div className="hub-affiliate-node hub-affiliate-node-left">
+        <span className="hub-affiliate-node-icon"><Wallet size={15} /></span>
+        <span><small>02</small><strong>Campanhas</strong></span>
+      </div>
+      <div className="hub-affiliate-node hub-affiliate-node-right">
+        <span className="hub-affiliate-node-icon"><Image size={15} /></span>
+        <span><small>03</small><strong>Conteúdo</strong></span>
+      </div>
+      <span className="hub-art-float-label hub-art-float-label-affiliate">Jornada de divulgação</span>
+    </div>
+  );
+}
+
+function AvailabilityLabel({ availability }: { availability: ModuleAvailability }) {
+  const config = {
+    available: { label: "Primeira versão", Icon: CheckCircle2, className: "hub-module-status-available" },
+    preview: { label: "Prévia de interface", Icon: Sparkles, className: "hub-module-status-preview" },
+    planned: { label: "Em desenvolvimento", Icon: Clock3, className: "hub-module-status-planned" }
+  }[availability];
+  const Icon = config.Icon;
+
+  return (
+    <span className={`hub-module-status ${config.className}`}>
+      <Icon size={12} aria-hidden="true" />
+      {config.label}
+    </span>
   );
 }
 
 function ModuleCard({ module }: { module: HubModule }) {
   const Icon = module.icon;
+
   return (
-    <article id={module.id} className="scroll-mt-24 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
-          <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+    <article id={module.id} className="hub-module-card scroll-mt-24">
+      <div className="flex items-start justify-between gap-3">
+        <span className="hub-module-icon">
+          <Icon size={19} strokeWidth={1.7} aria-hidden="true" />
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-medium text-neutral-500">
-          <Clock3 size={12} aria-hidden="true" />
-          {module.href ? "Primeira versão" : "Em desenvolvimento"}
-        </span>
+        <AvailabilityLabel availability={module.availability} />
       </div>
-      <h3 className="mt-5 text-base font-semibold text-neutral-900">{module.title}</h3>
-      <p className="mt-2 min-h-12 text-sm leading-6 text-neutral-500">{module.description}</p>
+      <h3 className="mt-5 text-base font-semibold tracking-tight text-neutral-950">{module.title}</h3>
+      <p className="mt-2 min-h-[72px] text-sm leading-6 text-neutral-500">{module.description}</p>
       {module.href ? (
-        <Link href={module.href} className="mt-4 inline-flex min-h-9 items-center gap-1.5 border-t border-neutral-100 pt-3 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
-          Abrir catálogo
+        <Link href={module.href} className="hub-module-action">
+          {module.actionLabel ?? "Abrir módulo"}
           <ArrowUpRight size={15} aria-hidden="true" />
         </Link>
       ) : (
-        <p className="mt-4 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-400">
-          Este módulo será habilitado após a implementação e validação das respectivas fontes e operações.
+        <p className="hub-module-note">
+          Este recurso será liberado após implementação e validação das operações necessárias.
         </p>
       )}
     </article>
@@ -78,109 +219,130 @@ function ModuleCard({ module }: { module: HubModule }) {
 export function HubOverview({ hub }: { hub: HubId }) {
   const content = hubContent[hub];
   const marketplaces = getMarketplacesForHub(hub);
+  const firstMarketplace = marketplaces.find((marketplace) => marketplace.id === "shopee");
+  const upcomingMarketplaces = marketplaces.filter((marketplace) => marketplace.id !== "shopee");
   const isAffiliate = hub === "affiliate";
+  const primaryHref = isAffiliate ? "/affiliate/shopee/garimpo" : "/seller/products";
 
   return (
     <WorkspaceShell hub={hub}>
-      <main className="mx-auto w-full max-w-[1440px] space-y-9 px-4 py-7 sm:px-6 sm:py-9 lg:px-9 lg:py-10">
-        <section id="overview" className="scroll-mt-24">
-          <div className="flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
-            <div className="max-w-3xl">
-              <div className="mb-3 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-700">
-                <span className="size-1.5 rounded-full bg-violet-600" aria-hidden="true" />
-                {isAffiliate ? "Hub de afiliados" : "Hub de vendedores"}
-              </div>
-              <h1 className="text-3xl font-semibold tracking-[-0.045em] text-neutral-950 sm:text-4xl">{content.title}</h1>
-              <p className="mt-3 text-lg font-medium text-neutral-700">{content.intro}</p>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-500">{content.description}</p>
+      <main className="mx-auto w-full max-w-[1440px] space-y-7 px-4 py-6 sm:px-6 sm:py-8 lg:px-9 lg:py-9">
+        <section id="overview" className={`hub-overview-hero hub-overview-hero-${hub} scroll-mt-24`}>
+          <div className="hub-overview-hero-copy">
+            <div className="hub-overview-eyebrow">
+              <span className="hub-overview-eyebrow-dot" aria-hidden="true" />
+              {content.eyebrow}
             </div>
-            <div className="flex shrink-0 items-center gap-2 self-start rounded-full border border-violet-100 bg-white px-3 py-2 text-xs font-medium text-violet-800 xl:self-auto">
-              <Sparkles size={14} aria-hidden="true" />
-              Prévia da plataforma
+            <h1>{content.title}</h1>
+            <p className="hub-overview-lead">{content.intro}</p>
+            <p className="hub-overview-description">{content.description}</p>
+            <div className="hub-overview-actions">
+              <Link href="#marketplaces" className="hub-overview-primary-action">
+                Ver primeiro marketplace
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+              <Link href="#modules" className="hub-overview-secondary-action">
+                Ver ferramentas
+              </Link>
             </div>
+          </div>
+          <HubArtwork hub={hub} />
+          <div className="hub-overview-caption">
+            <Sparkles size={12} aria-hidden="true" />
+            Estrutura de trabalho em evolução
           </div>
         </section>
 
-        <section aria-label="Status do ambiente" className="rounded-2xl border border-violet-100 bg-[linear-gradient(110deg,#f5f3ff_0%,#ffffff_72%)] p-5 sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-violet-700 shadow-sm ring-1 ring-violet-100">
-              <Sparkles size={19} aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-neutral-900">Seu ambiente está sendo preparado</h2>
-                <span className="rounded-full bg-violet-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-violet-800">Prévia</span>
+        <section className="hub-status-strip" aria-label="Estado do ambiente">
+          <div className="hub-status-intro">
+            <div>
+              <p className="hub-section-kicker">ESTADO DO AMBIENTE</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <h2>Seu ambiente está sendo preparado</h2>
+                <span className="hub-preview-pill">Prévia</span>
               </div>
-              <p className="mt-1.5 max-w-3xl text-sm leading-6 text-neutral-600">
-                Esta área apresenta a estrutura de trabalho da Luminar. Conexões, dados comerciais e operações só serão exibidos quando os respectivos serviços estiverem configurados e validados.
+              <p className="mt-2 text-sm leading-6 text-neutral-500">
+                Nenhum conector foi apresentado como conectado. Dados comerciais e operações externas só aparecem após configuração e validação das fontes.
               </p>
             </div>
-            <Link href="#marketplaces" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700">
-              Ver marketplaces
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
           </div>
-        </section>
-
-        <section aria-label="Situação operacional" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <StatusCard icon={Store} label="Conexões" value="Aguardando configuração" detail="Nenhum conector foi apresentado como conectado." />
-          <StatusCard icon={Boxes} label="Fontes de dados" value="Aguardando autorização" detail="Os dados serão carregados de fontes oficiais validadas." />
-          <StatusCard icon={CircleCheck} label="Módulos" value="Evolução em andamento" detail="Os recursos serão liberados após implementação e testes." />
+          <div className="hub-status-items">
+            <div>
+              <span>Conexões</span>
+              <strong>Aguardando configuração</strong>
+            </div>
+            <div>
+              <span>Fontes de dados</span>
+              <strong>Aguardando autorização</strong>
+            </div>
+            <div>
+              <span>Módulos</span>
+              <strong>Evolução em andamento</strong>
+            </div>
+          </div>
         </section>
 
         <section id="marketplaces" className="scroll-mt-24" aria-labelledby="marketplaces-title">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="hub-section-heading">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Canais de operação</p>
-              <h2 id="marketplaces-title" className="mt-1.5 text-xl font-semibold tracking-tight text-neutral-950">Escolha um marketplace</h2>
-              <p className="mt-1 text-sm text-neutral-500">Cada integração terá recursos próprios, conforme API, autorização e validação.</p>
+              <p className="hub-section-kicker">CANAIS DE OPERAÇÃO</p>
+              <h2 id="marketplaces-title">Escolha um marketplace</h2>
+              <p>Começamos com um canal prioritário e expandimos conforme cada capacidade estiver pronta.</p>
             </div>
-            <span className="text-xs text-neutral-400">{marketplaces.length} canais no catálogo</span>
+            <span className="hub-marketplace-rollout">Lançamento por etapas</span>
           </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {marketplaces.map((marketplace) => {
-              const isShopeeAffiliate = isAffiliate && marketplace.id === "shopee";
-              return (
-                <article key={marketplace.id} className="rounded-2xl border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-300">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className="flex size-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
-                        style={{ backgroundColor: marketplace.accent, color: marketplace.id === "mercado-livre" || marketplace.id === "shein" ? "#171717" : "#ffffff" }}
-                        aria-hidden="true"
-                      >
-                        {marketplace.id === "shein" ? "SH" : marketplace.name.charAt(0)}
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-neutral-900">{marketplace.name}</h3>
-                        <p className="mt-0.5 text-xs text-neutral-500">Integração não conectada</p>
-                      </div>
-                    </div>
-                    <span className="mt-1 size-2 shrink-0 rounded-full bg-neutral-300" aria-label="Não conectado" />
+
+          <div className="hub-marketplace-layout">
+            {firstMarketplace ? (
+              <article className="hub-primary-marketplace">
+                <div className="hub-primary-marketplace-top">
+                  <span className="hub-primary-marketplace-index">PRIMEIRO FOCO</span>
+                  <span className="hub-marketplace-status">
+                    <span aria-hidden="true" />
+                    Integração não conectada
+                  </span>
+                </div>
+                <div className="hub-primary-marketplace-main">
+                  <span className="hub-marketplace-brand" style={{ backgroundColor: firstMarketplace.accent }} aria-hidden="true">S</span>
+                  <div>
+                    <h3>{firstMarketplace.name}</h3>
+                    <p>{content.marketplaceDescription}</p>
                   </div>
-                  {isShopeeAffiliate ? (
-                    <Link href="/affiliate/shopee/garimpo" className="mt-5 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-600">
-                      Abrir prévia do Garimpo
-                      <ArrowUpRight size={15} aria-hidden="true" />
-                    </Link>
-                  ) : (
-                    <p className="mt-5 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-400">
-                      A conexão será disponibilizada após a validação do conector oficial.
-                    </p>
-                  )}
-                </article>
-              );
-            })}
+                </div>
+                <Link href={primaryHref} className="hub-marketplace-action">
+                  {isAffiliate ? "Abrir prévia do Garimpo" : "Abrir catálogo Seller"}
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </Link>
+              </article>
+            ) : null}
+
+            <div className="hub-upcoming-marketplaces">
+              <div>
+                <p className="hub-section-kicker">NA EXPANSÃO</p>
+                <p className="mt-1 text-xs text-neutral-500">Outros canais previstos para etapas futuras.</p>
+              </div>
+              <div className="hub-upcoming-list">
+                {upcomingMarketplaces.map((marketplace) => (
+                  <div key={marketplace.id} className="hub-upcoming-item">
+                    <span className="hub-upcoming-brand" style={{ backgroundColor: marketplace.accent, color: marketplace.id === "mercado-livre" || marketplace.id === "shein" ? "#171717" : "#ffffff" }} aria-hidden="true">
+                      {marketplace.id === "shein" ? "SH" : marketplace.name.charAt(0)}
+                    </span>
+                    <span className="hub-upcoming-name">{marketplace.name}</span>
+                    <span className="hub-upcoming-label">Em breve</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
-        <section aria-labelledby="modules-title">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Seu espaço de trabalho</p>
-            <h2 id="modules-title" className="mt-1.5 text-xl font-semibold tracking-tight text-neutral-950">
-              {isAffiliate ? "Ferramentas do Afiliado" : "Operação do Seller"}
-            </h2>
-            <p className="mt-1 text-sm text-neutral-500">Acesse a estrutura dos módulos que estão sendo construídos para este ambiente.</p>
+        <section id="modules" className="scroll-mt-24" aria-labelledby="modules-title">
+          <div className="hub-section-heading">
+            <div>
+              <p className="hub-section-kicker">SEU ESPAÇO DE TRABALHO</p>
+              <h2 id="modules-title">{content.modulesTitle}</h2>
+              <p>{content.modulesDescription}</p>
+            </div>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {content.modules.map((module) => <ModuleCard key={module.id} module={module} />)}
