@@ -9,15 +9,15 @@ import styles from "./content-studio.module.css";
 type ContentFormat = "video" | "image" | "caption";
 
 const formatOptions: { id: ContentFormat; title: string; detail: string; icon: typeof Clapperboard }[] = [
-  { id: "video", title: "Vídeo curto", detail: "10s · vertical 9:16", icon: Clapperboard },
+  { id: "video", title: "Vídeo curto", detail: "8s · vertical 9:16", icon: Clapperboard },
   { id: "image", title: "Imagem", detail: "Peça estática", icon: Image },
   { id: "caption", title: "Legenda", detail: "Texto de divulgação", icon: MessageSquareText }
 ];
 
 const videoSteps = [
   { time: "0–2s", title: "Gancho", description: "Abra com uma necessidade, pergunta ou curiosidade que faça sentido para o produto." },
-  { time: "2–7s", title: "Demonstração", description: "Mostre o produto em uso e destaque seu principal benefício." },
-  { time: "7–10s", title: "Chamada para ação", description: "Convide a pessoa a conferir os detalhes pelo seu link de afiliado." }
+  { time: "2–6s", title: "Demonstração", description: "Mostre o produto em uso e destaque seu principal benefício." },
+  { time: "6–8s", title: "Chamada para ação", description: "Convide a pessoa a conferir os detalhes pelo seu link de afiliado." }
 ];
 
 export function AffiliateContentStudio() {
@@ -43,7 +43,7 @@ export function AffiliateContentStudio() {
   }
 
   const formatLabel = format === "video"
-    ? "Vídeo vertical · 10 segundos · 9:16"
+    ? "Vídeo vertical · 8 segundos · 9:16"
     : format === "image"
       ? "Imagem estática"
       : "Legenda de divulgação";
