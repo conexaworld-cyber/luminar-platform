@@ -100,8 +100,8 @@ export function normalizeShopeeAffiliateOffer(
       operation: "productOfferV2"
     },
     product: {
-      externalId: product.itemId,
-      title: product.productName,
+      externalId: rawValue(product.itemId),
+      title: rawValue(product.productName),
       productUrl: safeShopeeUrl(product.productLink),
       imageUrl: safeHttpsUrl(product.imageUrl)
     },
