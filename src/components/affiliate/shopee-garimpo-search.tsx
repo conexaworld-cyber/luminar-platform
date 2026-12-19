@@ -89,6 +89,31 @@ export function ShopeeGarimpoSearch() {
                       Comissão informada: {[product.commissionRate, product.commission].filter(Boolean).join(" · ")}
                     </p>
                   )}
+                  {product.opportunityScore !== null && (
+                    <div className="mt-3 rounded-lg border border-violet-100 bg-violet-50/60 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-violet-900">
+                          Pontuação de oportunidade: {product.opportunityScore}/100
+                        </p>
+                        <span className="text-[11px] text-violet-700">
+                          Confiança {product.opportunityScoreConfidence} · cobertura {product.opportunityScoreCoverage}%
+                        </span>
+                      </div>
+                      <details className="mt-2 text-xs text-neutral-600">
+                        <summary className="cursor-pointer font-medium text-violet-700">
+                          Ver composição da pontuação
+                        </summary>
+                        <ul className="mt-2 space-y-1">
+                          {product.opportunityScoreReasons.map((reason) => (
+                            <li key={reason.metric} className="flex flex-wrap justify-between gap-2">
+                              <span>{reason.label}: {reason.value}</span>
+                              <span>{reason.points}/{reason.maxPoints} pontos</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </div>
+                  )}
                   {!product.sales && !product.commissionRate && !product.commission && (
                     <p className="mt-2 text-xs text-neutral-400">Dados de vendas e comissão não informados nesta oferta.</p>
                   )}
@@ -111,7 +136,7 @@ export function ShopeeGarimpoSearch() {
           </div>
         </div>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Os valores são exibidos conforme retornados pela Shopee. A Luminar ainda não calcula ranking nem estima concorrência entre afiliados.</p>
+      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Os valores são exibidos conforme retornados pela Shopee. A pontuação é experimental, depende de uma liberação separada e não estima concorrência entre afiliados.</p>
     </section>
   );
 }
