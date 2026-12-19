@@ -100,6 +100,8 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [x] Cobrir assinatura SHA-256, credenciais ausentes, validação de entrada, timeout/rede, HTTP, JSON, erros GraphQL, escalares e validação de short link com testes unitários.
 - [x] Criar pontuação de oportunidade v1 explicável, com cobertura de dados e pesos versionados; score fica nulo abaixo de 55% de cobertura e cálculo/ordenação permanecem protegidos por flag independente fechada por padrão.
 - [x] Preparar exibição da pontuação e composição em cada oferta, com tradução de confiança; a UI só recebe pontuação calculada quando a flag independente está habilitada.
+- [x] Ocultar formulário/botão de busca e mostrar estado passivo enquanto `LUMINAR_AFFILIATE_SEARCH_RELEASED` estiver desligada.
+- [x] Adicionar autorização obrigatória da equipe para PRs de forks na proteção Git da Vercel.
 - [ ] Executar CI completa da branch e corrigir eventuais falhas.
 - [ ] Confirmar schema, significado e janela de medição de `sales`, escala de comissão/desconto e campos disponíveis no Open API Explorer autenticado da conta Shopee.
 - [ ] Executar uma consulta real de baixo volume em ambiente protegido e comparar resposta com o contrato.
