@@ -22,14 +22,12 @@ select extensions.ok(
   'credential metadata has no direct API-role grants');
 select extensions.ok(
   not has_schema_privilege('authenticated', 'vault', 'USAGE')
-  and not has_schema_privilege('anon', 'vault', 'USAGE')
-  and not has_schema_privilege('service_role', 'vault', 'USAGE'),
-  'Vault schema is inaccessible to API roles');
+  and not has_schema_privilege('anon', 'vault', 'USAGE'),
+  'Vault schema is inaccessible to browser roles');
 select extensions.ok(
   not has_table_privilege('authenticated', 'vault.decrypted_secrets', 'SELECT')
-  and not has_table_privilege('anon', 'vault.decrypted_secrets', 'SELECT')
-  and not has_table_privilege('service_role', 'vault.decrypted_secrets', 'SELECT'),
-  'decrypted Vault view is not directly readable by API roles');
+  and not has_table_privilege('anon', 'vault.decrypted_secrets', 'SELECT'),
+  'decrypted Vault view is not directly readable by browser roles');
 select extensions.ok(
   has_function_privilege('service_role', 'public.store_marketplace_credential(uuid,uuid,text,jsonb)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.store_marketplace_credential(uuid,uuid,text,jsonb)', 'EXECUTE')

@@ -4,7 +4,9 @@
 
 A Luminar usa a extensão Supabase Vault já instalada no projeto (vault 0.3.2). Não será criada uma conta AWS, uma chave KMS, uma role OIDC ou uma variável AWS na Vercel.
 
-O Supabase Vault armazena os segredos com criptografia autenticada em disco; o segredo em texto claro só aparece na view vault.decrypted_secrets. A view e as tabelas Vault foram retiradas dos grants de anon, authenticated e service_role. A aplicação só acessa o conteúdo por funções SECURITY DEFINER em public, que verificam explicitamente a claim role=service_role.
+O Supabase Vault armazena os segredos com criptografia autenticada em disco; o segredo em texto claro só aparece na view vault.decrypted_secrets. As roles anon e authenticated não têm acesso ao schema Vault nem à view descriptografada. A role service_role permanece na fronteira de confiança do servidor e tem acesso ao Vault por padrão; nunca deve ser enviada ao browser.
+
+A aplicação só solicita credenciais por funções SECURITY DEFINER em public, que verificam explicitamente a claim role=service_role e a associação workspace/conexão/marketplace.
 
 ## Arquitetura
 
@@ -20,10 +22,10 @@ Não há chave mestre adicional, variável de ambiente ou serviço de terceiros 
 
 ## Limite de segurança
 
-Esta opção elimina a cobrança de uma chave KMS externa e mantém cifragem em repouso gerenciada pelo Supabase. Ela não cria uma fronteira independente entre o banco e um KMS externo: um administrador com privilégios de proprietário do banco ainda integra a fronteira de confiança e pode acessar recursos internos do Vault. Por isso:
-- não conceder acesso de banco proprietário a usuários da aplicação;
+Esta opção elimina a cobrança de uma chave KMS externa e mantém cifragem em repouso gerenciada pelo Supabase. Ela não cria uma fronteira independente entre o banco e um KMS externo: um administrador com privilégios de proprietário do banco ou a identidade service_role integra a fronteira de confiança e pode acessar recursos internos do Vault. Por isso:
+- não conceder acesso de service_role nem de banco proprietário ao browser;
 - não expor o schema vault na API;
-- não conceder leitura da view vault.decrypted_secrets às roles de API;
+- não conceder leitura da view vault.decrypted_secrets às roles anon/authenticated;
 - não registrar tokens, códigos OAuth, payloads ou respostas de credenciais em logs;
 - retornar segredos somente a workers/rotas server-only após autorização de workspace.
 

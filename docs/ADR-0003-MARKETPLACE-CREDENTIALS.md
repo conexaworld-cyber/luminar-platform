@@ -14,8 +14,8 @@ A Luminar conecta contas externas de Seller e Afiliado. Esses tokens podem permi
 1. public.marketplace_connections guarda somente metadados de conexão.
 2. O conteúdo das credenciais fica em Supabase Vault, a extensão vault já instalada no projeto.
 3. private.integration_credentials contém apenas a relação workspace/conexão/marketplace, o UUID do segredo Vault e a versão.
-4. Vault mantém o payload em repouso com authenticated encryption. A view vault.decrypted_secrets não tem grants para anon, authenticated ou service_role.
-5. Apenas funções SECURITY DEFINER server-role-only em public criam, leem e excluem segredos. Cada função valida auth.jwt()->>'role' = 'service_role' e a associação exata de workspace, connection e marketplace.
+4. Vault mantém o payload em repouso com authenticated encryption. A view vault.decrypted_secrets não tem grants para anon ou authenticated.
+5. A role service_role permanece a identidade confiável do servidor; somente código server-only pode usar essa identidade. As funções SECURITY DEFINER em public validam auth.jwt()->>'role' = 'service_role' e a associação exata de workspace, connection e marketplace.
 6. Os módulos TypeScript que chamam essas RPCs são server-only. Segredos não podem chegar ao browser, logs, Sentry, PostHog, traces ou mensagens de erro.
 7. OAuth usa state aleatório, curto prazo, uso único e PKCE quando suportado. A transação associa usuário, workspace, marketplace, hub e redirect permitido; não confiar em workspace ou destino enviados livremente no callback.
 8. Atualizar credenciais preserva o mesmo segredo lógico e incrementa credential_version; desconectar remove o segredo depois de iniciar a revogação remota oficial quando disponível.
@@ -24,7 +24,7 @@ A Luminar conecta contas externas de Seller e Afiliado. Esses tokens podem permi
 
 Supabase Vault fornece cifragem autenticada em repouso integrada ao Postgres e protege segredos em backups/replication streams. Isso evita uma chave KMS externa e não exige um fornecedor/conta AWS adicional.
 
-A fronteira de confiança, porém, permanece dentro do projeto Supabase. Um administrador/proprietário do banco faz parte da fronteira de confiança e pode acessar recursos internos do Vault. Esta opção não oferece a separação operacional independente que AWS KMS ou outro HSM gerenciado poderia fornecer futuramente. A evolução para KMS externo será reavaliada quando o volume/risco justificar o custo adicional.
+A fronteira de confiança, porém, permanece dentro do projeto Supabase. Um administrador/proprietário do banco ou a identidade service_role faz parte da fronteira de confiança e pode acessar recursos internos do Vault. Esta opção não oferece a separação operacional independente que AWS KMS ou outro HSM gerenciado poderia fornecer futuramente. A evolução para KMS externo será reavaliada quando o volume/risco justificar o custo adicional.
 
 ## Alternatives considered
 

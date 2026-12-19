@@ -1,7 +1,7 @@
 -- Store marketplace credentials with the existing Supabase Vault extension.
 -- Vault encrypts and authenticates secrets at rest in Postgres and in backups.
--- The decrypted view is intentionally inaccessible to API roles; only these
--- server-role-checked SECURITY DEFINER functions may read it.
+-- Browser roles cannot access Vault. The trusted service_role is the server
+-- boundary and accesses credentials only through server-side code/RPCs.
 
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated, service_role;
@@ -29,11 +29,11 @@ alter table private.integration_credentials enable row level security;
 revoke all on table private.integration_credentials
   from public, anon, authenticated, service_role;
 
--- Vault remains usable by the database owner and Supabase dashboard, but not
--- directly by API roles. The public RPC wrappers below form the narrow path.
-revoke all on schema vault from public, anon, authenticated, service_role;
-revoke all on table vault.secrets from public, anon, authenticated, service_role;
-revoke all on table vault.decrypted_secrets from public, anon, authenticated, service_role;
+-- The built-in Vault grants its decrypted view to the trusted service_role.
+-- Keep that server-only capability; revoke all browser/public access.
+revoke all on schema vault from public, anon, authenticated;
+revoke all on table vault.secrets from public, anon, authenticated;
+revoke all on table vault.decrypted_secrets from public, anon, authenticated;
 revoke all on function vault.create_secret(text, text, text, uuid)
   from public, anon, authenticated, service_role;
 revoke all on function vault.update_secret(uuid, text, text, text, uuid)
