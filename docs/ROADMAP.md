@@ -104,3 +104,13 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Executar uma consulta real de baixo volume em ambiente protegido e comparar resposta com o contrato.
 - [ ] Validar empiricamente pesos e limites do score com amostra rotulada antes de usar para recomendações visíveis.
 - [ ] Só então habilitar a ordenação por score com `LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED=true` e avaliar o release gate de busca com Auth/legal aprovados separadamente.
+
+
+
+## Diagnóstico protegido da Shopee Affiliate API
+
+- [x] Criar página e rota de diagnóstico exclusivas de Vercel Preview; em produção respondem 404.
+- [x] Exigir origem same-origin, POST JSON pequeno e confirmação explícita; consultar apenas um produto com limite 1.
+- [x] Retornar somente latência, paginação, quantidade e nomes de campos; nenhum valor de produto, App ID, Secret ou corpo bruto é exposto.
+- [x] Testar bloqueio fora de Preview, CSRF básico, confirmação, limite de payload, sanitização e chamada única.
+- [ ] Executar o diagnóstico no preview protegido por SSO e confrontar o schema observado com o Open API Explorer autenticado.
