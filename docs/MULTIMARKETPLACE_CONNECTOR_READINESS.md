@@ -77,3 +77,14 @@ A Luminar deve modelar capacidades por marketplace e por hub. “Conectar market
 - AliExpress Open Platform: https://open.aliexpress.com/
 
 A documentação autenticada e os termos de cada programa prevalecem sobre resumos públicos. Uma capability só deve aparecer como liberada depois de um teste real e da confirmação dos escopos.
+
+
+## Contrato normalizado de ofertas — desenvolvimento
+
+- Branch `feat/affiliate-normalized-offer-contract` parte da PR #18 e introduz `NormalizedAffiliateOffer`, compartilhável entre adapters por marketplace.
+- Primeira implementação: adapter `normalizeShopeeAffiliateOffer` para a operação Affiliate `productOfferV2`.
+- O contrato preserva valores brutos, valor numérico interpretável, campo de origem e horário de coleta.
+- Preço e comissão não recebem código monetário presumido; escala de avaliação permanece desconhecida quando a fonte não a declara.
+- A janela de vendas mantém os valores brutos do provedor e só normaliza timestamps quando o formato é reconhecível. Isso não declara a janela como mensal.
+- Contagem de afiliados concorrentes fica `null` com status `not_in_current_offer_query`; não se inventa métrica concorrencial.
+- Ainda não há adapters funcionais para Mercado Livre, Amazon, SHEIN ou AliExpress; a camada comum os prepara, mas cada fluxo depende de acesso e contrato oficial separados.
