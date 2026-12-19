@@ -69,9 +69,9 @@ reset role;
 
 insert into public.workspace_hub_entitlements (workspace_id, hub_key, plan_code, status)
 values
-  (current_setting('luminar.test.atomic_workspace_a')::uuid, 'seller', 'seller_test', 'manual', 'active'),
-  (current_setting('luminar.test.atomic_workspace_b')::uuid, 'seller', 'seller_test', 'manual', 'active'),
-  (current_setting('luminar.test.atomic_workspace_d')::uuid, 'seller', 'seller_test', 'manual', 'active');
+  (current_setting('luminar.test.atomic_workspace_a')::uuid, 'seller', 'seller_test', 'active'),
+  (current_setting('luminar.test.atomic_workspace_b')::uuid, 'seller', 'seller_test', 'active'),
+  (current_setting('luminar.test.atomic_workspace_d')::uuid, 'seller', 'seller_test', 'active');
 
 update public.workspace_members
 set role = 'analyst'

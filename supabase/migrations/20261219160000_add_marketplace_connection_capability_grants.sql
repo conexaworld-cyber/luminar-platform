@@ -314,9 +314,6 @@ $$;
 
 revoke all on function public.authorize_seller_catalog_write() from public, anon, authenticated, service_role;
 
-
-revoke all on function public.authorize_seller_catalog_write() from public, anon, authenticated, service_role;
-
 create or replace function public.authorize_seller_catalog_write_for_workspace(p_workspace_id uuid)
 returns table (workspace_id uuid, member_role text)
 language plpgsql
@@ -403,9 +400,6 @@ begin
   return query select p_workspace_id, v_role;
 end;
 $$;
-
-revoke all on function public.authorize_seller_catalog_write_for_workspace(uuid) from public, anon, authenticated, service_role;
-
 
 revoke all on function public.authorize_seller_catalog_write_for_workspace(uuid) from public, anon, authenticated, service_role;
 
