@@ -87,6 +87,7 @@ describe("Shopee Affiliate API client", () => {
     expect(init.method).toBe("POST");
     expect(init.cache).toBe("no-store");
     expect(init.headers).toMatchObject({
+      "Accept": "application/json",
       Authorization:
         "SHA256 Credential=test-app-id, Timestamp=" +
         timestamp +
@@ -94,6 +95,7 @@ describe("Shopee Affiliate API client", () => {
         expectedSignature
     });
     expect(JSON.parse(body).query).toContain('keyword: "fone bluetooth"');
+    expect(JSON.parse(body).query).toContain("listType: 0");
     expect(body).not.toContain("test-secret");
     expect(result.productOfferV2.nodes[0].itemId).toBe("123");
     expect(result.productOfferV2.nodes[0].sales).toBe(321);
@@ -112,6 +114,8 @@ describe("Shopee Affiliate API client", () => {
       .rejects.toThrow("limite deve estar");
     await expect(searchShopeeAffiliateProducts({ keyword: "fone", sortType: 6 }))
       .rejects.toThrow("Ordenação de busca inválida");
+    await expect(searchShopeeAffiliateProducts({ keyword: "fone", listType: 3 }))
+      .rejects.toThrow("Tipo de lista inválido");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
