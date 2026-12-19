@@ -4,11 +4,6 @@ Description: >
   OIDC workload federation. No long-lived AWS access keys are created.
 
 Parameters:
-  VercelTeamSlug:
-    Type: String
-    MinLength: 2
-    MaxLength: 63
-    Description: Exact Vercel team slug used in the team URL and OIDC issuer.
   KmsAliasName:
     Type: String
     Default: alias/luminar-marketplace-credentials
@@ -22,9 +17,9 @@ Resources:
   VercelOidcProvider:
     Type: AWS::IAM::OIDCProvider
     Properties:
-      Url: !Sub "https://oidc.vercel.com/\${VercelTeamSlug}"
+      Url: "https://oidc.vercel.com/conexa-ia"
       ClientIdList:
-        - !Sub "https://vercel.com/\${VercelTeamSlug}"
+        - "https://vercel.com/conexa-ia"
 
   MarketplaceCredentialKey:
     Type: AWS::KMS::Key
@@ -42,7 +37,7 @@ Resources:
           - Sid: EnableAccountAdministration
             Effect: Allow
             Principal:
-              AWS: !Sub "arn:\${AWS::Partition}:iam::\${AWS::AccountId}:root"
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
             Action: "kms:*"
             Resource: "*"
 
@@ -68,8 +63,8 @@ Resources:
             Action: "sts:AssumeRoleWithWebIdentity"
             Condition:
               StringEquals:
-                "oidc.vercel.com/REPLACE_WITH_VERCEL_TEAM_SLUG:aud": !Sub "https://vercel.com/\${VercelTeamSlug}"
-                "oidc.vercel.com/REPLACE_WITH_VERCEL_TEAM_SLUG:sub": !Sub "owner:\${VercelTeamSlug}:project:luminar-platform-app:environment:production"
+                "oidc.vercel.com/conexa-ia:aud": "https://vercel.com/conexa-ia"
+                "oidc.vercel.com/conexa-ia:sub": "owner:conexa-ia:project:luminar-platform-app:environment:production"
 
   VercelMarketplaceCredentialPolicy:
     Type: AWS::IAM::Policy

@@ -17,15 +17,15 @@ Não serão usados access keys AWS estáticos, variáveis NEXT_PUBLIC ou segredo
 
 ## Provisionamento AWS pendente
 
-O repositório contém infra/aws/luminar-kms-oidc.yml, um template CloudFormation para criar:
+O repositório contém infra/aws/luminar-kms-oidc.yml, template CloudFormation para criar:
 1. O provedor OIDC da equipe Vercel.
 2. Uma CMK simétrica com rotação automática habilitada.
 3. Um IAM role que confia exclusivamente no projeto luminar-platform-app no ambiente production.
 4. Permissões KMS limitadas à chave e aos nomes de encryption-context da Luminar.
 
-Antes do deploy, substitua cada ocorrência de REPLACE_WITH_VERCEL_TEAM_SLUG pelo slug exato da equipe mostrado na URL da Vercel. O parâmetro VercelTeamSlug do template deve receber o mesmo valor. A trust policy usa correspondência exata para aud e sub; Preview e Development não recebem acesso ao role de produção.
+O template está vinculado ao slug da equipe Vercel identificado no projeto: conexa-ia. Implante-o na região sa-east-1 (São Paulo) da conta AWS que será proprietária da chave. A trust policy limita o sub a owner:conexa-ia:project:luminar-platform-app:environment:production; Preview e Development não recebem acesso ao role de produção.
 
-Implante o template na região sa-east-1 (São Paulo) da conta AWS que será proprietária da chave. Após o stack ser criado, configure no projeto Vercel, somente no target Production:
+Após o stack ser criado, configure no projeto Vercel, somente no target Production:
 - AWS_ROLE_ARN = output KmsRoleArn
 - AWS_REGION = output KmsRegion (deve permanecer fixo)
 - AWS_KMS_KEY_ID = output KmsKeyArn
@@ -35,7 +35,7 @@ Não configure access keys. A documentação Vercel informa que o token OIDC che
 ## Execução operacional e testes
 
 - tests/unit/credential-envelope.test.ts cobre round-trip, AAD entre tenants/conexões/marketplaces, dimensões do nonce/tag e tamanho do payload.
-- tests/unit/aws-kms.test.ts garante falha fechada quando role/região não estão configuradas.
+- tests/unit/aws-kms.test.ts garante falha fechada quando role/região não estão configuradas e testa a troca OIDC/STS e a assinatura de GenerateDataKey.
 - supabase/migrations/20261219020000_create_private_integration_credentials.sql e o pgTAP correspondente permanecem versionados para validação no CI.
 - Nenhuma migration foi aplicada ao Supabase hospedado; nenhuma role/key AWS foi criada; nenhuma variável Vercel foi alterada nesta entrega.
 - O fluxo OAuth da Shopee Seller ainda exige os identificadores e segredos específicos do Open Platform e confirmação do contrato oficial atual. As credenciais Affiliate existentes não são intercambiáveis com credenciais Partner/Seller.
