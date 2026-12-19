@@ -158,3 +158,12 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Obter e validar o acesso oficial Shopee Seller/Open Platform, implementar OAuth/conexão de loja e operações necessárias de catálogo/anúncios.
 - [ ] Validar os fluxos de Seller e Afiliado ponta a ponta com clientes-piloto antes de ativar a primeira cobrança/lançamento.
 - [ ] Só depois do primeiro lançamento Shopee iniciar a habilitação dos demais marketplaces.
+
+
+## Curadoria open source para a Luminar
+
+- [x] Pesquisar mais de 100 resultados/candidatos GitHub em Shopee, e-commerce, PIM, filas/workflows, mídia, AI, upload, busca, analytics, suporte e integrações.
+- [x] Selecionar 45 projetos finalistas com classificação entre candidato a integração, biblioteca/utilitário, referência e evitar/deferir.
+- [x] Registrar licenças e alertas de uso comercial em `docs/OPEN_SOURCE_PROJECT_RESEARCH.md`.
+- [ ] Revisar o Shopee TypeScript SDK e o mock Open Platform comparando cada contrato com a documentação oficial antes de qualquer adoção.
+- [ ] Não adicionar dependências que dupliquem Supabase Queues, PostHog, Sentry, Resend ou a importação CSV já existente.
