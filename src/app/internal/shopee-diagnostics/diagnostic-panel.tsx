@@ -33,9 +33,9 @@ export function ShopeeDiagnosticPanel() {
       const result = await response.json() as DiagnosticReport;
 
       if (!response.ok) {
-        setRequestError(
-          result.message ?? "Não foi possível executar o diagnóstico nesta prévia."
-        );
+        // Preserve the sanitized provider code returned by the server.
+        // The API response contains no credentials or signed request material.
+        setReport(result);
         return;
       }
 
