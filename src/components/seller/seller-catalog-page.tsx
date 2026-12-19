@@ -26,6 +26,11 @@ type ProductRow = {
   sku: string | null;
   brand: string | null;
   category_name: string | null;
+  gtin: string | null;
+  weight_grams: number | null;
+  length_mm: number | null;
+  width_mm: number | null;
+  height_mm: number | null;
   item_condition: "new" | "used" | "refurbished";
   status: "draft" | "active" | "archived";
 };
@@ -35,6 +40,11 @@ type ProductForm = {
   sku: string;
   brand: string;
   categoryName: string;
+  gtin: string;
+  weightGrams: string;
+  lengthMm: string;
+  widthMm: string;
+  heightMm: string;
   description: string;
   itemCondition: "new" | "used" | "refurbished";
   status: "draft" | "active" | "archived";
@@ -45,10 +55,23 @@ const EMPTY_FORM: ProductForm = {
   sku: "",
   brand: "",
   categoryName: "",
+  gtin: "",
+  weightGrams: "",
+  lengthMm: "",
+  widthMm: "",
+  heightMm: "",
   description: "",
   itemCondition: "new",
   status: "draft"
 };
+
+function parseOptionalNonNegativeInteger(value: string): number | null | undefined {
+  if (!value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 2_147_483_647
+    ? parsed
+    : undefined;
+}
 
 function toProductRows(value: unknown[]): ProductRow[] {
   return value.filter((item): item is ProductRow => {
@@ -63,6 +86,11 @@ function toProductRows(value: unknown[]): ProductRow[] {
     sku: row.sku ?? null,
     brand: row.brand ?? null,
     category_name: row.category_name ?? null,
+    gtin: row.gtin ?? null,
+    weight_grams: row.weight_grams ?? null,
+    length_mm: row.length_mm ?? null,
+    width_mm: row.width_mm ?? null,
+    height_mm: row.height_mm ?? null,
     item_condition: row.item_condition ?? "new",
     status: row.status
   }));
@@ -189,6 +217,11 @@ export function SellerCatalogPage() {
       sku: product.sku ?? "",
       brand: product.brand ?? "",
       categoryName: product.category_name ?? "",
+      gtin: product.gtin ?? "",
+      weightGrams: product.weight_grams?.toString() ?? "",
+      lengthMm: product.length_mm?.toString() ?? "",
+      widthMm: product.width_mm?.toString() ?? "",
+      heightMm: product.height_mm?.toString() ?? "",
       description: product.description ?? "",
       itemCondition: product.item_condition,
       status: product.status
@@ -276,16 +309,31 @@ export function SellerCatalogPage() {
 
   async function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
     setFeedback("");
+
+    const weightGrams = parseOptionalNonNegativeInteger(form.weightGrams);
+    const lengthMm = parseOptionalNonNegativeInteger(form.lengthMm);
+    const widthMm = parseOptionalNonNegativeInteger(form.widthMm);
+    const heightMm = parseOptionalNonNegativeInteger(form.heightMm);
+    if ([weightGrams, lengthMm, widthMm, heightMm].some((value) => value === undefined)) {
+      setFeedback("Peso e dimensões devem ser números inteiros entre 0 e 2.147.483.647.");
+      return;
+    }
+
+    setSaving(true);
     const payload = {
       title: form.title,
       sku: form.sku || null,
       brand: form.brand || null,
       categoryName: form.categoryName || null,
+      gtin: form.gtin.trim() || null,
       description: form.description || null,
       itemCondition: form.itemCondition,
-      status: form.status
+      status: form.status,
+      weightGrams,
+      lengthMm,
+      widthMm,
+      heightMm
     };
     try {
       const result = editingId
@@ -605,6 +653,21 @@ export function SellerCatalogPage() {
                   <input maxLength={120} value={form.categoryName} onChange={(event) => setForm({ ...form, categoryName: event.target.value })} className="min-h-11 w-full rounded-lg border border-neutral-200 px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Categoria" />
                 </label>
                 <label className="space-y-1.5">
+                  <span className="text-xs font-semibold text-neutral-700">GTIN (código de barras)</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={14}
+                    pattern="([0-9]{8}|[0-9]{12,14})"
+                    title="Informe 8, 12, 13 ou 14 dígitos."
+                    value={form.gtin}
+                    onChange={(event) => setForm({ ...form, gtin: event.target.value.replace(/[^0-9]/g, "") })}
+                    className="min-h-11 w-full rounded-lg border border-neutral-200 px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+                    placeholder="EAN / GTIN"
+                  />
+                </label>
+                <label className="space-y-1.5">
                   <span className="text-xs font-semibold text-neutral-700">Condição</span>
                   <select value={form.itemCondition} onChange={(event) => setForm({ ...form, itemCondition: event.target.value as ProductForm["itemCondition"] })} className="min-h-11 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100">
                     <option value="new">Novo</option><option value="used">Usado</option><option value="refurbished">Recondicionado</option>
@@ -616,6 +679,37 @@ export function SellerCatalogPage() {
                     <option value="draft">Rascunho</option><option value="active">Ativo</option><option value="archived">Arquivado</option>
                   </select>
                 </label>
+                <details className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3 sm:col-span-2">
+                  <summary className="cursor-pointer text-xs font-semibold text-neutral-700 outline-none marker:text-violet-600 focus-visible:ring-2 focus-visible:ring-violet-500">
+                    Dimensões e peso (opcional)
+                  </summary>
+                  <p className="mt-2 text-xs leading-5 text-neutral-500">
+                    Informe medidas em milímetros e peso em gramas. Esses dados podem ser usados na preparação dos anúncios.
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {([
+                      ["weightGrams", "Peso (g)", "Ex.: 350"],
+                      ["lengthMm", "Comprimento (mm)", "Ex.: 250"],
+                      ["widthMm", "Largura (mm)", "Ex.: 180"],
+                      ["heightMm", "Altura (mm)", "Ex.: 40"]
+                    ] as const).map(([field, label, placeholder]) => (
+                      <label key={field} className="space-y-1.5">
+                        <span className="text-xs font-semibold text-neutral-700">{label}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={2_147_483_647}
+                          step={1}
+                          inputMode="numeric"
+                          value={form[field]}
+                          onChange={(event) => setForm({ ...form, [field]: event.target.value })}
+                          className="min-h-11 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+                          placeholder={placeholder}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </details>
                 <label className="space-y-1.5 sm:col-span-2">
                   <span className="text-xs font-semibold text-neutral-700">Descrição</span>
                   <textarea maxLength={10000} rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="w-full rounded-lg border border-neutral-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Detalhes do produto (opcional)" />
