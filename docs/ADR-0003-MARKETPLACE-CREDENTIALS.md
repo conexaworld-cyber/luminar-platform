@@ -1,7 +1,7 @@
 # ADR-0003 — Proteção de credenciais de marketplaces
 
-- Status: proposed; awaiting product and security review. Implementation remains blocked until the encryption/KMS provider is selected.
-- Date: 2026-12-16.
+- Status: accepted; application code and migration prepared; AWS account federation and hosted migration remain pending.
+- Date: 2026-12-18.
 - Scope: OAuth access/refresh tokens and marketplace API credentials.
 
 ## Context
@@ -10,33 +10,36 @@ A Luminar conecta contas externas de Seller e Afiliado. Esses tokens podem permi
 
 ## Decision
 
-1. A tabela public.marketplace_connections guarda apenas metadados de conexão.
-2. Segredos ficam em private.integration_credentials, em schema fora do Data API, e são cifrados pela aplicação antes de persistir.
-3. Adotar envelope encryption:
-   - Gerar uma data-encryption key (DEK) aleatória por conexão/versão de credencial.
-   - Cifrar o payload OAuth com AES-256-GCM.
-   - Persistir ciphertext, nonce de 96 bits, authentication tag, wrapped DEK e key_version.
-   - Associar additional authenticated data ao connection_id, marketplace_key e key_version, para evitar troca de ciphertext entre conexões.
-   - Envolver a DEK através de um KMS/secret manager externo; o identificador do KEK e a versão ficam registrados para rotação.
-4. KMS/KEK nunca fica no banco, no repositório ou em variável NEXT_PUBLIC_.
-5. Somente worker/serviço de integração server-side pode descriptografar tokens. Rotas de UI e queries de usuário não recebem o payload.
-6. Rotação deve suportar rewrap da DEK sem expor o segredo em logs. Revogação deve chamar o provedor quando possível e remover material local em seguida.
+1. public.marketplace_connections guarda somente metadados de conexão.
+2. Segredos ficam em private.integration_credentials, fora do Data API; são cifrados pela aplicação antes de persistir.
+3. Usar AWS KMS Customer Managed Key (CMK) + Vercel OIDC:
+   - Gerar uma DEK AES-256 por conexão e gravação de credencial via GenerateDataKey.
+   - Cifrar o payload OAuth com AES-256-GCM, nonce de 96 bits e authentication tag de 128 bits.
+   - Persistir ciphertext, nonce, tag e wrapped DEK.
+   - Usar encryption context e AAD associados a workspace_id, connection_id, marketplace_key e envelope_version.
+   - A CMK não sai do AWS KMS; o serviço recebe somente a DEK em memória.
+   - AWS_ROLE_ARN e AWS_REGION são configuração server-only, nunca NEXT_PUBLIC_*. O runtime recebe role temporária por OIDC; nenhuma access key longa é criada.
+4. O role AWS deve confiar somente no sub exato da equipe/projeto/ambiente Vercel autorizado e ter ações KMS apenas na CMK da Luminar.
+5. Somente código server-only e o role confiável podem descriptografar tokens. Rotas de UI e queries de usuário não recebem ciphertext nem payload.
+6. Rotação de chave usa re-encryption/rewrap da DEK sem expor o segredo em logs. Revogação chama o provedor quando possível e remove material local em seguida.
 7. OAuth usa state aleatório, curto prazo, uso único e PKCE quando suportado. A transação associa usuário, workspace, marketplace, hub e redirect permitido; não confiar em workspace ou destino enviados livremente no callback.
 8. Logs, Sentry, PostHog, traces e mensagens de erro nunca incluem token, authorization header, client secret, code ou payload OAuth.
 
 ## Consequences
 
 - O banco guarda ciphertext e metadados de rotação, não segredo utilizável em texto claro.
-- Será necessário selecionar e configurar um KMS/secret manager antes da primeira conexão real.
+- O provisionamento AWS é feito por infra/aws/luminar-kms-oidc.yml; docs/KMS_AWS_OIDC_SETUP.md descreve as etapas e os três parâmetros Vercel necessários.
+- A role de produção não deve ser reutilizada em Preview ou Development. Ambientes separados exigem roles e trust policies próprias.
 - Workers terão privilégios específicos para descriptografar; credenciais de runtime não serão compartilhadas com browser.
 - Desconectar uma conta precisa diferenciar desconexão lógica, revogação remota pendente e exclusão do ciphertext.
 - Acesso de suporte a credenciais não será oferecido no dashboard.
 
 ## Alternatives considered
 
-- Colunas de token em marketplace_connections: rejeitado por misturar metadados comuns e segredos acessíveis por caminhos de consulta.
-- Supabase Vault como único mecanismo: não escolhido como proteção final para tokens por usuário, pois o serviço de integração ainda precisa de controle externo de chave, separação de papéis, rotação e política de descriptografia. Pode ser avaliado para segredos operacionais de banco, mas não substitui este desenho.
+- Colunas de token em public.marketplace_connections: rejeitado por misturar metadados comuns e segredos acessíveis por caminhos de consulta.
+- Supabase Vault como único mecanismo: não escolhido para tokens de produção porque o produto está publicado como Public Alpha; permanece candidato somente para avaliação futura de segredos internos do banco.
 - Criptografia somente com variável de ambiente estática: rejeitada como destino final por dificultar rotação, separação por ambiente e gerenciamento de chave.
+- AWS Secrets Manager com um secret por conexão: não adotado inicialmente porque cada credencial de marketplace já é armazenada no PostgreSQL; envelope encryption evita duplicar o payload em um segundo serviço e permite guardar somente a DEK envelopada no banco.
 
 ## Required verification
 

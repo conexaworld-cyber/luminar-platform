@@ -24,7 +24,10 @@ select extensions.ok(
 select extensions.ok(
  has_function_privilege('authenticated','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE')
  and not has_function_privilege('authenticated','public.reserve_hub_credits(uuid,text,bigint,text)','EXECUTE')
- and has_function_privilege('authenticated','public.settle_hub_credit_reservation(uuid,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.settle_hub_credit_reservation(uuid,text)','EXECUTE')
+ and has_function_privilege('service_role','public.settle_hub_action_credit_reservation(uuid,uuid,text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.settle_hub_action_credit_reservation(uuid,uuid,text,text)','EXECUTE')
+ and not has_function_privilege('anon','public.settle_hub_action_credit_reservation(uuid,uuid,text,text)','EXECUTE')
  and not has_function_privilege('anon','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE')
  and not has_function_privilege('public','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE'),
  'authenticated users can reserve only through server-priced actions');
@@ -138,10 +141,17 @@ select extensions.throws_ok(
 select extensions.throws_ok(
  $q$select public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.heavy','insufficient-credits');$q$,
  'P0001','Insufficient hub credits','reservation cannot exceed available balance');
-select extensions.is(public.settle_hub_credit_reservation(current_setting('luminar.test.credit_reservation')::uuid,'capture'),
- 'captured','capture settles reservation');
-select extensions.is(public.settle_hub_credit_reservation(current_setting('luminar.test.credit_reservation')::uuid,'capture'),
- 'captured','repeated capture is idempotent');
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.settle_hub_action_credit_reservation(
+ current_setting('luminar.test.credit_reservation')::uuid,
+ current_setting('luminar.test.credit_workspace')::uuid,'affiliate','capture'),
+ 'captured','trusted server capture settles reservation');
+select extensions.is(public.settle_hub_action_credit_reservation(
+ current_setting('luminar.test.credit_reservation')::uuid,
+ current_setting('luminar.test.credit_workspace')::uuid,'affiliate','capture'),
+ 'captured','repeated trusted capture is idempotent');
+reset role;
 select extensions.is((select balance_credits from public.workspace_hub_credit_accounts
  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid and hub_key='affiliate'),
  70::bigint,'capture deducts reserved amount exactly once');
@@ -150,17 +160,24 @@ select extensions.is((select reserved_credits from public.workspace_hub_credit_a
  0::bigint,'capture releases reserved balance');
 select pg_catalog.set_config('luminar.test.release_reservation',
  public.reserve_hub_action_credits(current_setting('luminar.test.credit_workspace')::uuid,'affiliate','affiliate.shopee.garimpo.search','search-page-0002')::text,true);
-select extensions.is(public.settle_hub_credit_reservation(current_setting('luminar.test.release_reservation')::uuid,'release'),
- 'released','release settles reservation');
+set local role service_role;
+select pg_catalog.set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.settle_hub_action_credit_reservation(
+ current_setting('luminar.test.release_reservation')::uuid,
+ current_setting('luminar.test.credit_workspace')::uuid,'affiliate','release'),
+ 'released','trusted release settles reservation');
+reset role;
 select extensions.is((select balance_credits from public.workspace_hub_credit_accounts
  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid and hub_key='affiliate'),
  70::bigint,'release does not deduct balance');
 select extensions.is((select count(*)::integer from public.workspace_hub_credit_ledger
  where workspace_id=current_setting('luminar.test.credit_workspace')::uuid and hub_key='affiliate'),
  4,'ledger records reserve, capture and release events once');
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims','{"role":"authenticated","sub":"a1000000-0000-4000-8000-000000000071"}',true);
 select extensions.throws_ok(
- $q$select public.settle_hub_credit_reservation(current_setting('luminar.test.release_reservation')::uuid,'capture');$q$,
- '22023','Reservation is already settled','released reservation cannot later be captured');
+ $q$select public.settle_hub_action_credit_reservation(current_setting('luminar.test.release_reservation')::uuid,current_setting('luminar.test.credit_workspace')::uuid,'affiliate','capture');$q$,
+ '42501','permission denied for function settle_hub_action_credit_reservation','authenticated users cannot settle even a known reservation');
 reset role;
 select * from extensions.finish();
 rollback;
