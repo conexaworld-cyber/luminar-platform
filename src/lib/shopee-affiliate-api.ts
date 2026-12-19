@@ -112,7 +112,7 @@ function extractGraphqlError(value: unknown) {
       : firstError.message;
   const message =
     typeof rawMessage === "string" && rawMessage.trim().length > 0
-      ? rawMessage.trim().replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, 240)
+      ? rawMessage.trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 240)
       : "A Shopee Affiliate API rejeitou a consulta.";
 
   const rawCode = extensions?.code;
@@ -269,7 +269,7 @@ export async function searchShopeeAffiliateProducts(input: {
     "    pageInfo { page limit hasNextPage }",
     "  }",
     "}"
-  ].join("\\n");
+  ].join("\n");
 
   return request(query, productSearchResponseSchema);
 }
@@ -324,7 +324,7 @@ export async function generateShopeeAffiliateShortLink(input: {
     "    shortLink",
     "  }",
     "}"
-  ].join("\\n");
+  ].join("\n");
 
   return request(query, shortLinkResponseSchema);
 }
