@@ -25,8 +25,8 @@ export type NormalizedAffiliateOffer = {
     operation: string;
   };
   product: {
-    externalId: string;
-    title: string;
+    externalId: string | null;
+    title: string | null;
     productUrl: string | null;
     imageUrl: string | null;
   };
