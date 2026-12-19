@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(21);
+select extensions.plan(23);
 
 select extensions.ok(to_regclass('public.hub_plan_catalog') is not null, 'hub plan catalog exists');
 select extensions.ok((select relrowsecurity from pg_catalog.pg_class where oid='public.hub_plan_catalog'::regclass), 'hub plan catalog has RLS enabled');
@@ -23,6 +23,20 @@ select extensions.is((select credits_per_use::bigint from public.workspace_hub_a
 select extensions.is((select credits_per_use::bigint from public.workspace_hub_action_prices where hub_key='affiliate' and action_key='affiliate.video.grok_lite.generate' and version=1), 10::bigint, 'draft Grok Lite video action costs ten provisional credits');
 select extensions.is((select credits_per_use::bigint from public.workspace_hub_action_prices where hub_key='affiliate' and action_key='affiliate.video.minimax.generate' and version=1), 20::bigint, 'draft MiniMax video action costs twenty provisional credits');
 select extensions.ok(not has_table_privilege('authenticated','public.workspace_hub_action_prices','SELECT') and has_table_privilege('service_role','public.workspace_hub_action_prices','SELECT'), 'action pricing remains backend-only');
+select extensions.throws_ok(
+  $insert into public.hub_plan_catalog (hub_key, plan_code, display_name, monthly_credit_allowance, billing_amount_cents, currency_code)
+    values ('affiliate', 'invalid_currency_only', 'Invalid draft', 0, null, 'BRL')$,
+  '23514',
+  'new row for relation "hub_plan_catalog" violates check constraint "hub_plan_catalog_billing_pair"',
+  'currency cannot be set without a billing amount'
+);
+select extensions.throws_ok(
+  $insert into public.hub_plan_catalog (hub_key, plan_code, display_name, monthly_credit_allowance, billing_amount_cents, currency_code)
+    values ('affiliate', 'invalid_amount_only', 'Invalid draft', 0, 9900, null)$,
+  '23514',
+  'new row for relation "hub_plan_catalog" violates check constraint "hub_plan_catalog_billing_pair"',
+  'billing amount cannot be set without currency'
+);
 
 select * from extensions.finish();
 rollback;
