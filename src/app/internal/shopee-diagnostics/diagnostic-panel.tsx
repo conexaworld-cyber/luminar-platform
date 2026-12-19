@@ -48,13 +48,13 @@ export function ShopeeDiagnosticPanel() {
   }
 
   return (
-    <section className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
+    <section className="mt-8 rounded-2xl border border-[var(--border)] bg-white p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold text-[var(--foreground)]">
             Verificar conexão
           </h2>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--muted-foreground)]">
+          <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
             Executa uma única consulta GraphQL com limite de um produto. O relatório
             mostra somente status, latência e nomes dos campos recebidos.
           </p>
@@ -63,7 +63,7 @@ export function ShopeeDiagnosticPanel() {
           type="button"
           onClick={runDiagnostic}
           disabled={loading}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#6558d3] px-5 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading ? "Consultando Shopee…" : "Executar diagnóstico"}
         </button>
@@ -82,23 +82,23 @@ export function ShopeeDiagnosticPanel() {
           </p>
           <dl className="mt-3 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-[var(--muted-foreground)]">Latência</dt>
+              <dt className="text-[var(--muted)]">Latência</dt>
               <dd className="mt-1 font-medium tabular-nums">{report.elapsedMs} ms</dd>
             </div>
             <div>
-              <dt className="text-[var(--muted-foreground)]">Produtos retornados</dt>
+              <dt className="text-[var(--muted)]">Produtos retornados</dt>
               <dd className="mt-1 font-medium tabular-nums">{report.returnedProductCount ?? 0}</dd>
             </div>
             <div>
-              <dt className="text-[var(--muted-foreground)]">Página</dt>
+              <dt className="text-[var(--muted)]">Página</dt>
               <dd className="mt-1 font-medium tabular-nums">{report.page ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-[var(--muted-foreground)]">Próxima página</dt>
+              <dt className="text-[var(--muted)]">Próxima página</dt>
               <dd className="mt-1 font-medium">{report.hasNextPage ? "Sim" : "Não"}</dd>
             </div>
           </dl>
-          <p className="mt-4 text-xs text-[var(--muted-foreground)]">
+          <p className="mt-4 text-xs text-[var(--muted)]">
             Campos recebidos: {(report.sampleFields ?? []).join(", ") || "nenhum"}.
           </p>
         </div>
