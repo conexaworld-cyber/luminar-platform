@@ -102,9 +102,11 @@ const hubContent: Record<HubId, HubContent> = {
       {
         id: "content",
         title: "Estúdio de conteúdo",
-        description: "Prepare um espaço para roteiros, imagens, vídeos e materiais de divulgação.",
+        description: "Organize o briefing e a estrutura de roteiros, imagens e vídeos antes da etapa de produção.",
         icon: Image,
-        availability: "planned"
+        href: "/affiliate/studio",
+        actionLabel: "Abrir prévia do Estúdio",
+        availability: "preview"
       }
     ]
   }
