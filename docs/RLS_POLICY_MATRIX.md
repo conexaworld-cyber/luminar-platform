@@ -1,6 +1,6 @@
 # Tenant Row-Level Security Policy Matrix
 
-Status: aplicado parcialmente em 2026-12-16. As tabelas profiles, workspaces e workspace_members têm RLS e grants efetivos; billing, hubs e integrações permanecem no desenho, ainda não criados.
+Status: aplicado parcialmente. Identity/workspace baseline está no Supabase live. Catálogo Seller, entitlements e grants de marketplace estão em migrations de branch/PR, ainda não aplicadas ao banco hospedado.
 
 ## Two independent controls
 
@@ -114,3 +114,42 @@ The two current rows in legal_document_versions are drafts; therefore they are n
 | seller_catalog_sync_events | Enabled | SELECT somente se membership ativa | SELECT/INSERT | Append-only por grants e triggers; sem UPDATE/DELETE/TRUNCATE |
 
 As quatro tabelas estão apenas na migração de branch `20261217030000_create_seller_catalog_core.sql`; não existem no Supabase live. A policy consulta `workspace_members` por `workspace_id`, `auth.uid()` e `status = active`, sem consultar `workspaces`, para evitar ciclo de RLS. O browser não tem grants de escrita. Antes de qualquer operação via `service_role`, o backend deve validar sessão, membership, entitlement Seller e conexão/capacidade exata. Testes pgTAP versionados em `supabase/tests/seller_catalog.test.sql`, ainda não executados.
+
+
+## Incremento de branch — entitlements e grants de marketplace
+
+| Objeto | RLS | Browser roles | Backend confiável |
+|---|---:|---|---|
+| private.hub_subscriptions | Enabled | Sem USAGE/SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| public.hub_entitlements | Enabled | Sem grants diretos; função booleana restrita | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| public.marketplace_connection_grants | Enabled | Sem grants diretos; função booleana restrita | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+
+- has_active_hub_entitlement só retorna booleano depois de verificar auth.uid(), membership ativa, status e janela efetiva do hub.
+- has_marketplace_connection_capability exige entitlement do hub, conexão ativa e grant exato não revogado para workspace + conexão + hub + capability.
+- Os helpers SECURITY DEFINER usam search_path vazio e EXECUTE apenas para authenticated; tabelas sensíveis não são expostas por SELECT ao browser.
+- O helper server-only também aplica o papel da membership: analyst pode ler, mas não executar operações de escrita.
+- pgTAP cobre isolamento de hubs/workspaces, expiração, suspensão, grants revogados, conexão inativa e privilégios das tabelas/funções.
+
+Esses objetos permanecem somente na PR/branch; não foram aplicados ao Supabase live.
+
+
+## Incremento branch-only — carteira, reservas e ledger de créditos
+
+| Objeto | RLS | Browser roles | Backend confiável |
+|---|---:|---|---|
+| hub_credit_wallets | Enabled | Sem grants diretos; leitura de saldo por RPC | SELECT; sem DML direto |
+| credit_reservations | Enabled | Sem grants diretos; reserva/liquidação por RPC | SELECT; sem DML direto |
+| usage_ledger | Enabled | Sem grants diretos; sem mutação | SELECT; sem DML direto; triggers bloqueiam UPDATE/DELETE/TRUNCATE |
+
+- `get_hub_credit_balance` retorna somente disponível/reservado após validar `auth.uid()` e membership ativa.
+- `reserve_hub_credits` valida membership, papel não analyst, entitlement efetivo e saldo dentro da mesma transação, com lock na carteira e chave de idempotência.
+- `settle_hub_credit_reservation` captura o custo real ou libera a reserva; reserva em andamento pode ser liquidada após suspensão/expiração do entitlement.
+- `grant_hub_credits` é executável apenas por `service_role`, exige entitlement efetivo e registra grant no ledger atomicamente.
+- Os objetos estão somente na PR/branch; não foram aplicados ao Supabase live.
+
+
+A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o valor a partir de `hub_operation_credit_costs`, catálogo server-managed que começa vazio. Operações sem custo configurado são bloqueadas.
+
+
+| hub_operation_credit_costs | Enabled | Sem SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
+| settle_hub_credit_reservation | N/A | Sem EXECUTE | EXECUTE apenas para service_role |

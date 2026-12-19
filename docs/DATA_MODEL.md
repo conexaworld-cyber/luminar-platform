@@ -1,6 +1,6 @@
 # Modelo de Dados — Luminar
 
-Status: modelo-alvo parcialmente implantado. Em 2026-12-16 foram criadas public.profiles, public.workspaces e public.workspace_members com RLS/grants mínimos. As demais entidades deste documento permanecem no desenho, ainda não implantadas. O estado live está descrito em docs/DATABASE_BOOTSTRAP.md.
+Status: parcialmente implantado. O Supabase live contém apenas o baseline de identidade (profiles, workspaces e workspace_members). Catálogo Seller, billing, entitlements e grants de marketplace estão versionados em migrations de branch/PR e não foram aplicados ao ambiente hospedado. O estado live está descrito em docs/DATABASE_BOOTSTRAP.md.
 
 ## Objetivos
 
@@ -200,3 +200,39 @@ AUTH_USERS representa auth.users, gerenciada pelo Supabase. INTEGRATION_CREDENTI
 A fundação de catálogo está proposta no ADR-0009 e na migração de branch `20261217030000_create_seller_catalog_core.sql`. As tabelas são `marketplace_connections`, `seller_products`, `seller_marketplace_listings` e `seller_catalog_sync_events`. Produto canônico não contém preço/estoque; esses atributos variam por anúncio/conexão. As FKs compostas carregam `workspace_id` para garantir integridade cross-tenant.
 
 O desenho não armazena tokens, secrets ou payloads OAuth; estes exigem schema privado e KMS/secret manager ainda pendentes. A migração não está aplicada no Supabase live. Ver ADR-0009 para constraints, estados, limites e decisões pendentes.
+
+
+## Incremento versionado — entitlements e grants por capacidade (branch-only)
+
+Migração proposta no branch: supabase/migrations/20261217070000_create_hub_entitlements_and_marketplace_grants.sql.
+
+- private.hub_subscriptions mantém referências do provedor e ciclo de vida da assinatura fora dos schemas expostos pelo Data API.
+- public.hub_entitlements mantém uma projeção efetiva por workspace + hub, com plan_key, origem, status e janela temporal; o Seller não implica Afiliado e vice-versa.
+- Browser roles não recebem SELECT ou escrita direta em hub_entitlements. A função has_active_hub_entitlement valida auth.uid(), membership ativa e janela/status, retorna somente booleano e bloqueia a linha durante a transação.
+- marketplace_connection_grants relaciona workspace, conexão, hub e capability_key exata. Conexão ativa não concede capacidade por si só.
+- A função has_marketplace_connection_capability valida membership, entitlement do hub, conexão ativa e grant exato não revogado; retorna somente booleano.
+- Service role mantém as projeções e grants sem DELETE/TRUNCATE. Os segredos OAuth não fazem parte dessas tabelas.
+- O catálogo de planos, preços, créditos e limites ainda não foi definido; nenhum valor foi presumido nesta migration.
+
+As migrations e os testes permanecem no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
+
+
+## Incremento versionado — carteira e ledger de créditos (branch-only)
+
+Migração proposta: `supabase/migrations/20261217080000_create_hub_credit_wallets_and_usage_ledger.sql`.
+
+- `public.hub_credit_wallets` mantém uma carteira por workspace + hub, com saldo disponível e reservado em unidades inteiras de crédito.
+- `public.credit_reservations` registra a pré-autorização necessária antes de executar uma operação de IA ou serviço cobrado.
+- `public.usage_ledger` registra concessão, reserva, captura e liberação; cada evento registra deltas e saldos resultantes e é protegido contra UPDATE, DELETE e TRUNCATE.
+- `grant_hub_credits` é restrita a `service_role`, exige entitlement efetivo e faz concessão idempotente junto com a atualização da carteira e a inserção no ledger.
+- `reserve_hub_credits` exige membership ativa, entitlement do hub e papel diferente de analyst; bloqueia a carteira e grava reserva + ledger na mesma transação.
+- `settle_hub_credit_reservation` captura o consumo efetivo e devolve o saldo não utilizado, ou libera toda a reserva. A liquidação de uma reserva existente continua possível se o entitlement expirar/suspender após a reserva.
+- Browser roles não têm SELECT ou escrita direta nas tabelas; saldos são consultados por RPC que valida a membership.
+- Nenhum valor de plano, cota, preço, saldo inicial ou custo de geração foi fixado. Esses dados dependem do catálogo comercial aprovado.
+
+As tabelas, funções e testes permanecem somente no branch/PR. Nada deste incremento foi aplicado ao Supabase live.
+
+
+## Custo por operação — cálculo no banco
+
+`public.hub_operation_credit_costs` mantém custo por hub + operation_key em catálogo confiável e vazio por padrão. A RPC recebe operação e quantidade; PostgreSQL consulta e bloqueia a linha de custo e calcula o total na transação. Sem custo configurado, a reserva é negada. Nenhum preço foi presumido.
