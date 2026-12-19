@@ -42,7 +42,7 @@ const navigation: Record<HubId, WorkspaceNavItem[]> = {
     { id: "marketplaces", label: "Marketplaces", href: "/affiliate#marketplaces", icon: Store },
     { id: "garimpo", label: "Garimpo Shopee", href: "/affiliate/shopee/garimpo", icon: Layers3 },
     { id: "campaigns", label: "Campanhas", href: "/affiliate#campaigns", icon: Wallet },
-    { id: "content", label: "Conteúdo", href: "/affiliate#content", icon: Image },
+    { id: "content", label: "Estúdio de conteúdo", href: "/affiliate/studio", icon: Image },
     { id: "credits", label: "Créditos", href: "/affiliate/credits", icon: Wallet }
   ]
 };
