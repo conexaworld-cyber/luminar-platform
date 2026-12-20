@@ -1,5 +1,16 @@
 # Estado do desenvolvimento
 
+## Garimpo Shopee · 20/12/2026
+
+A [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) está aberta. O [Garimpo Shopee](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app/affiliate/shopee/garimpo) oferece consulta interna somente na branch de integração em domínio de preview protegido pelo SSO da Vercel. Preservar a proteção do projeto. Para desligar, remover `LUMINAR_GARIMPO_INTERNAL_PREVIEW` da branch e reimplantar o preview. Não há alteração em produção.
+
+- Consulta técnica por palavra-chave à API oficial, até 12 ofertas por página e 50 páginas. Sem gravação em workspace, link com atribuição ou débito de créditos. A proteção contra repetição por instância não substitui o limite de uso comercial.
+- Validação manual na Vercel com fones Bluetooth e cadeiras de escritório. Conferidos imagens, links de produto, ordenação por preço, comissão e vendas, filtro de avaliação e manutenção do termo pesquisado na paginação. Uma recusa GraphQL foi seguida de sucesso ao repetir. Os resultados anteriores ficam visíveis e identificados se a consulta falhar.
+- A ordenação e o filtro se aplicam à página atual. Preservar a distinção entre zero e ausência de dados. Não inferir moeda, janela de vendas ou concorrência com base nos campos atuais.
+- Antes da liberação comercial, validar autorização, plano, limite, reserva e liquidação de créditos com uma sessão aprovada. Manter pontuação experimental desligada até confirmar a semântica dos campos.
+
+Código `9a2ef3319033fef7edcdf8a447bdaf51053ea735` aprovado em [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50647550503) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50647550555).
+
 ## Integração em desenvolvimento — integration/shopee-workspaces
 
 Esta branch reúne as PRs [#20](https://github.com/conexaworld-cyber/luminar-platform/pull/20) (`759641d520cee884e53ad948dc2fc71a62fcfae9`) e [#22](https://github.com/conexaworld-cyber/luminar-platform/pull/22) (`b3c84e8314cbbd454ab0b8e6f236a76602cdfb86`). O layout dos hubs usa a disponibilidade por marketplace e perfil. Garimpo e Estúdio continuam em prévia. Nenhum acesso comercial foi liberado.

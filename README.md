@@ -1,5 +1,7 @@
 # Luminar Platform
 
+[Garimpo Shopee](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app/affiliate/shopee/garimpo) · consulta interna à API oficial disponível na prévia protegida da PR #23. Consulte [o estado da integração](docs/DEVELOPMENT_STATUS.md) antes de habilitar o fluxo comercial.
+
 ## Integração em desenvolvimento — integration/shopee-workspaces
 
 Esta branch reúne as PRs [#20](https://github.com/conexaworld-cyber/luminar-platform/pull/20) (`759641d520cee884e53ad948dc2fc71a62fcfae9`) e [#22](https://github.com/conexaworld-cyber/luminar-platform/pull/22) (`b3c84e8314cbbd454ab0b8e6f236a76602cdfb86`). O layout dos hubs usa a disponibilidade por marketplace e perfil. Garimpo e Estúdio continuam em prévia. Nenhum acesso comercial foi liberado.
