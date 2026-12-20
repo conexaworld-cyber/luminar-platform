@@ -1,5 +1,7 @@
 # Open Design — Estúdio de Conteúdo (Luminar Afiliado)
 
+**Incremento 20/12/2026:** o Garimpo encaminha somente o nome público do produto, limitado a 100 caracteres, para o campo editável. O benefício continua manual; o briefing não chama modelos nem reserva créditos.
+
 **Status:** estrutura inicial de interface e fluxo conceitual no branch. Não há geração real de mídia, chamadas a modelos ou consumo de créditos.
 
 ## Objetivo
