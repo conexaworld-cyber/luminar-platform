@@ -1,5 +1,37 @@
 # Estado do desenvolvimento
 
+## Current operational snapshot — 2026-12-19
+
+> Esta é a seção operacional vigente. Entradas mais antigas abaixo são histórico e podem descrever estados anteriores; não as use como estado atual sem verificar o commit/CI.
+
+- Repositório: conexaworld-cyber/luminar-platform.
+- PR ativa: [#22 — home pública e visões gerais dos hubs](https://github.com/conexaworld-cyber/luminar-platform/pull/22).
+- Branch: feat/premium-home-experience.
+- HEAD verificado: 242c86eac76cea1f63824e6fd765606684a8c571.
+- PR #22 permanece aberta, não mesclada e sem deploy deste incremento.
+- Quality [#50564507427](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507427) passou: npm ci, TypeScript, ESLint, unit tests, build, Chromium, Playwright E2E e upload de evidências.
+- Database Tests [#50564507387](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507387) passou: Supabase local isolado, CLI 3.6.0, inicialização da stack, reconstrução completa pelas migrações versionadas, pgTAP e encerramento da stack.
+- Nenhum dos dois workflows acessa o Supabase hospedado. O sucesso da CI local não significa que as migrations branch-only foram aplicadas remotamente.
+- A PR contém o refinamento da home pública, overview do Seller/Afiliado, estrutura inicial do Estúdio de Conteúdo Afiliado e melhorias do Catálogo Seller/campos logísticos.
+- O Catálogo Seller já possui server actions para consulta/listagem/criação/edição e detalhes; writes usam RPCs que validam usuário confirmado, aceite legal, membership ativa, role e entitlement Seller dentro da transação. A próxima etapa é provar o caminho autenticado completo via Supabase local e Playwright/integração, incluindo casos negativos.
+- O teste pgTAP do CRUD Seller agora cobre também arquivamento por status, preservando o registro em vez de hard-delete.
+- O Estúdio de Conteúdo Afiliado é apenas estrutura de interface/briefing. Não há geração real de imagem/vídeo, integração de modelo, reserva de créditos ou chamada paga.
+- Shopee Affiliate Open API e Shopee Seller Open Platform são integrações e credenciais distintas. Credenciais Affiliate não provam que Seller OAuth esteja conectado nem que a busca de afiliados esteja liberada. O release gate do Garimpo permanece fechado até validação técnica, comercial e de entitlement.
+- Auth hospedado e aceite legal continuam protegidos por flags desligadas; minutas legais ainda são draft e não aprovadas. Não declarar signup/confirmation live como pronto.
+- A Vercel Preview anteriormente retornou build-rate-limit; não foi feito upgrade. Não iniciar builds/deploys desnecessários.
+- Não foram feitas alterações remotas de Supabase, secrets, variáveis, Auth, migrations hospedadas, merge ou deploy neste incremento.
+
+### Próximas tarefas imediatas
+
+1. Criar fixture/seed exclusivamente local para usuários sintéticos confirmados, documentos legais publicados de teste, acceptances, memberships e entitlements Seller.
+2. Configurar um caminho de teste autenticado que aponte explicitamente para o Supabase local; validar sessão/cookies e garantir que nenhuma variável de teste possa apontar para produção.
+3. Testar listagem e detalhe, criação, edição e arquivamento através das Server Actions/RPCs reais.
+4. Cobrir bloqueios e isolamento: usuário anônimo/não confirmado, legal ausente, membership ausente/suspensa, analyst, entitlement suspenso, cross-workspace, SKU duplicado e input inválido.
+5. Rodar Database Tests e Quality completos no mesmo HEAD; corrigir até ambos verdes.
+6. Só depois da validação, preparar a próxima entrega funcional; não mesclar nem implantar sem autorização.
+
+## Histórico
+
 Atualizado em 2026-12-18.
 
 ## Release atual — PR #11 (2026-12-18)
