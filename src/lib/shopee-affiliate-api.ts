@@ -66,7 +66,8 @@ export type ShopeeAffiliateProductSearchResponse = z.infer<
 export class ShopeeAffiliateApiError extends Error {
   constructor(
     message: string,
-    readonly code?: number | string
+    readonly code?: number | string,
+    readonly stage?: "configuration" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema"
   ) {
     super(message);
     this.name = "ShopeeAffiliateApiError";
@@ -79,7 +80,7 @@ function getCredentials() {
 
   if (!appId || !secret) {
     throw new ShopeeAffiliateApiError(
-      "A integração Shopee Affiliate ainda não está configurada no servidor."
+      "A integração Shopee Affiliate ainda não está configurada no servidor.", undefined, "configuration"
     );
   }
 
@@ -156,18 +157,18 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
     const name = error instanceof Error ? error.name : "";
     if (name === "TimeoutError" || name === "AbortError") {
       throw new ShopeeAffiliateApiError(
-        "A Shopee Affiliate API excedeu o tempo limite da consulta."
+        "A Shopee Affiliate API excedeu o tempo limite da consulta.", undefined, "timeout"
       );
     }
     throw new ShopeeAffiliateApiError(
-      "Não foi possível estabelecer conexão com a Shopee Affiliate API."
+      "Não foi possível estabelecer conexão com a Shopee Affiliate API.", undefined, "network"
     );
   }
 
   if (!response.ok) {
     throw new ShopeeAffiliateApiError(
       "A Shopee Affiliate API respondeu com HTTP " + response.status + ".",
-      response.status
+      response.status, "http"
     );
   }
 
@@ -176,7 +177,7 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
     result = await response.json();
   } catch {
     throw new ShopeeAffiliateApiError(
-      "A Shopee Affiliate API retornou um JSON inválido."
+      "A Shopee Affiliate API retornou um JSON inválido.", undefined, "json"
     );
   }
 
@@ -184,20 +185,20 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
   if (graphqlError) {
     throw new ShopeeAffiliateApiError(
       graphqlError.message,
-      graphqlError.code
+      graphqlError.code, "graphql"
     );
   }
 
   if (!isRecord(result) || !("data" in result)) {
     throw new ShopeeAffiliateApiError(
-      "A Shopee Affiliate API não retornou o campo data."
+      "A Shopee Affiliate API não retornou o campo data.", undefined, "data"
     );
   }
 
   const parsed = dataSchema.safeParse(result.data);
   if (!parsed.success) {
     throw new ShopeeAffiliateApiError(
-      "A resposta da Shopee Affiliate API não corresponde ao contrato esperado."
+      "A resposta da Shopee Affiliate API não corresponde ao contrato esperado.", undefined, "schema"
     );
   }
 

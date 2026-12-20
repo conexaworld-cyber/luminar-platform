@@ -147,4 +147,16 @@ describe("preview-only Shopee Affiliate diagnostic", () => {
       message: expect.any(String), providerCode: null
     });
   });
+  it.each([["schema","formato"], ["graphql","GraphQL"], ["network","conexão"], ["timeout","15 segundos"]])(
+    "reports %s without forwarding private data", async (stage, expected) => {
+      vi.stubEnv("VERCEL_ENV", "preview");
+      const ApiError = (await import("@/lib/shopee-affiliate-api")).ShopeeAffiliateApiError;
+      mocks.searchShopeeAffiliateProducts.mockRejectedValue(Object.assign(new ApiError("private-test"), {stage}));
+      const response = await POST(makeRequest(JSON.stringify({confirm:"RUN_SINGLE_READ_ONLY_SHOPEE_TEST"})));
+      expect(response.status).toBe(502);
+      const body = await response.json();
+      expect(body.message).toContain(expected);
+      expect(JSON.stringify(body)).not.toContain("private-test");
+    }
+  );
 });

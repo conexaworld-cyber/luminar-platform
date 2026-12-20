@@ -6,6 +6,17 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const messages = {
+  configuration: "As credenciais da Shopee estão incompletas neste ambiente.",
+  timeout: "A Shopee não respondeu dentro de 15 segundos.",
+  network: "Não foi possível estabelecer conexão com a Shopee.",
+  http: "A Shopee devolveu um erro HTTP.",
+  json: "A resposta da Shopee não é um JSON válido.",
+  graphql: "A Shopee retornou um erro GraphQL. Confira os campos e as permissões no Open API Explorer.",
+  data: "A resposta GraphQL veio sem o campo data.",
+  schema: "A resposta da Shopee não corresponde ao formato de produtos esperado."
+} as const;
+
 const DIAGNOSTIC_CONFIRMATION = "RUN_SINGLE_READ_ONLY_SHOPEE_TEST";
 
 function jsonResponse(body: Record<string, unknown>, status: number): Response {
@@ -101,7 +112,9 @@ export async function POST(request: Request): Promise<Response> {
     return jsonResponse({
       status: "error",
       elapsedMs: Math.max(0, Date.now() - startedAt),
-      message: "A consulta de diagnóstico não foi concluída. Verifique a configuração e o acesso no Open API Explorer.",
+      message: error instanceof ShopeeAffiliateApiError && error.stage && Object.hasOwn(messages, error.stage)
+        ? messages[error.stage]
+        : "Não foi possível concluir o diagnóstico da Shopee.",
       providerCode
     }, 502);
   }
