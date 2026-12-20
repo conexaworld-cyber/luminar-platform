@@ -255,7 +255,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
           priceMax: "12",
           sales: 3,
           ratingStar: 4.8,
-          commissionRate: "5%",
+          commissionRate: "0.05",
           commission: "0.60",
           sellerCommissionRate: "4%",
           shopeeCommissionRate: "1%",
@@ -280,9 +280,9 @@ describe("Shopee Garimpo release gate and authorization", () => {
       marketplaceId: "shopee",
       hub: "affiliate",
       source: { api: "affiliate", operation: "productOfferV2" },
-      pricing: { currencyCode: null },
-      commission: { currencyCode: null },
-      performance: { ratingScaleMax: null },
+      pricing: { currencyCode: "BRL" },
+      commission: { currencyCode: "BRL",rate:{raw:"0.05",value:5} },
+      performance: { ratingScaleMax: null, salesPeriod: null },
       competition: {
         affiliatePublisherCount: null,
         availability: "not_in_current_offer_query"
@@ -307,13 +307,13 @@ describe("Shopee Garimpo release gate and authorization", () => {
           {
             itemId: 1, productName: "Primeiro", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "10", priceMax: "10", priceDiscountRate: "5",
-            sales: 10, ratingStar: 3, commissionRate: "2", commission: "0.20",
+            sales: 10, ratingStar: 3, commissionRate: "0.02", commission: "0.20",
             periodStartTime: null, periodEndTime: null
           },
           {
             itemId: 2, productName: "Segundo", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "20", priceMax: "20", priceDiscountRate: "40",
-            sales: 900, ratingStar: 5, commissionRate: "15", commission: "3.00",
+            sales: 900, ratingStar: 5, commissionRate: "0.15", commission: "3.00",
             periodStartTime: null, periodEndTime: null
           }
         ],
@@ -343,13 +343,13 @@ describe("Shopee Garimpo release gate and authorization", () => {
           {
             itemId: 1, productName: "Oportunidade menor", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "10", priceMax: "10", priceDiscountRate: "5",
-            sales: 10, ratingStar: 3, commissionRate: "2", commission: "0.20",
+            sales: 10, ratingStar: 3, commissionRate: "0.02", commission: "0.20",
             periodStartTime: null, periodEndTime: null
           },
           {
             itemId: 2, productName: "Oportunidade maior", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "20", priceMax: "20", priceDiscountRate: "40",
-            sales: 900, ratingStar: 5, commissionRate: "15", commission: "3.00",
+            sales: 900, ratingStar: 5, commissionRate: "0.15", commission: "3.00",
             periodStartTime: null, periodEndTime: null
           }
         ],

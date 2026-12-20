@@ -197,7 +197,7 @@ function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliate
     const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
       sales,
       ratingStar,
-      commissionRate: normalizedOffer.commission.rate.raw,
+      commissionRate: normalizedOffer.commission.rate.value,
       priceDiscountRate: normalizedOffer.pricing.discountRate.raw
     }) : null;
 
@@ -214,8 +214,8 @@ function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliate
       ratingStar,
       commissionRate: normalizedOffer.commission.rate.raw ?? "",
       commission: normalizedOffer.commission.perSale.raw ?? "",
-      periodStartTime: normalizedOffer.performance.salesPeriod.startRaw,
-      periodEndTime: normalizedOffer.performance.salesPeriod.endRaw,
+      periodStartTime: normalizedOffer.offerPeriod.startRaw,
+      periodEndTime: normalizedOffer.offerPeriod.endRaw,
       opportunityScore: opportunity?.score ?? null,
       opportunityScoreCoverage: opportunity?.coverage ?? 0,
       opportunityScoreConfidence: opportunity?.confidence ?? "insufficient",

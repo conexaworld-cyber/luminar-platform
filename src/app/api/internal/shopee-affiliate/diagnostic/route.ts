@@ -89,7 +89,6 @@ export async function POST(request: Request): Promise<Response> {
       keyword: "fone bluetooth",
       page: 1,
       limit: 1,
-      listType: 0,
       sortType: 5
     });
     const sample = result.productOfferV2.nodes[0];

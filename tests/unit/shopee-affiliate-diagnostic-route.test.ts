@@ -112,7 +112,6 @@ describe("preview-only Shopee Affiliate diagnostic", () => {
       keyword: "fone bluetooth",
       page: 1,
       limit: 1,
-      listType: 0,
       sortType: 5
     });
   });

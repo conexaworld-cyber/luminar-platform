@@ -47,24 +47,34 @@ describe("Shopee Affiliate offer adapter", () => {
     });
     expect(offer.commission.rate.value).toBe(5);
     expect(offer.performance.reportedSales.value).toBe(321);
-    expect(offer.performance.salesPeriod.startAt).toBe(
+    expect(offer.offerPeriod.startAt).toBe(
       new Date(1_765_000_000 * 1000).toISOString()
     );
-    expect(offer.performance.salesPeriod.endAt).toBe(
+    expect(offer.offerPeriod.endAt).toBe(
       new Date(1_765_086_400 * 1000).toISOString()
     );
   });
 
-  it("does not infer BRL currency, rating scale or affiliate competition", () => {
+  it("uses documented local currency while leaving sales window, rating scale and competition unknown", () => {
     const offer = normalizeShopeeAffiliateOffer(product);
 
-    expect(offer.pricing.currencyCode).toBeNull();
-    expect(offer.commission.currencyCode).toBeNull();
+    expect(offer.pricing.currencyCode).toBe("BRL");
+    expect(offer.commission.currencyCode).toBe("BRL");
+    expect(offer.performance.salesPeriod).toBeNull();
     expect(offer.performance.ratingScaleMax).toBeNull();
     expect(offer.competition).toEqual({
       affiliatePublisherCount: null,
       availability: "not_in_current_offer_query"
     });
+  });
+
+  it("converts documented fractional rates to percentage points and preserves raw values", () => {
+    const offer = normalizeShopeeAffiliateOffer({...product,commissionRate:"0.123",sellerCommissionRate:"0.1",shopeeCommissionRate:"0.023",priceDiscountRate:"10"});
+    expect(offer.commission.rate).toMatchObject({raw:"0.123",value:12.3});
+    expect(offer.commission.sellerRate.value).toBe(10);
+    expect(offer.commission.marketplaceRate.value).toBe(2.3);
+    expect(offer.pricing.discountRate.value).toBe(10);
+    expect(normalizeShopeeAffiliateOffer({...product,commissionRate:"5"}).commission.rate.value).toBeNull();
   });
 
   it("rejects unsafe product and affiliate URLs", () => {
@@ -93,16 +103,16 @@ describe("Shopee Affiliate offer adapter", () => {
     expect(offer.commission.rate.value).toBeNull();
   });
 
-  it("keeps unparseable sales period values instead of inventing dates", () => {
+  it("keeps unparseable offer period values instead of inventing dates", () => {
     const offer = normalizeShopeeAffiliateOffer({
       ...product,
       periodStartTime: "unknown",
       periodEndTime: null
     });
 
-    expect(offer.performance.salesPeriod.startRaw).toBe("unknown");
-    expect(offer.performance.salesPeriod.startAt).toBeNull();
-    expect(offer.performance.salesPeriod.endAt).toBeNull();
+    expect(offer.offerPeriod.startRaw).toBe("unknown");
+    expect(offer.offerPeriod.startAt).toBeNull();
+    expect(offer.offerPeriod.endAt).toBeNull();
   });
 
   it("requires a valid observation timestamp", () => {

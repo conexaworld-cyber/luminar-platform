@@ -54,10 +54,11 @@ export async function ShopeeGarimpoPage() {
                 <li>Consulte seu ID de afiliado nas configurações da conta e a disponibilidade de Open API no portal.</li>
                 <li>Quando a conexão individual estiver liberada na Luminar, valide a conta pelo fluxo seguro. Não envie senhas ou chaves da API por mensagens.</li>
               </ol>
-              <a href="https://affiliate.shopee.com.br/dashboard" target="_blank" rel="noopener noreferrer"
+              <a href="https://affiliate.shopee.com.br/open_api" target="_blank" rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-violet-200 px-3 font-semibold text-violet-700 hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600">
-                Abrir portal oficial da Shopee <ArrowUpRight size={16} aria-hidden="true" />
+                Abrir Open API da Shopee <ArrowUpRight size={16} aria-hidden="true" />
               </a>
+              <p className="text-xs text-neutral-600">Se o portal indicar que o acesso está indisponível, <a className="font-semibold text-violet-700 underline focus-visible:outline-2 focus-visible:outline-violet-600" href="https://help.shopee.com.br/portal/webform/bbce78695c364ba18c9cbceb74ec9091" target="_blank" rel="noopener noreferrer">solicite acesso à Shopee</a>.</p>
               <p className="text-xs text-neutral-600">A conexão e a geração de links individuais ainda não estão disponíveis neste ambiente.</p>
             </div>
           </details>

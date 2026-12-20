@@ -18,7 +18,7 @@ const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = 
   insufficient: "insuficiente"
 };
 
-const amount = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const amount = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 });
 
 function displayValue(raw: string, money = false) {
@@ -286,7 +286,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs leading-5 text-neutral-500">Moeda e período de vendas não confirmados. A comparação não representa previsão de ganhos.</p>
+          <p className="mt-2 text-xs leading-5 text-neutral-500">Valores em reais; período de vendas não confirmado. A comparação não representa previsão de ganhos.</p>
         </section>}
       </section>
 
@@ -304,7 +304,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
             <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} ofertas para “{submitted}”</span></h3>
             <span className="text-xs text-neutral-500">Página {page}</span>
           </div>
-          <p className="mb-3 text-xs text-neutral-500">Dados da Shopee às {new Date(products[0].normalizedOffer.fetchedAt).toLocaleTimeString("pt-BR")} · Moeda não informada pela API</p>
+          <p className="mb-3 text-xs text-neutral-500">Dados da Shopee às {new Date(products[0].normalizedOffer.fetchedAt).toLocaleTimeString("pt-BR")} · Valores em reais (API brasileira)</p>
           <div className="mb-4 rounded-xl border border-neutral-200">
             <div className="flex items-center justify-between gap-3 px-4 pt-3">
               <h4 className="text-sm font-semibold text-neutral-900">Filtros da página</h4>
@@ -319,7 +319,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
             <details className="rounded-b-xl border-t border-violet-100 bg-violet-50/60">
               <summary className="cursor-pointer p-4 text-sm font-semibold text-violet-800">Simular rentabilidade</summary>
               <div className="px-4 pb-4">
-                <p className="mb-3 text-xs leading-5 text-neutral-600">Simule uma oferta por vez. Informe todos os custos na mesma moeda da comissão e conte apenas vendas que gerariam comissão para você. Não usamos as vendas da loja para projetar seu resultado.</p>
+                <p className="mb-3 text-xs leading-5 text-neutral-600">Simule uma oferta por vez. Informe todos os custos em reais e conte apenas vendas que gerariam comissão para você. Não usamos as vendas da loja para projetar seu resultado.</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {field("spend")}{field("conversions")}{field("target")}
                 </div>
@@ -360,7 +360,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900 [overflow-wrap:anywhere]">{product.productName}</h4>
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2 text-xs text-neutral-600 tabular-nums">
                     {product.priceMin && <span>Preço <strong className="block text-base text-neutral-900">{displayValue(product.priceMin, true)}{product.priceMax && product.priceMax !== product.priceMin ? " – " + displayValue(product.priceMax, true) : ""}</strong></span>}
-                    {product.commission && <span>Comissão estimada <strong className="block text-base text-emerald-700">{displayValue(product.commission, true)}</strong></span>}
+                    {product.commission && <span>Comissão máxima estimada <strong className="block text-base text-emerald-700">{displayValue(product.commission, true)}</strong></span>}
                     {product.sales !== null && <span>Vendas reportadas <strong className="block text-base text-neutral-900">{product.sales.toLocaleString("pt-BR")}</strong></span>}
                     {product.ratingStar !== null && <span>Avaliação <strong className="block text-base text-neutral-900">{decimal.format(product.ratingStar)}</strong></span>}
                   </div>
@@ -398,9 +398,11 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
                     <div className="mt-2 space-y-1 leading-5">
                       <p>Fonte: Shopee Affiliate Open API · {product.normalizedOffer.source.operation}</p>
                       <p>Consulta realizada: {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
-                      {product.commissionRate && <p>Taxa de comissão na fonte: {displayValue(product.commissionRate)}</p>}
+                      {product.normalizedOffer.commission.rate.value !== null && <p>Taxa máxima de comissão: {decimal.format(product.normalizedOffer.commission.rate.value)}%</p>}
+                      {product.normalizedOffer.offerPeriod.startAt && <p>Início da oferta: {new Date(product.normalizedOffer.offerPeriod.startAt).toLocaleString("pt-BR")}</p>}
+                      {product.normalizedOffer.offerPeriod.endAt && <p>Fim da oferta: {new Date(product.normalizedOffer.offerPeriod.endAt).toLocaleString("pt-BR")}</p>}
                       <p>O período das vendas não foi confirmado. Os valores não representam uma previsão de ganhos.</p>
-                      <p>Moeda e escala da avaliação não foram informadas neste retorno.</p>
+                      <p>A moeda local é BRL. A escala da avaliação não foi explicitada no contrato.</p>
                       <p>Quantidade de afiliados concorrentes não está presente nesta consulta.</p>
                     </div>
                   </details>
@@ -426,7 +428,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
           </div>
         </div>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-neutral-400">A moeda e a janela de vendas não foram confirmadas. Comissões são estimativas.</p>
+      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Valores em reais; a janela de vendas não foi confirmada. Comissões são estimativas.</p>
     </section>
   );
 }

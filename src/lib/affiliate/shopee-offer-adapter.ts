@@ -33,6 +33,16 @@ function providerNumeric(
   };
 }
 
+// Official rate strings use fractions (0.123 = 12.3%). Explicit percent
+// strings are tolerated from older responses, but ambiguous rates fail closed.
+function commissionPercent(value: string | number | null | undefined, sourceField: string, observedAt: string): AffiliateProviderNumericValue {
+  const raw = rawValue(value);
+  const parsed = numericValue(value);
+  const percent = raw?.endsWith("%") === true;
+  const valid = parsed !== null && parsed >= 0 && parsed <= (percent ? 100 : 1);
+  return {raw, value: valid ? Number((percent ? parsed : parsed * 100).toPrecision(15)) : null, sourceField, observedAt};
+}
+
 function safeShopeeUrl(value: string): string | null {
   try {
     const url = new URL(value);
@@ -78,8 +88,8 @@ function timestampToIso(value: string | number | null | undefined): string | nul
 
 /**
  * Converts the Affiliate Open API offer into Luminar's cross-marketplace
- * contract without inventing currencies, competition metrics or measurement
- * windows. Provider values and field paths are retained for traceability.
+ * contract according to the Brazil provider documentation. Never infer sales
+ * windows or competitive publisher counts from offer validity dates. Provider values and field paths are retained for traceability.
  */
 export function normalizeShopeeAffiliateOffer(
   product: ShopeeAffiliateProduct,
@@ -121,20 +131,20 @@ export function normalizeShopeeAffiliateOffer(
         "productOfferV2.nodes.priceDiscountRate",
         observedAt
       ),
-      currencyCode: null
+      currencyCode: "BRL"
     },
     commission: {
-      rate: providerNumeric(
+      rate: commissionPercent(
         product.commissionRate,
         "productOfferV2.nodes.commissionRate",
         observedAt
       ),
-      sellerRate: providerNumeric(
+      sellerRate: commissionPercent(
         product.sellerCommissionRate,
         "productOfferV2.nodes.sellerCommissionRate",
         observedAt
       ),
-      marketplaceRate: providerNumeric(
+      marketplaceRate: commissionPercent(
         product.shopeeCommissionRate,
         "productOfferV2.nodes.shopeeCommissionRate",
         observedAt
@@ -144,7 +154,15 @@ export function normalizeShopeeAffiliateOffer(
         "productOfferV2.nodes.commission",
         observedAt
       ),
-      currencyCode: null
+      currencyCode: "BRL"
+    },
+    offerPeriod: {
+      startAt: timestampToIso(product.periodStartTime),
+      endAt: timestampToIso(product.periodEndTime),
+      startRaw: rawValue(product.periodStartTime),
+      endRaw: rawValue(product.periodEndTime),
+      startSourceField: "productOfferV2.nodes.periodStartTime",
+      endSourceField: "productOfferV2.nodes.periodEndTime"
     },
     performance: {
       reportedSales: providerNumeric(
@@ -152,14 +170,7 @@ export function normalizeShopeeAffiliateOffer(
         "productOfferV2.nodes.sales",
         observedAt
       ),
-      salesPeriod: {
-        startAt: timestampToIso(product.periodStartTime),
-        endAt: timestampToIso(product.periodEndTime),
-        startRaw: rawValue(product.periodStartTime),
-        endRaw: rawValue(product.periodEndTime),
-        startSourceField: "productOfferV2.nodes.periodStartTime",
-        endSourceField: "productOfferV2.nodes.periodEndTime"
-      },
+      salesPeriod: null,
       rating: providerNumeric(
         product.ratingStar,
         "productOfferV2.nodes.ratingStar",

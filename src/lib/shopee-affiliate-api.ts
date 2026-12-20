@@ -10,6 +10,13 @@ const scalarStringSchema = z
   .union([z.string(), z.number().finite()])
   .transform((value) => String(value));
 
+// GraphQL Int64 can be returned as a string. Never convert an already rounded
+// JavaScript number into a different product/shop identity.
+const providerIdSchema = z.union([
+  z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => value.length < 19 || value <= "9223372036854775807"),
+  z.number().refine(value => Number.isSafeInteger(value) && value > 0)
+]).transform(String);
+
 const scalarNumberSchema = z
   .union([z.number().finite(), z.string().trim().min(1)])
   .transform((value) => (typeof value === "number" ? value : Number(value)))
@@ -21,7 +28,7 @@ const periodValueSchema = z
   .optional();
 
 const affiliateProductSchema = z.object({
-  itemId: scalarStringSchema,
+  itemId: providerIdSchema,
   productName: z.string().trim().min(1),
   productLink: z.string(),
   offerLink: z.string(),
@@ -37,7 +44,7 @@ const affiliateProductSchema = z.object({
   sellerCommissionRate: scalarStringSchema.nullable(),
   shopeeCommissionRate: scalarStringSchema.nullable(),
   commission: scalarStringSchema.nullable(),
-  shopId: scalarStringSchema,
+  shopId: providerIdSchema,
   shopName: z.string(),
   shopType: z.union([scalarNumberSchema, z.array(scalarNumberSchema)]).nullable()
 }).passthrough();
@@ -218,9 +225,13 @@ export async function searchShopeeAffiliateProducts(input: {
   keyword: string;
   page?: number;
   limit?: number;
-  listType?: number;
   sortType?: number;
 }): Promise<ShopeeAffiliateProductSearchResponse> {
+  // The official keyword query is incompatible with listType/matchId.
+  // Do not silently accept a legacy caller combining the two modes.
+  if (Object.hasOwn(input, "listType") || Object.hasOwn(input, "matchId")) {
+    throw new ShopeeAffiliateApiError("Busca por palavra-chave não aceita tipo de lista ou matchId.");
+  }
   const keyword = input.keyword.trim();
   if (!keyword || keyword.length > 120) {
     throw new ShopeeAffiliateApiError(
@@ -230,7 +241,6 @@ export async function searchShopeeAffiliateProducts(input: {
 
   const page = input.page ?? 1;
   const limit = input.limit ?? 20;
-  const listType = input.listType ?? 0;
   const sortType = input.sortType ?? 5;
 
   if (!Number.isInteger(page) || page < 1 || page > 10_000) {
@@ -238,9 +248,6 @@ export async function searchShopeeAffiliateProducts(input: {
   }
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
     throw new ShopeeAffiliateApiError("O limite deve estar entre 1 e 50.");
-  }
-  if (![0, 1, 2].includes(listType)) {
-    throw new ShopeeAffiliateApiError("Tipo de lista inválido.");
   }
   if (![1, 2, 3, 4, 5].includes(sortType)) {
     throw new ShopeeAffiliateApiError("Ordenação de busca inválida.");
@@ -250,7 +257,6 @@ export async function searchShopeeAffiliateProducts(input: {
     "{",
     "  productOfferV2(",
     "    keyword: " + JSON.stringify(keyword) + ",",
-    "    listType: " + listType + ",",
     "    sortType: " + sortType + ",",
     "    page: " + page + ",",
     "    limit: " + limit,

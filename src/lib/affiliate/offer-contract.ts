@@ -40,18 +40,19 @@ export type NormalizedAffiliateOffer = {
     min: AffiliateProviderNumericValue;
     max: AffiliateProviderNumericValue;
     discountRate: AffiliateProviderNumericValue;
-    currencyCode: null;
+    currencyCode: "BRL" | null;
   };
   commission: {
     rate: AffiliateProviderNumericValue;
     sellerRate: AffiliateProviderNumericValue;
     marketplaceRate: AffiliateProviderNumericValue;
     perSale: AffiliateProviderNumericValue;
-    currencyCode: null;
+    currencyCode: "BRL" | null;
   };
+  offerPeriod: AffiliateProviderPeriod;
   performance: {
     reportedSales: AffiliateProviderNumericValue;
-    salesPeriod: AffiliateProviderPeriod;
+    salesPeriod: AffiliateProviderPeriod | null;
     rating: AffiliateProviderNumericValue;
     ratingScaleMax: null;
   };

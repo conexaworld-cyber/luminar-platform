@@ -49,10 +49,11 @@ test("Affiliate account preparation opens only official instructions, never asks
   await page.setViewportSize({width:390,height:844});
   await page.goto("/affiliate/shopee/garimpo");
   await page.getByText("Preparar conta de afiliado Shopee",{exact:true}).click();
-  const official=page.getByRole("link",{name:"Abrir portal oficial da Shopee"});
+  const official=page.getByRole("link",{name:"Abrir Open API da Shopee"});
   await expect(official).toBeVisible();
-  await expect(official).toHaveAttribute("href","https://affiliate.shopee.com.br/dashboard");
+  await expect(official).toHaveAttribute("href","https://affiliate.shopee.com.br/open_api");
   await expect(official).toHaveAttribute("rel","noopener noreferrer");
+  await expect(page.getByRole("link",{name:"solicite acesso à Shopee"})).toHaveAttribute("href","https://help.shopee.com.br/portal/webform/bbce78695c364ba18c9cbceb74ec9091");
   await expect(page.getByText(/Não envie senhas ou chaves da API por mensagens/)).toBeVisible();
   await expect(page.locator("input[type=password]")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Gerar link de afiliado"})).toHaveCount(0);

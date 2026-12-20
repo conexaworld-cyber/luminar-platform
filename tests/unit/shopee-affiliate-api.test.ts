@@ -95,7 +95,8 @@ describe("Shopee Affiliate API client", () => {
         expectedSignature
     });
     expect(JSON.parse(body).query).toContain('keyword: "fone bluetooth"');
-    expect(JSON.parse(body).query).toContain("listType: 0");
+    expect(JSON.parse(body).query).not.toContain("listType:");
+    expect(JSON.parse(body).query).not.toContain("matchId:");
     expect(body).not.toContain("test-secret");
     expect(result.productOfferV2.nodes[0].itemId).toBe("123");
     expect(result.productOfferV2.nodes[0].sales).toBe(321);
@@ -114,9 +115,22 @@ describe("Shopee Affiliate API client", () => {
       .rejects.toThrow("limite deve estar");
     await expect(searchShopeeAffiliateProducts({ keyword: "fone", sortType: 6 }))
       .rejects.toThrow("Ordenação de busca inválida");
-    await expect(searchShopeeAffiliateProducts({ keyword: "fone", listType: 3 }))
-      .rejects.toThrow("Tipo de lista inválido");
+    const incompatible = { keyword: "fone", listType: 0 };
+    await expect(searchShopeeAffiliateProducts(incompatible)).rejects.toThrow("não aceita tipo de lista");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves large Int64 IDs given as strings but rejects precision-lost numbers", async () => {
+    configureCredentials();
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(successfulResponse({...validProduct, itemId:"9223372036854775807", shopId:"12345678901234567"}))
+      .mockResolvedValueOnce(successfulResponse({...validProduct, itemId:9007199254740992}))
+      .mockResolvedValueOnce(successfulResponse({...validProduct, shopId:"9223372036854775808"}));
+    vi.stubGlobal("fetch",fetcher);
+    const result = await searchShopeeAffiliateProducts({keyword:"fone"});
+    expect(result.productOfferV2.nodes[0]).toMatchObject({itemId:"9223372036854775807",shopId:"12345678901234567"});
+    await expect(searchShopeeAffiliateProducts({keyword:"fone"})).rejects.toMatchObject({stage:"schema",invalidFields:["itemId"]});
+    await expect(searchShopeeAffiliateProducts({keyword:"fone"})).rejects.toMatchObject({stage:"schema",invalidFields:["shopId"]});
   });
 
   it("rejects HTTP failures without exposing response bodies", async () => {
