@@ -43,6 +43,24 @@ export async function ShopeeGarimpoPage() {
             </div>
             <span className={styles.connectionState}>Aguardando configuração</span>
           </section>}
+          <details className="mt-6 rounded-xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
+            <summary className="cursor-pointer rounded-md text-sm font-semibold text-neutral-800 focus-visible:outline-2 focus-visible:outline-violet-600">
+              Preparar conta de afiliado Shopee
+            </summary>
+            <div className="mt-3 space-y-3 text-sm leading-6 text-neutral-600">
+              <p>Para gerar links com suas próprias comissões, sua conta precisa ter acesso à Open API da Shopee. A busca do Garimpo não concede esse acesso.</p>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>Entre no portal oficial com sua conta de afiliado.</li>
+                <li>Consulte seu ID de afiliado nas configurações da conta e a disponibilidade de Open API no portal.</li>
+                <li>Quando a conexão individual estiver liberada na Luminar, valide a conta pelo fluxo seguro. Não envie senhas ou chaves da API por mensagens.</li>
+              </ol>
+              <a href="https://affiliate.shopee.com.br/dashboard" target="_blank" rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-violet-200 px-3 font-semibold text-violet-700 hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600">
+                Abrir portal oficial da Shopee <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+              <p className="text-xs text-neutral-600">A conexão e a geração de links individuais ainda não estão disponíveis neste ambiente.</p>
+            </div>
+          </details>
           <ShopeeGarimpoSearch released={live} preview={preview} accountFavorites={accountFavorites?.status === "success" ? accountFavorites : undefined} />
           {accountFavorites && <ShopeeAccountFavorites result={accountFavorites} />}
           {!live && <section className={styles.signalsSection} aria-labelledby="signals-title">

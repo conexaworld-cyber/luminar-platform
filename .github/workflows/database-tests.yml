@@ -67,6 +67,13 @@ jobs:
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
           { printf 'begin;\n'; cat supabase/proposals/affiliate_favorites.sql supabase/proposals/affiliate_favorites.test.sql; } > supabase/tests/affiliate_favorites_proposal.generated.test.sql
 
+      - name: Assemble rollback-only verified enrollment proposal test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
+          { printf 'begin;\n'; cat supabase/proposals/shopee_affiliate_enrollment.sql supabase/proposals/shopee_affiliate_enrollment.test.sql; } > supabase/tests/shopee_affiliate_enrollment_proposal.generated.test.sql
+
       - name: Run PostgreSQL tests
         run: supabase test db
 

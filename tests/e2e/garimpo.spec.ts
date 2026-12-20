@@ -44,3 +44,17 @@ test("Studio receives an editable product name without generation", async ({ pag
   await page.goto("/affiliate/studio?produto=um&produto=dois");
   await expect(page.getByLabel("Produto ou oferta")).toHaveValue("");
 });
+
+test("Affiliate account preparation opens only official instructions, never asks for a secret", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/affiliate/shopee/garimpo");
+  await page.getByText("Preparar conta de afiliado Shopee",{exact:true}).click();
+  const official=page.getByRole("link",{name:"Abrir portal oficial da Shopee"});
+  await expect(official).toBeVisible();
+  await expect(official).toHaveAttribute("href","https://affiliate.shopee.com.br/dashboard");
+  await expect(official).toHaveAttribute("rel","noopener noreferrer");
+  await expect(page.getByText(/Não envie senhas ou chaves da API por mensagens/)).toBeVisible();
+  await expect(page.locator("input[type=password]")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Gerar link de afiliado"})).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
