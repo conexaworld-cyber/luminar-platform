@@ -47,7 +47,7 @@ async function account() {
     set local "request.jwt.claim.sub" = '${id}';
     select public.provision_personal_workspace('seller','Seller CI');
     commit;`));
-  return {id,workspace,token:session.access_token};
+  return {id,workspace,credentials,token:session.access_token};
 }
 const a = await account();
 const b = await account();
@@ -83,3 +83,116 @@ assert.equal(await update(a,{title:"Updated"}),id);
 assert.equal(await update(a,{status:"archived"}),id);
 assert.deepEqual(await read(a),[{id,title:"Updated",status:"archived"}]);
 console.log("Seller local Auth + REST passed: two sessions, scoped CRUD, isolation and denied writes.");
+
+import { chromium } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as pause } from "node:timers/promises";
+
+const site = "http://localhost:3000";
+const secret = value("SECRET_KEY");
+assert.ok(secret?.startsWith("sb_secret_"), "missing disposable Supabase secret");
+const appEnv = {
+  ...process.env, NEXT_PUBLIC_SITE_URL:site, NEXT_PUBLIC_SUPABASE_URL:"http://localhost:54321",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:apikey, SUPABASE_SECRET_KEY:secret,
+  LEGAL_CONSENT_SIGNING_SECRET:randomUUID(), LUMINAR_AUTH_ENABLED:"true",
+  LUMINAR_LEGAL_CONSENT_READY:"true", NEXT_TELEMETRY_DISABLED:"1"
+};
+const next = (...args) => spawn(process.execPath, ["node_modules/next/dist/bin/next", ...args],
+  {env:appEnv, stdio:"ignore"});
+assert.equal((await once(next("build"),"exit"))[0],0,"Local Auth build failed");
+const server = next("start","-H","127.0.0.1");
+let browser;
+let step = "startup";
+try {
+  for (let i=0;i<60;i++) {
+    if (server.exitCode !== null) throw Error();
+    if (await fetch(site+"/login").then(r=>r.ok).catch(()=>false)) break;
+    await pause(500);
+  }
+  browser = await chromium.launch();
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  const submit = () => page.locator('form button[type="submit"]:visible').last().click();
+  const login = async password => {
+    await page.goto(site+"/login");
+    await page.locator("#email").fill(a.credentials.email);
+    await page.locator("#password").fill(password);
+    await submit();
+    await page.waitForURL(site+"/seller");
+  };
+  step="anonymous redirect";
+  await page.goto(site+"/seller/products");
+  await page.waitForURL(/\/login/);
+  step="login";
+  await login(a.credentials.password);
+  step="catalog";
+  await page.goto(site+"/seller/products");
+  await page.getByText("Updated",{exact:true}).first().waitFor();
+  const button = name => page.getByRole("button",{name,exact:true});
+  await button("Novo produto").click();
+  const title = page.getByLabel("Nome do produto *");
+  const row = name => page.locator("li").filter({hasText:name});
+  step="create";
+  await title.fill("Browser Seller");
+  await page.getByLabel("SKU",{exact:true}).fill("UI-01");
+  await button("Cadastrar produto").click();
+  await row("Browser Seller").waitFor();
+  step="edit";
+  await row("Browser Seller").getByText("Editar",{exact:true}).click();
+  await title.fill("Browser Updated");
+  await button("Salvar alterações").click();
+  await row("Browser Updated").waitFor();
+  step="archive";
+  await row("Browser Updated").getByText("Editar",{exact:true}).click();
+  await page.locator('select:has(option[value="archived"])').selectOption("archived");
+  await button("Salvar alterações").click();
+  const archived = row("Browser Updated").getByText("Arquivado",{exact:true});
+  await archived.waitFor();
+  await page.reload();
+  await archived.waitFor();
+  console.log("Seller Chromium passed: anonymous redirect, login, create, edit, archive and reload");
+  step="recovery request";
+  await context.clearCookies();
+  await page.goto(site+"/forgot-password");
+  await page.locator("#email").fill(a.credentials.email);
+  await submit();
+  await page.getByText(/Se existir uma conta/).first().waitFor();
+  step="local mailbox";
+  const mailbox = async path => (await fetch("http://127.0.0.1:54324/api/v1/"+path,{redirect:"error"})).json();
+  let link;
+  for(let i=0;i<20&&!link;i++){
+    const list=await mailbox("messages");
+    const msg=list.messages.find(m=>m.To.some(t=>t.Address===a.credentials.email));
+    if(msg){
+      const html=(await mailbox("message/"+encodeURIComponent(msg.ID))).HTML;
+      link=html.match(/href="(http:\/\/localhost:3000\/auth\/email-link\?[^"]+)"/)?.[1].replaceAll("&amp;","&");
+    }
+    if(!link) await pause(500);
+  }
+  if(!link) throw Error();
+  step="scanner-safe recovery";
+  await page.goto(link);
+  await page.reload();
+  await submit();
+  await page.waitForURL(site+"/update-password");
+  step="change password";
+  const changed=randomUUID()+"Aa1!";
+  await page.locator("#new-password").fill(changed);
+  await page.locator("#confirm-new-password").fill(changed);
+  await submit();
+  await page.waitForURL(site+"/login");
+  step="reject replay";
+  await page.goto(link);
+  await submit();
+  await page.waitForURL(/forgot-password\?status=expired/);
+  step="new login";
+  await login(changed);
+  console.log("Local recovery passed: mailbox, repeated GET, explicit POST, password change, rejected replay, fresh login");
+} catch {
+  throw new Error("Local Chromium failed at "+step);
+} finally {
+  await browser?.close();
+  server.kill();
+}
