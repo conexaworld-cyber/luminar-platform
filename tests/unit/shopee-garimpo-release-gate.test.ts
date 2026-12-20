@@ -54,6 +54,7 @@ type Membership = {
 
 type WorkspaceOptions = {
   memberships?: Membership[];
+  inactive?: boolean;
   selectedWorkspaceId?: string | null;
 };
 
@@ -78,7 +79,10 @@ function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}
     return selectedWorkspaceId ? { value: selectedWorkspaceId } : undefined;
   });
   mocks.from.mockImplementation((table: string) => {
-    const data = (table === "user_legal_acceptances" ? acceptances : memberships) as Array<Record<string, unknown>>;
+    const data = (table === "user_legal_acceptances" ? acceptances :
+      table === "workspace_hub_entitlements" ? (options.inactive ? [] : [{
+        workspace_id: "workspace-1", hub_key: "affiliate", status: "active", plan_code: "test"
+      }]) : memberships) as Array<Record<string, unknown>>;
     const filters: Array<{
       column: string;
       operator: "eq" | "in";
@@ -152,7 +156,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
     expect(result).toEqual({
       status: "error",
-      message: "Você não tem permissão para executar ações que consomem créditos neste workspace."
+      message: "Você não tem permissão para pesquisar neste workspace."
     });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
@@ -169,7 +173,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
     expect(result).toEqual({
       status: "error",
-      message: "Você não tem permissão para executar ações que consomem créditos neste workspace."
+      message: "Você não tem permissão para pesquisar neste workspace."
     });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
@@ -183,7 +187,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
     expect(result).toEqual({
       status: "error",
-      message: "Você não tem permissão para executar ações que consomem créditos neste workspace."
+      message: "Você não tem permissão para pesquisar neste workspace."
     });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
@@ -209,28 +213,20 @@ describe("Shopee Garimpo release gate and authorization", () => {
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
   });
 
-  it("fails closed before consuming rate limits when the server-only settlement client is unavailable", async () => {
+  it("blocks inactive plans before any API call", async () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
-    prepareAuthorizedWorkspace("member");
-    mocks.createSupabaseAdminClient.mockReturnValue(null);
-
-    const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
-
-    expect(result).toEqual({
-      status: "error",
-      message: "A confirmação segura do consumo está indisponível. Nenhuma busca foi iniciada."
-    });
+    prepareAuthorizedWorkspace("member", {inactive:true});
+    expect((await searchShopeeGarimpo({keyword:"fone"})).status).toBe("error");
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
   });
 
-  it("settles a successful Shopee search through the server-only RPC", async () => {
+  it("searches with no wallet or settlement credentials", async () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
     prepareAuthorizedWorkspace("member");
-    const reservationId = "62000000-0000-4000-8000-000000000061";
+    mocks.createSupabaseAdminClient.mockReturnValue(null);
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
-      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
       return { data: null, error: { message: "Unexpected user RPC" } };
     });
     mocks.searchShopeeAffiliateProducts.mockResolvedValue({
@@ -276,22 +272,17 @@ describe("Shopee Garimpo release gate and authorization", () => {
         availability: "not_in_current_offer_query"
       }
     });
-    expect(mocks.adminRpc).toHaveBeenCalledWith("settle_hub_action_credit_reservation", {
-      p_reservation_id: reservationId,
-      p_workspace_id: "workspace-1",
-      p_hub_key: "affiliate",
-      p_action: "capture"
-    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
   });
 
 
   it("keeps provider order and hides score data until the separate score gate is released", async () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
     prepareAuthorizedWorkspace("member");
-    const reservationId = "62000000-0000-4000-8000-000000000063";
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
-      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
       return { data: null, error: { message: "Unexpected user RPC" } };
     });
     mocks.searchShopeeAffiliateProducts.mockResolvedValue({
@@ -326,10 +317,8 @@ describe("Shopee Garimpo release gate and authorization", () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
     vi.stubEnv("LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED", "true");
     prepareAuthorizedWorkspace("member");
-    const reservationId = "62000000-0000-4000-8000-000000000064";
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
-      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
       return { data: null, error: { message: "Unexpected user RPC" } };
     });
     mocks.searchShopeeAffiliateProducts.mockResolvedValue({
@@ -363,13 +352,11 @@ describe("Shopee Garimpo release gate and authorization", () => {
     expect(result.products[0].opportunityScoreReasons.length).toBeGreaterThan(0);
   });
 
-  it("releases a failed provider reservation through the server-only RPC", async () => {
+  it("never touches credits when the provider fails", async () => {
     vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
     prepareAuthorizedWorkspace("member");
-    const reservationId = "62000000-0000-4000-8000-000000000062";
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "consume_hub_action_rate_limit") return { data: true, error: null };
-      if (name === "reserve_hub_action_credits") return { data: reservationId, error: null };
       return { data: null, error: { message: "Unexpected user RPC" } };
     });
     mocks.searchShopeeAffiliateProducts.mockRejectedValue(new Error("provider unavailable"));
@@ -377,12 +364,9 @@ describe("Shopee Garimpo release gate and authorization", () => {
     const result = await searchShopeeGarimpo({ keyword: "fone bluetooth" });
 
     expect(result).toMatchObject({ status: "error" });
-    expect(mocks.adminRpc).toHaveBeenCalledWith("settle_hub_action_credit_reservation", {
-      p_reservation_id: reservationId,
-      p_workspace_id: "workspace-1",
-      p_hub_key: "affiliate",
-      p_action: "release"
-    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
   });
 
 });

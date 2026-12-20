@@ -6,7 +6,6 @@ import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
 import {
@@ -96,9 +95,22 @@ async function authorizeAffiliateWorkspace(): Promise<
     const selectedId = workspaceId ?? memberships[0]?.workspace_id;
     const membership = memberships.find((item) => item.workspace_id === selectedId);
     if (!membership || !["owner", "admin", "member"].includes(membership.role)) {
-      return { status: "error", message: "Você não tem permissão para executar ações que consomem créditos neste workspace." };
+      return { status: "error", message: "Você não tem permissão para pesquisar neste workspace." };
     }
 
+    const { data: plans, error: planError } = await client
+      .from("workspace_hub_entitlements")
+      .select("plan_code, starts_at, ends_at")
+      .eq("workspace_id", selectedId)
+      .eq("hub_key", "affiliate")
+      .eq("status", "active");
+    const plan = plans?.[0];
+    const now = Date.now();
+    if (planError || !plan?.plan_code ||
+        (plan.starts_at != null && !(Date.parse(plan.starts_at) <= now)) ||
+        (plan.ends_at != null && !(Date.parse(plan.ends_at) > now))) {
+      return { status: "error", message: "O acesso ao hub Afiliado não está ativo neste workspace." };
+    }
     return { status: "ready", workspaceId: selectedId, client };
   } catch {
     return { status: "error", message: "Não foi possível validar sua autorização." };
@@ -120,14 +132,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const access = await authorizeAffiliateWorkspace();
   if (access.status !== "ready") return access;
 
-  // Settlement changes the workspace ledger and must use a server-only credential.
-  // Resolve it before rate limiting/reservation so missing admin configuration
-  // cannot start a provider operation that the application cannot settle.
-  const settlementClient = createSupabaseAdminClient();
-  if (!settlementClient) {
-    return { status: "error", message: "A confirmação segura do consumo está indisponível. Nenhuma busca foi iniciada." };
-  }
-
+  // Search is rate-limited independently of any wallet or credit price.
   const requestId = randomUUID();
   const { data: rateAllowed, error: rateLimitError } = await access.client.rpc(
     "consume_hub_action_rate_limit",
@@ -147,22 +152,6 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
-  const { data: reservationId, error: reservationError } = await access.client.rpc(
-    "reserve_hub_action_credits",
-    {
-      p_workspace_id: access.workspaceId,
-      p_hub_key: "affiliate",
-      p_action_key: "affiliate.shopee.garimpo.search",
-      p_idempotency_key: requestId
-    }
-  );
-  if (reservationError || !reservationId) {
-    return {
-      status: "error",
-      message: "A busca ainda não está liberada para este workspace. Verifique o plano e a disponibilidade de créditos."
-    };
-  }
-
   let response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>;
   try {
     response = await searchShopeeAffiliateProducts({
@@ -171,38 +160,12 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       limit: 20
     });
   } catch (error) {
-    // A provider failure releases the reservation. If release itself fails,
-    // the reservation remains visible for reconciliation instead of being lost.
-    await settlementClient.rpc("settle_hub_action_credit_reservation", {
-      p_reservation_id: reservationId,
-      p_workspace_id: access.workspaceId,
-      p_hub_key: "affiliate",
-      p_action: "release"
-    });
     const message = error instanceof Error ? error.message : "";
     return {
       status: "error",
       message: message.includes("não está configurada")
         ? "A conexão oficial da Shopee ainda não está configurada no servidor."
         : "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes."
-    };
-  }
-
-  const { error: settlementError } = await settlementClient.rpc(
-    "settle_hub_action_credit_reservation",
-    {
-      p_reservation_id: reservationId,
-      p_workspace_id: access.workspaceId,
-      p_hub_key: "affiliate",
-      p_action: "capture"
-    }
-  );
-  if (settlementError) {
-    // Do not release a successful provider operation after a capture failure:
-    // leave it reserved for an auditable reconciliation.
-    return {
-      status: "error",
-      message: "A consulta foi processada, mas a confirmação do consumo está pendente. Tente novamente mais tarde."
     };
   }
 

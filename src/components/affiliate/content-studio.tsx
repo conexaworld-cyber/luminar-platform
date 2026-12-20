@@ -73,7 +73,7 @@ export function AffiliateContentStudio() {
             <span className={styles.noticeIcon}><ShieldCheck size={18} aria-hidden="true" /></span>
             <div>
               <strong>Planejamento disponível · geração em preparação</strong>
-              <p>Esta etapa organiza o briefing no navegador. Nenhuma imagem ou vídeo será gerado, nenhum conteúdo será publicado e nenhum crédito será consumido.</p>
+              <p>Somente gerar imagens e vídeos para afiliados da Shopee usa créditos. Esta etapa organiza o briefing no navegador. Nenhuma imagem ou vídeo será gerado, nenhum conteúdo será publicado e nenhum crédito será consumido.</p>
             </div>
           </section>
 

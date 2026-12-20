@@ -37,6 +37,10 @@ Do not claim a skill was used unless the active agent runtime confirms it. If a 
 - Never copy a reference's brand, subject, copy, palette, typography, layout, assets, or URLs unless the user explicitly requests that. When a reference is supplied for a specific technique, transfer only that requested technique.
 - Preserve Luminar's independent brand decisions, product requirements, truthful data, accessibility, and security.
 
+## Credit policy
+
+Only Shopee Affiliate image and video generation may consume credits. All Seller actions, all other marketplaces in either hub and every other Shopee Affiliate action (including Garimpo, pagination and briefing) must work without a wallet, balance, price or reservation. Keep authorization, plan checks and rate limits independent. This supersedes earlier credit examples.
+
 ## Engineering guardrails
 
 - Preserve the project's existing stack and dependencies. Check before importing or adding a new library.

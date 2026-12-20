@@ -107,7 +107,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
       <div className="mb-4">
         <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
         <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">Encontre produtos na Shopee</h2>
-        <p className="mt-1 text-sm leading-6 text-neutral-500">{preview ? "Consulta interna à API oficial, sem consumo de créditos. Até 12 ofertas por página." : "A consulta só acontece após validar sua sessão e seu workspace."}</p>
+        <p className="mt-1 text-sm leading-6 text-neutral-500">{preview ? "Consulta interna à API oficial, sem consumo de créditos. Até 12 ofertas por página." : "Pesquisar e mudar de página não consome créditos. Os limites de consultas do workspace continuam valendo."}</p>
       </div>
       <form onSubmit={(event) => runSearch(1, event)} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="shopee-garimpo-keyword">Nome do produto</label>
