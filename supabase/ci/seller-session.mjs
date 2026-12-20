@@ -142,7 +142,12 @@ try {
   await page.locator("#privacy-acknowledged").check();
   await submit();
   step="registration submit";
-  await page.waitForURL(/email-confirmation\?requested=1/);
+  await page.waitForURL(/email-confirmation\?requested=1/).catch(async () => {
+    const body=await page.locator("body").innerText();
+    const known=["documentos legais vigentes","Confira os dados","Tente novamente","Prévia validada","aceitar os Termos","Informe um e-mail"];
+    step+=" "+(known.find(x=>body.includes(x)) || "unexpected response");
+    throw Error();
+  });
   step="signup mailbox";
   const mail = async path => (await fetch("http://127.0.0.1:54324/api/v1/"+path,{redirect:"error"})).json();
   let confirmationLink;
