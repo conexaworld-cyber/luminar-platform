@@ -145,10 +145,12 @@ function MobileNavigation({
 export function WorkspaceShell({
   hub,
   activeItem = "overview",
+  liveGarimpo = false,
   children
 }: {
   hub: HubId;
   activeItem?: string;
+  liveGarimpo?: boolean;
   children: ReactNode;
 }) {
   const hubLabel = hub === "seller" ? "Luminar Seller" : "Luminar Afiliado";
@@ -175,10 +177,10 @@ export function WorkspaceShell({
           <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-violet-900">
               <span className="size-1.5 rounded-full bg-violet-500" aria-hidden="true" />
-              Ambiente em preparação
+              {liveGarimpo ? "Garimpo Shopee" : "Ambiente em preparação"}
             </div>
             <p className="mt-1.5 text-xs leading-5 text-violet-800/80">
-              Os dados reais serão exibidos após a conexão autorizada das fontes.
+              {liveGarimpo ? "Ofertas da API oficial. Os resultados podem mudar entre consultas." : "Os dados reais serão exibidos após a conexão autorizada das fontes."}
             </p>
           </div>
           <Link href="/privacy" className="mt-3 flex min-h-10 items-center justify-between rounded-lg px-3 text-sm font-medium text-neutral-500 transition-colors hover:bg-neutral-50 hover:text-neutral-900">

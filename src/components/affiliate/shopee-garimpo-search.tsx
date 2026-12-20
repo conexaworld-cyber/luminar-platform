@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
+import { FormEvent, useRef, useState, useTransition } from "react";
 import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
@@ -12,6 +12,14 @@ const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = 
   insufficient: "insuficiente"
 };
 
+const amount = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 });
+
+function displayValue(raw: string, money = false) {
+  if (!/^-?\d+(\.\d+)?$/.test(raw) || !Number.isFinite(Number(raw))) return raw;
+  return (money ? amount : decimal).format(Number(raw));
+}
+
 export function ShopeeGarimpoSearch({ released, preview = false }: { released: boolean; preview?: boolean }) {
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
@@ -21,6 +29,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
+  const results = useRef<HTMLDivElement>(null);
   const [submitted, setSubmitted] = useState("");
   const [order, setOrder] = useState("source");
   const [rated, setRated] = useState(false);
@@ -55,6 +64,12 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
         setError(result.message);
         return;
       }
+      if (!result.products.length && nextPage > 1 && normalized === submitted) {
+        setHasNextPage(false);
+        setError("A Shopee não retornou mais ofertas. Mantivemos a página anterior.");
+        return;
+      }
+      if (!event) requestAnimationFrame(() => results.current?.scrollIntoView({ block: "start" }));
       setSubmitted(normalized);
       setProducts(result.products);
       setPage(result.page);
@@ -118,14 +133,15 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
       )}
 
       {products.length > 0 && (
-        <div className="mt-6">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-neutral-800"><span aria-live="polite">{visible.length} de {products.length} ofertas para “{submitted}”</span></h3>
+        <div ref={results} className="mt-6 scroll-mt-24" aria-busy={isPending}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 break-words">
+            <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} ofertas para “{submitted}”</span></h3>
             <span className="text-xs text-neutral-500">Página {page}</span>
           </div>
+          <p className="mb-3 text-xs text-neutral-500">Dados da Shopee às {new Date(products[0].normalizedOffer.fetchedAt).toLocaleTimeString("pt-BR")} · Moeda não informada pela API</p>
           <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-neutral-700">
-            <label>Ordenar nesta página
-              <select className="ml-2 rounded-lg border border-neutral-200 bg-white p-2" value={order} onChange={e => setOrder(e.target.value)}>
+            <label className="flex flex-wrap items-center gap-2">Ordenar nesta página
+              <select className="max-w-full rounded-lg border border-neutral-200 bg-white p-2" value={order} onChange={e => setOrder(e.target.value)}>
                 <option value="source">Ordem original</option>
                 <option value="sales">Mais vendidos</option>
                 <option value="price">Menor preço</option>
@@ -137,7 +153,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
           {!visible.length && <p className="mb-4 text-sm text-neutral-600">Nenhuma oferta com essa avaliação nesta página. Desmarque o filtro ou mude de página.</p>}
           <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
             {visible.map((product, index) => (
-              <article key={[product.itemId, product.normalizedOffer.shop.externalId, index].join("-")} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <article key={[product.itemId, product.normalizedOffer.shop.externalId, index].join("-")} className="flex flex-col gap-4 p-4 transition-colors hover:bg-violet-50/30 md:flex-row md:items-center md:justify-between">
                 {product.imageUrl && /^https:\/\/(?:[\w-]+\.)*(?:susercontent\.com|shopee\.com\.br|shopee\.io)\//i.test(product.imageUrl) && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img alt="" loading="lazy" referrerPolicy="no-referrer" width={104} height={104} src={product.imageUrl}
@@ -146,23 +162,13 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="mb-1 text-xs font-medium text-violet-700">{product.normalizedOffer.shop.name}</p>
-                  <h4 className="text-sm font-semibold leading-5 text-neutral-900">{product.productName}</h4>
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
-                    {product.priceMin && <span>Preço informado (moeda não fornecida): {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
-                    {product.sales !== null && <span>Vendas reportadas: {product.sales.toLocaleString("pt-BR")}</span>}
-                    {product.normalizedOffer.performance.salesPeriod.startAt && product.normalizedOffer.performance.salesPeriod.endAt && <span>Intervalo reportado: {new Date(product.normalizedOffer.performance.salesPeriod.startAt).toLocaleDateString("pt-BR")} – {new Date(product.normalizedOffer.performance.salesPeriod.endAt).toLocaleDateString("pt-BR")}</span>}
-                    {product.ratingStar !== null && <span>Avaliação: {product.ratingStar}</span>}
+                  <h4 className="text-sm font-semibold leading-5 text-neutral-900 [overflow-wrap:anywhere]">{product.productName}</h4>
+                  <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2 text-xs text-neutral-600 tabular-nums">
+                    {product.priceMin && <span>Preço <strong className="block text-base text-neutral-900">{displayValue(product.priceMin, true)}{product.priceMax && product.priceMax !== product.priceMin ? " – " + displayValue(product.priceMax, true) : ""}</strong></span>}
+                    {product.commission && <span>Comissão estimada <strong className="block text-base text-emerald-700">{displayValue(product.commission, true)}</strong></span>}
+                    {product.sales !== null && <span>Vendas reportadas <strong className="block text-base text-neutral-900">{product.sales.toLocaleString("pt-BR")}</strong></span>}
+                    {product.ratingStar !== null && <span>Avaliação <strong className="block text-base text-neutral-900">{decimal.format(product.ratingStar)}</strong></span>}
                   </div>
-                  {product.commissionRate && (
-                    <p className="mt-2 text-xs font-medium text-emerald-700">
-                      Taxa de comissão reportada: {product.commissionRate}
-                    </p>
-                  )}
-                  {product.commission && (
-                    <p className="mt-1 text-xs font-medium text-emerald-700">
-                      Comissão estimada pela fonte (moeda não fornecida): {product.commission}
-                    </p>
-                  )}
                   {product.opportunityScore !== null && (
                     <div className="mt-3 rounded-lg border border-violet-100 bg-violet-50/60 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -195,6 +201,8 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
                     <div className="mt-2 space-y-1 leading-5">
                       <p>Fonte: Shopee Affiliate Open API · {product.normalizedOffer.source.operation}</p>
                       <p>Consulta realizada: {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
+                      {product.commissionRate && <p>Taxa de comissão na fonte: {displayValue(product.commissionRate)}</p>}
+                      <p>O período das vendas não foi confirmado. Os valores não representam uma previsão de ganhos.</p>
                       <p>Moeda e escala da avaliação não foram informadas neste retorno.</p>
                       <p>Quantidade de afiliados concorrentes não está presente nesta consulta.</p>
                     </div>
@@ -221,7 +229,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
           </div>
         </div>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Os valores são exibidos conforme retornados pela Shopee. A pontuação é experimental, depende de uma liberação separada e não estima concorrência entre afiliados.</p>
+      <p className="mt-4 text-[11px] leading-5 text-neutral-400">A moeda e a janela de vendas não foram confirmadas. Comissões são estimativas.</p>
     </section>
   );
 }

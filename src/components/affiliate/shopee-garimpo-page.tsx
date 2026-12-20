@@ -15,7 +15,7 @@ export async function ShopeeGarimpoPage() {
   const preview = await canPreviewGarimpo();
   const live = preview || process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true";
   return (
-    <WorkspaceShell hub="affiliate" activeItem="garimpo">
+    <WorkspaceShell hub="affiliate" activeItem="garimpo" liveGarimpo={live}>
       <main className={styles.page}>
         <div className={styles.content}>
           <nav className="mb-6 flex items-center gap-2 text-xs text-neutral-400" aria-label="Navegação estrutural">
