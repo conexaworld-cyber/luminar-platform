@@ -1,5 +1,6 @@
 "use client";
 
+import { blankCriteria, matchesOffer, parseCriteria, simulate, type Criteria } from "@/lib/affiliate/garimpo-analysis";
 import { FormEvent, useRef, useState, useTransition } from "react";
 import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
@@ -20,6 +21,12 @@ function displayValue(raw: string, money = false) {
   return (money ? amount : decimal).format(Number(raw));
 }
 
+const labels: Record<keyof Criteria, string> = {
+  minimum: "Preço mínimo", maximum: "Preço máximo", sales: "Vendas mínimas",
+  commission: "Comissão mínima por venda", spend: "Custo total da campanha",
+  conversions: "Vendas previstas por você", target: "Meta de lucro (opcional)"
+};
+
 export function ShopeeGarimpoSearch({ released, preview = false }: { released: boolean; preview?: boolean }) {
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
@@ -37,7 +44,26 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
   const [submitted, setSubmitted] = useState("");
   const [order, setOrder] = useState("source");
   const [rated, setRated] = useState(false);
-  const visible = products.filter((p) => !rated || (p.ratingStar ?? 0) >= 4);
+  const [criteria, setCriteria] = useState(blankCriteria);
+  const [onlyGoals, setOnlyGoals] = useState(false);
+  const analysis = parseCriteria(criteria);
+  const scenario = analysis.scenario;
+  function field(key: keyof Criteria) {
+    return <label key={key} className="flex min-w-0 flex-col justify-end gap-1.5 text-xs font-medium text-neutral-700">
+      {labels[key]}
+      <input inputMode={key === "sales" || key === "conversions" ? "numeric" : "decimal"}
+        value={criteria[key]} placeholder={key === "target" ? "Acima de zero" : "—"} maxLength={14}
+        onChange={e => setCriteria({...criteria, [key]:e.target.value})}
+        className="min-h-11 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-900 tabular-nums focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100" />
+    </label>;
+  }
+  const estimates = new Map(products.map(product => [product, scenario
+    ? simulate(product.normalizedOffer.commission.perSale.value, scenario) : null] as const));
+  const filtered = products.filter(p => (!rated || (p.ratingStar ?? 0) >= 4) &&
+    analysis.values && matchesOffer(p.normalizedOffer.pricing.min.value, p.sales,
+      p.normalizedOffer.commission.perSale.value, analysis.values));
+  const goals = filtered.filter(p => estimates.get(p)?.meetsGoal);
+  const visible = scenario && onlyGoals ? goals : filtered;
   if (order === "sales") visible.sort((a,b) => (b.sales ?? -1) - (a.sales ?? -1));
   if (order === "price") visible.sort((a,b) =>
     (a.normalizedOffer.pricing.min.value ?? Infinity) - (b.normalizedOffer.pricing.min.value ?? Infinity));
@@ -156,6 +182,35 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
             <span className="text-xs text-neutral-500">Página {page}</span>
           </div>
           <p className="mb-3 text-xs text-neutral-500">Dados da Shopee às {new Date(products[0].normalizedOffer.fetchedAt).toLocaleTimeString("pt-BR")} · Moeda não informada pela API</p>
+          <div className="mb-4 rounded-xl border border-neutral-200">
+            <div className="flex items-center justify-between gap-3 px-4 pt-3">
+              <h4 className="text-sm font-semibold text-neutral-900">Filtros da página</h4>
+              <button type="button" className="min-h-9 text-xs font-semibold text-violet-700 hover:underline" onClick={() => {
+                setCriteria(blankCriteria); setOnlyGoals(false); setRated(false); setOrder("source");
+              }}>Limpar tudo</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 p-4 pt-2 lg:grid-cols-4">
+              {field("minimum")}{field("maximum")}{field("sales")}{field("commission")}
+            </div>
+            <p className="px-4 pb-4 text-xs text-neutral-500">A faixa usa o preço inicial de cada oferta. Filtros ativos excluem ofertas sem o dado solicitado.</p>
+            <details className="rounded-b-xl border-t border-violet-100 bg-violet-50/60">
+              <summary className="cursor-pointer p-4 text-sm font-semibold text-violet-800">Simular rentabilidade</summary>
+              <div className="px-4 pb-4">
+                <p className="mb-3 text-xs leading-5 text-neutral-600">Simule uma oferta por vez. Informe todos os custos na mesma moeda da comissão e conte apenas vendas que gerariam comissão para você. Não usamos as vendas da loja para projetar seu resultado.</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {field("spend")}{field("conversions")}{field("target")}
+                </div>
+                <p className="mt-3 text-xs leading-5 text-neutral-600">Resultado = comissão por venda × vendas previstas − custo total. Retorno = resultado ÷ custo. O cálculo usa os valores originais, antes do arredondamento.</p>
+                {analysis.incomplete && <p className="mt-2 text-xs text-violet-800">Preencha custo total e vendas previstas para comparar as ofertas.</p>}
+                {scenario && <label className="mt-3 flex items-center gap-2 text-sm font-medium text-violet-900">
+                  <input type="checkbox" checked={onlyGoals} onChange={e=>setOnlyGoals(e.target.checked)} className="accent-violet-700" />
+                  Mostrar só ofertas com lucro positivo que atingem a meta ({goals.length})
+                </label>}
+              </div>
+            </details>
+          </div>
+          {analysis.error && <p role="alert" className="mb-3 text-sm text-rose-700">{analysis.error}</p>}
+          {scenario && <p role="status" className="mb-4 text-sm text-violet-800">{goals.length} de {filtered.length} ofertas com resultado positivo dentro da meta · Simulação por oferta</p>}
           <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-neutral-700">
             <label className="flex flex-wrap items-center gap-2">Ordenar nesta página
               <select className="max-w-full rounded-lg border border-neutral-200 bg-white p-2" value={order} onChange={e => setOrder(e.target.value)}>
@@ -167,7 +222,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
             </label>
             <label className="flex items-center gap-2"><input type="checkbox" className="accent-violet-700" checked={rated} onChange={e => setRated(e.target.checked)} />Avaliação ≥ 4</label>
           </div>
-          {!visible.length && <p className="mb-4 text-sm text-neutral-600">Nenhuma oferta com essa avaliação nesta página. Desmarque o filtro ou mude de página.</p>}
+          {!analysis.error && !visible.length && <p className="mb-4 text-sm text-neutral-600">Nenhuma oferta atende aos filtros nesta página. Ajuste os critérios ou avance para outra página.</p>}
           <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
             {visible.map((product, index) => (
               <article key={[product.itemId, product.normalizedOffer.shop.externalId, index].join("-")} className="flex flex-col gap-4 p-4 transition-colors hover:bg-violet-50/30 md:flex-row md:items-center md:justify-between">
@@ -186,6 +241,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
                     {product.sales !== null && <span>Vendas reportadas <strong className="block text-base text-neutral-900">{product.sales.toLocaleString("pt-BR")}</strong></span>}
                     {product.ratingStar !== null && <span>Avaliação <strong className="block text-base text-neutral-900">{decimal.format(product.ratingStar)}</strong></span>}
                   </div>
+                  {scenario && <Projection value={estimates.get(product) ?? null} />}
                   {product.opportunityScore !== null && (
                     <div className="mt-3 rounded-lg border border-violet-100 bg-violet-50/60 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -248,5 +304,23 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
       )}
       <p className="mt-4 text-[11px] leading-5 text-neutral-400">A moeda e a janela de vendas não foram confirmadas. Comissões são estimativas.</p>
     </section>
+  );
+}
+
+function Projection({value}: {value: ReturnType<typeof simulate>}) {
+  if (!value) return <p className="mt-3 text-xs text-neutral-600">Sem comissão informada para simular.</p>;
+  return (
+    <div className="mt-4 rounded-xl bg-neutral-50 p-3 text-xs text-neutral-600">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">Simulação</span>
+        {value.meetsGoal && <span className="rounded-full bg-emerald-100 px-2 py-1 font-semibold text-emerald-900">Meta atingida</span>}
+      </div>
+      <dl className="mt-2 grid grid-cols-2 gap-3 tabular-nums xl:grid-cols-4 [&_dd]:break-words [&_dd]:font-semibold">
+        <div><dt>Comissão total</dt><dd>{amount.format(value.revenue)}</dd></div>
+        <div><dt>Resultado</dt><dd className={value.net < 0 ? "text-rose-700" : "text-neutral-900"}>{amount.format(value.net)}</dd></div>
+        <div><dt>Retorno (ROI)</dt><dd>{value.roi === null ? "Sem custo" : decimal.format(value.roi) + "%"}</dd></div>
+        <div><dt>Vendas para cobrir custos</dt><dd>{value.breakEven === null ? "Inviável" : decimal.format(value.breakEven)}</dd></div>
+      </dl>
+    </div>
   );
 }
