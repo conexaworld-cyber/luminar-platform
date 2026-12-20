@@ -31,7 +31,7 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 ## Estado operacional — 2026-12-19
 
 - A PR **#22** está aberta na branch **feat/premium-home-experience**; não foi mesclada.
-- HEAD atual da branch após commits documentais: **66aa603d33d2bafcfe47cf49c692ab014ee5cf5f**. O código funcional foi validado por CI no commit **242c86eac76cea1f63824e6fd765606684a8c571**; os commits posteriores deste conjunto alteram somente documentação.
+- Código funcional validado por CI no commit **242c86eac76cea1f63824e6fd765606684a8c571**. Os commits seguintes nesta PR atualizam documentação e não alteram o código funcional.
 - Home pública e visões gerais dos hubs Seller/Afiliado foram refinadas.
 - A primeira estrutura visual do Estúdio de Conteúdo Afiliado está em /affiliate/studio; não executa geração real nem consome APIs/créditos.
 - O Catálogo Seller possui UI e ações server-side para listar, criar, atualizar e consultar detalhes, com validação Zod, sessão autenticada, workspace, entitlement, aceite legal e RPCs de escrita transacionais. A execução real autenticada ponta a ponta contra Supabase local ainda é a próxima etapa.
