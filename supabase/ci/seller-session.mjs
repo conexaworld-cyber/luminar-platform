@@ -37,8 +37,13 @@ async function request(path, token, data, expected) {
 }
 async function account() {
   const credentials = {email:"seller-" + randomUUID() + "@example.com", password:randomUUID() + "Aa1!"};
-  const created = await request("/auth/v1/signup", null, credentials);
-  fixture(`update auth.users set email_confirmed_at=now() where id='${uuid(created.id ?? created.user?.id)}';`);
+  const adminKey = value("SECRET_KEY");
+  assert.ok(adminKey?.startsWith("sb_secret_"));
+  const fixtureResponse = await fetch(base+"/auth/v1/admin/users", {
+    method:"POST", redirect:"error", headers:{apikey:adminKey,"Content-Type":"application/json"},
+    body:JSON.stringify({...credentials,email_confirm:true})
+  });
+  assert.ok(fixtureResponse.ok,"local fixture creation failed");
   const session = await request("/auth/v1/token?grant_type=password", null, credentials);
   const id = uuid(session.user.id);
   assert.ok(session.access_token && session.user.email_confirmed_at);
@@ -127,13 +132,16 @@ try {
   const signupEmail="registration-"+randomUUID()+"@example.com";
   const password=randomUUID()+"Aa1!";
   await page.goto(site+"/register");
+  step="registration inputs";
   await page.locator("#name").fill("Luminar CI");
   await page.locator("#email").fill(signupEmail);
   await page.locator("#password").fill(password);
   await page.locator("#confirmPassword").fill(password);
+  step="registration checks";
   await page.locator("#terms-accepted").check();
   await page.locator("#privacy-acknowledged").check();
   await submit();
+  step="registration submit";
   await page.waitForURL(/email-confirmation\?requested=1/);
   step="signup mailbox";
   const mail = async path => (await fetch("http://127.0.0.1:54324/api/v1/"+path,{redirect:"error"})).json();
