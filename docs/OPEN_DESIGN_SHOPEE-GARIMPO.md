@@ -1,6 +1,6 @@
 # Open Design — Garimpo de produtos (Afiliado / Shopee)
 
-**Incremento 20/12/2026:** seleção temporária com favoritos e comparação em tabela responsiva, até três ofertas de buscas distintas. Mantém data da consulta, ausência de dados explícita e ações de Estúdio sem créditos. Persistência depende de política de retenção aprovada.
+**Incremento 20/12/2026 (validado com ofertas reais):** seleção temporária com favoritos e comparação em tabela responsiva, até três ofertas de buscas distintas. Mantém data da consulta, ausência de dados explícita e ações de Estúdio sem créditos. Persistência depende de política de retenção aprovada. Em caso de instabilidade 10000 na primeira consulta interna, avisar quando a busca usar uma oferta por página e manter o mesmo tamanho até a próxima busca.
 
 - Status: first responsive UI implemented with the Luminar visual system; marketplace integration pending.
 - Date: 2026-12-16.

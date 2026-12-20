@@ -5,6 +5,16 @@
 - Scope: first product-design and domain slice for the Affiliate hub.
 - Delivery mode: UI and domain foundation; no production integration.
 
+## Próximo incremento — favoritos autenticados (proposta, não liberado)
+
+A seleção atual é temporária. Não habilitar armazenamento persistente antes da revisão do escopo de `marketplace_operational`, das condições de armazenamento/atualização da API Shopee e da política de retenção aplicável.
+
+- Escopo proposto: favorito individual no workspace selecionado; chave marketplace + shop ID + item ID, vinculada ao usuário autenticado e workspace. Não armazenar payload bruto, links atribuídos, credenciais, termos de busca nem snapshots de preços/comissões sem necessidade aprovada.
+- Ao listar, revalidar sessão confirmada, aceite legal vigente, membership ativa e entitlement Affiliate. O usuário poderá remover seus favoritos; sem acesso entre usuários/workspaces, mesmo com IDs conhecidos. Limite inicial de 20 por usuário/workspace e deduplicação por chave composta.
+- Implementação futura: migração e testes em Supabase local isolado; função transacional com autorização revalidada, RLS, grants mínimos e testes de concorrência/limite, isolamento entre contas, remoção e direitos de privacidade. Não usar service role para CRUD comum. O indicador de retenção deve incluir a nova tabela no inventário quando ela existir; o prazo/disposição e evidência de revisão permanecem pendentes, sem inferência jurídica.
+- Dados de oferta consultados novamente pela API somente quando permitido; mostrar indisponibilidade e horário real, sem inventar preço ou comissão. Não gerar link oficial com credencial de outro afiliado. Vincular somente a conta de afiliado autorizada, conforme contrato e escopos confirmados.
+- Nenhuma ação de favoritos, comparação, consulta ou link consome créditos. Abertura comercial e migrações hospedadas ainda dependem das aprovações existentes.
+
 ## 1. Problem and outcome
 
 Afiliados precisam encontrar produtos com potencial de divulgação, priorizando:
