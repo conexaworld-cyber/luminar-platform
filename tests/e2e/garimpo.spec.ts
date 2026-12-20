@@ -32,3 +32,15 @@ test("Shopee Garimpo fits a narrow mobile viewport", async ({ page }) => {
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(hasHorizontalOverflow).toBe(false);
 });
+
+test("Studio receives an editable product name without generation", async ({ page }) => {
+  await page.goto("/affiliate/studio?produto=Fone%20%26%20cabo");
+  const product = page.getByLabel("Produto ou oferta");
+  await expect(product).toHaveValue("Fone & cabo");
+  await product.fill("Fone revisado");
+  await page.getByRole("button", { name: "Organizar briefing" }).click();
+  await expect(page.getByRole("heading", { name: "Fone revisado" })).toBeVisible();
+  await expect(page.getByText(/Nenhuma imagem ou vídeo será gerado/)).toBeVisible();
+  await page.goto("/affiliate/studio?produto=um&produto=dois");
+  await expect(page.getByLabel("Produto ou oferta")).toHaveValue("");
+});

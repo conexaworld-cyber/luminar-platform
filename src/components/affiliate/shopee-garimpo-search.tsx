@@ -2,7 +2,9 @@
 
 import { blankCriteria, matchesOffer, parseCriteria, simulate, type Criteria } from "@/lib/affiliate/garimpo-analysis";
 import { FormEvent, useRef, useState, useTransition } from "react";
-import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { COMPARE_LIMIT, FAVORITE_LIMIT, hasOffer, offerKey, studioHref, studioProductName, toggleOffer } from "@/lib/affiliate/garimpo-selection";
+import { Bookmark, Columns3, PenLine, Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
 type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
@@ -46,6 +48,8 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
   const [rated, setRated] = useState(false);
   const [criteria, setCriteria] = useState(blankCriteria);
   const [onlyGoals, setOnlyGoals] = useState(false);
+  const [favorites, setFavorites] = useState<Product[]>([]);
+  const [comparison, setComparison] = useState<Product[]>([]);
   const analysis = parseCriteria(criteria);
   const scenario = analysis.scenario;
   function field(key: keyof Criteria) {
@@ -69,6 +73,31 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
     (a.normalizedOffer.pricing.min.value ?? Infinity) - (b.normalizedOffer.pricing.min.value ?? Infinity));
   if (order === "commission") visible.sort((a,b) =>
     (b.normalizedOffer.commission.perSale.value ?? -1) - (a.normalizedOffer.commission.perSale.value ?? -1));
+
+  function actions(product: Product, compact = false) {
+    const favorite = hasOffer(favorites, product);
+    const compared = hasOffer(comparison, product);
+    const key = offerKey(product);
+    const button = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-50";
+    const active = " border-violet-300 bg-violet-50 text-violet-800";
+    const inactive = " border-neutral-200 bg-white text-neutral-700 hover:border-violet-300";
+    return <div className="flex flex-wrap gap-2">
+      {!compact && <button type="button" aria-pressed={favorite} aria-label={"Favoritar " + product.productName}
+        disabled={!key || (!favorite && favorites.length >= FAVORITE_LIMIT)}
+        className={button + (favorite ? active : inactive)} onClick={() => setFavorites(items => toggleOffer(items, product, FAVORITE_LIMIT))}>
+        <Bookmark size={15} fill={favorite ? "currentColor" : "none"} aria-hidden="true" />{favorite ? "Favoritado" : "Favoritar"}
+      </button>}
+      <button type="button" aria-pressed={compared} aria-label={"Comparar " + product.productName}
+        disabled={!key || (!compared && comparison.length >= COMPARE_LIMIT)}
+        className={button + (compared ? active : inactive)} onClick={() => setComparison(items => toggleOffer(items, product, COMPARE_LIMIT))}>
+        <Columns3 size={15} aria-hidden="true" />{compared ? "Selecionado" : "Comparar"}
+      </button>
+      {studioProductName(product.productName) && <Link href={studioHref(product.productName)} prefetch={false}
+        className={button + " border-violet-200 bg-white text-violet-700 hover:bg-violet-50"} aria-label={"Enviar " + product.productName + " ao Estúdio"}>
+        <PenLine size={15} aria-hidden="true" /> Estúdio
+      </Link>}
+    </div>;
+  }
 
   function runSearch(nextPage: number, event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -169,6 +198,69 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
         </button>
       </form>
 
+      <section className="mt-5 rounded-xl border border-neutral-200 bg-neutral-50 p-4" aria-labelledby="shortlist-title">
+        <h3 id="shortlist-title" className="text-sm font-semibold text-neutral-900">Minha seleção</h3>
+        <p className="mt-1 text-xs leading-5 text-neutral-600">Guarde até {FAVORITE_LIMIT} ofertas e compare até {COMPARE_LIMIT} de buscas diferentes. A seleção permanece nesta tela e é descartada ao sair ou atualizar. Valores registrados na consulta, sem atualização automática.</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span role="status" className="font-medium text-violet-800">Favoritos: {favorites.length}/{FAVORITE_LIMIT} · Comparação: {comparison.length}/{COMPARE_LIMIT}</span>
+          {(favorites.length > 0 || comparison.length > 0) && <button type="button" className="min-h-11 text-xs font-semibold text-violet-700 hover:underline"
+            onClick={() => { setFavorites([]); setComparison([]); }}>Limpar seleção</button>}
+        </div>
+        {favorites.length > 0 && <details open className="mt-3 rounded-lg border border-neutral-200 bg-white">
+          <summary className="cursor-pointer px-3 py-3 text-sm font-semibold text-neutral-800">Favoritos ({favorites.length})</summary>
+          <ul className="divide-y divide-neutral-100 border-t border-neutral-100">
+            {favorites.map(product => <li key={offerKey(product)} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-neutral-900 [overflow-wrap:anywhere]">{product.productName}</p>
+                <p className="mt-1 text-xs text-neutral-500">{product.normalizedOffer.shop.name || "Loja não informada"} · {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">{actions(product, true)}
+                <button type="button" aria-label={"Remover favorito " + product.productName} className="min-h-11 px-2 text-xs font-semibold text-neutral-600 hover:underline"
+                  onClick={() => setFavorites(items => toggleOffer(items, product, FAVORITE_LIMIT))}>Remover</button>
+              </div>
+            </li>)}
+          </ul>
+        </details>}
+        {comparison.length > 0 && <section className="mt-4 rounded-lg border border-neutral-200 bg-white p-3" aria-labelledby="compare-title">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h4 id="compare-title" className="text-sm font-semibold text-neutral-900">Comparação lado a lado</h4>
+            <button type="button" className="min-h-11 text-xs font-semibold text-violet-700 hover:underline" onClick={() => setComparison([])}>Limpar comparação</button>
+          </div>
+          {comparison.length === 1 && <p className="mb-3 text-xs text-neutral-600">Selecione outra oferta para comparar.</p>}
+          <div role="region" aria-label="Tabela de comparação, role horizontalmente se necessário" tabIndex={0} className="max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-violet-600">
+            <table className="w-full table-fixed border-collapse text-left text-xs text-neutral-700" style={{minWidth: 120 + comparison.length * 180}}>
+              <thead><tr><th scope="col" className="w-[120px] p-2 align-top">Indicador</th>
+                {comparison.map(product => <th key={offerKey(product)} scope="col" className="border-l border-neutral-100 p-2 align-top">
+                  <span className="block [overflow-wrap:anywhere] text-neutral-900">{product.productName}</span>
+                  <button type="button" aria-label={"Remover da comparação " + product.productName} onClick={() => setComparison(items => toggleOffer(items, product, COMPARE_LIMIT))}
+                    className="min-h-11 font-medium text-violet-700 hover:underline">Remover</button>
+                </th>)}
+              </tr></thead>
+              <tbody>
+                {([
+                  ["Loja", (p: Product) => p.normalizedOffer.shop.name || "Não informado"],
+                  ["Preço", (p: Product) => p.priceMin ? displayValue(p.priceMin, true) + (p.priceMax && p.priceMax !== p.priceMin ? " – " + displayValue(p.priceMax, true) : "") : "Não informado"],
+                  ["Comissão estimada", (p: Product) => p.commission ? displayValue(p.commission, true) : "Não informada"],
+                  ["Vendas reportadas", (p: Product) => p.sales === null ? "Não informado" : p.sales.toLocaleString("pt-BR")],
+                  ["Avaliação", (p: Product) => p.ratingStar === null ? "Não informada" : decimal.format(p.ratingStar)],
+                  ["Consulta", (p: Product) => new Date(p.normalizedOffer.fetchedAt).toLocaleString("pt-BR")]
+                ] as const).map(([label, value]) => <tr key={label} className="border-t border-neutral-100">
+                  <th scope="row" className="p-2 font-medium">{label}</th>
+                  {comparison.map(product => <td key={offerKey(product)} className="border-l border-neutral-100 p-2 tabular-nums [overflow-wrap:anywhere]">{value(product)}</td>)}
+                </tr>)}
+                <tr className="border-t border-neutral-100"><th scope="row" className="p-2 font-medium">Criar briefing</th>
+                  {comparison.map(product => <td key={offerKey(product)} className="border-l border-neutral-100 p-2">
+                    {studioProductName(product.productName) && <Link prefetch={false} href={studioHref(product.productName)} aria-label={"Enviar da comparação " + product.productName + " ao Estúdio"}
+                      className="inline-flex min-h-11 items-center font-semibold text-violet-700 hover:underline">Abrir Estúdio</Link>}
+                  </td>)}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-neutral-500">Moeda e período de vendas não confirmados. A comparação não representa previsão de ganhos.</p>
+        </section>}
+      </section>
+
       {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
       {searched && !error && !isPending && products.length === 0 && (
@@ -267,6 +359,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
                       </details>
                     </div>
                   )}
+                  <div className="mt-3">{actions(product)}</div>
                   <details className="mt-3 text-xs text-neutral-500">
                     <summary className="cursor-pointer font-medium text-neutral-600">
                       Origem e limitações dos dados

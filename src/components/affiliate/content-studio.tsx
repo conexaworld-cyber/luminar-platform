@@ -20,8 +20,8 @@ const videoSteps = [
   { time: "6–8s", title: "Chamada para ação", description: "Convide a pessoa a conferir os detalhes pelo seu link de afiliado." }
 ];
 
-export function AffiliateContentStudio() {
-  const [productName, setProductName] = useState("");
+export function AffiliateContentStudio({ initialProductName = "" }: { initialProductName?: string }) {
+  const [productName, setProductName] = useState(initialProductName);
   const [benefit, setBenefit] = useState("");
   const [format, setFormat] = useState<ContentFormat>("video");
   const [channel, setChannel] = useState("TikTok");
@@ -96,6 +96,7 @@ export function AffiliateContentStudio() {
                   maxLength={100}
                   required
                 />
+                {initialProductName && <small>Produto pré-preenchido. Revise o nome e informe o benefício antes de organizar o briefing.</small>}
               </label>
 
               <label className={styles.field}>
