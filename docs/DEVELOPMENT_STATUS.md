@@ -1,5 +1,7 @@
 # Estado do desenvolvimento
 
+Somente a geração de imagens e vídeos do Afiliado Shopee usa créditos. Seller, demais marketplaces e todas as outras operações, inclusive Garimpo e paginação, independem de saldo. A nova migração restringe reservas no banco descartável. Não aplicada no banco hospedado. O preview reutiliza até cinco páginas por 60 segundos. Somente erros HTTP 502, 503 e 504 rápidos e sem Retry-After permitem uma repetição da consulta.
+
 ## Garimpo Shopee · 20/12/2026
 
 A [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) está aberta. O [Garimpo Shopee](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app/affiliate/shopee/garimpo) oferece consulta interna somente na branch de integração em domínio de preview protegido pelo SSO da Vercel. Preservar a proteção do projeto. Para desligar, remover `LUMINAR_GARIMPO_INTERNAL_PREVIEW` da branch e reimplantar o preview. Não há alteração em produção.
@@ -7,7 +9,7 @@ A [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) está 
 - Consulta técnica por palavra-chave à API oficial, até 12 ofertas por página e 50 páginas. Sem gravação em workspace, link com atribuição ou débito de créditos. A proteção contra repetição por instância não substitui o limite de uso comercial.
 - Validação manual na Vercel com fones Bluetooth e cadeiras de escritório. Conferidos imagens, links de produto, ordenação por preço, comissão e vendas, filtro de avaliação e manutenção do termo pesquisado na paginação. Uma recusa GraphQL foi seguida de sucesso ao repetir. Os resultados anteriores ficam visíveis e identificados se a consulta falhar.
 - A ordenação e o filtro se aplicam à página atual. Preservar a distinção entre zero e ausência de dados. Não inferir moeda, janela de vendas ou concorrência com base nos campos atuais.
-- Antes da liberação comercial, validar autorização, plano, limite, reserva e liquidação de créditos com uma sessão aprovada. Manter pontuação experimental desligada até confirmar a semântica dos campos.
+- Antes da liberação comercial, validar autorização, plano e limite de consultas sem carteira com uma sessão aprovada. Manter pontuação experimental desligada até confirmar a semântica dos campos.
 
 Código `9a2ef3319033fef7edcdf8a447bdaf51053ea735` aprovado em [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50647550503) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50647550555).
 

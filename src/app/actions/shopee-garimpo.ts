@@ -254,10 +254,12 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
     const stage = error instanceof ShopeeAffiliateApiError ? error.stage : undefined;
     const fields = error instanceof ShopeeAffiliateApiError && error.invalidFields.length
       ? " (" + error.invalidFields.join(", ") + ")" : "";
+    const code = error instanceof ShopeeAffiliateApiError && /^\d{3,6}$/.test(String(error.code))
+      ? " (código " + error.code + ")" : "";
     const detail = stage === "schema" ? "Formato de oferta inesperado" + fields :
       stage === "timeout" ? "Tempo esgotado" :
-      stage === "graphql" ? "A Shopee recusou a consulta" :
-      stage === "http" ? "Erro HTTP do provedor" :
+      stage === "graphql" ? "A Shopee recusou a consulta" + code :
+      stage === "http" ? "Erro HTTP do provedor" + code :
       stage === "network" ? "Falha de conexão" : "Falha ao consultar a Shopee";
     return { status: "error", message: detail + ". Tente novamente em instantes." };
   }

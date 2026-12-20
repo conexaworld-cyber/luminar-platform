@@ -68,7 +68,8 @@ export class ShopeeAffiliateApiError extends Error {
     message: string,
     readonly code?: number | string,
     readonly stage?: "configuration" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema",
-    readonly invalidFields: string[] = []
+    readonly invalidFields: string[] = [],
+    readonly retryAfterPresent = false
   ) {
     super(message);
     this.name = "ShopeeAffiliateApiError";
@@ -169,7 +170,7 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
   if (!response.ok) {
     throw new ShopeeAffiliateApiError(
       "A Shopee Affiliate API respondeu com HTTP " + response.status + ".",
-      response.status, "http"
+      response.status, "http", [], response.headers.has("retry-after")
     );
   }
 
@@ -276,7 +277,17 @@ export async function searchShopeeAffiliateProducts(input: {
     "}"
   ].join("\n");
 
-  return request(query, productSearchResponseSchema);
+  // One retry for temporary gateway errors on reads only. Do not replay mutations.
+  const started = Date.now();
+  try {
+    return await request(query, productSearchResponseSchema);
+  } catch (error) {
+    if (!(error instanceof ShopeeAffiliateApiError) || error.stage !== "http" ||
+        typeof error.code !== "number" || ![502, 503, 504].includes(error.code) ||
+        error.retryAfterPresent || Date.now() - started > 5000) throw error;
+    await new Promise(resolve => setTimeout(resolve, 650));
+    return request(query, productSearchResponseSchema);
+  }
 }
 
 export async function generateShopeeAffiliateShortLink(input: {

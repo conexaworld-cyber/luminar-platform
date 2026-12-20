@@ -130,6 +130,27 @@ describe("Shopee Affiliate API client", () => {
       .rejects.toMatchObject({ name: "ShopeeAffiliateApiError", code: 503 });
   });
 
+  it("recovers from one temporary gateway failure", async () => {
+    configureCredentials();
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(null, {status:502}))
+      .mockResolvedValueOnce(successfulResponse());
+    vi.stubGlobal("fetch", fetcher);
+    const result = await searchShopeeAffiliateProducts({keyword:"fone"});
+    expect(result.productOfferV2.nodes).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([401,403,429,503])("does not replay refusals or Retry-After (%s)", async status => {
+    configureCredentials();
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, {
+      status, headers: status === 503 ? {"Retry-After":"60"} : {}
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(searchShopeeAffiliateProducts({keyword:"fone"})).rejects.toMatchObject({code:status});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects non-JSON responses", async () => {
     configureCredentials();
     vi.stubGlobal(

@@ -1,5 +1,7 @@
 # Luminar Platform
 
+Somente a geração de imagens e vídeos do Afiliado Shopee usa créditos. Seller, demais marketplaces e todas as outras operações, inclusive Garimpo e paginação, independem de saldo.
+
 [Garimpo Shopee](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app/affiliate/shopee/garimpo) · consulta interna à API oficial disponível na prévia protegida da PR #23. Consulte [o estado da integração](docs/DEVELOPMENT_STATUS.md) antes de habilitar o fluxo comercial.
 
 ## Integração em desenvolvimento — integration/shopee-workspaces

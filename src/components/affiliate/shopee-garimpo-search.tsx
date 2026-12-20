@@ -30,6 +30,10 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
   const [isPending, startTransition] = useTransition();
 
   const results = useRef<HTMLDivElement>(null);
+  // Cache only internal preview pages. Workspace access is always revalidated.
+  const pages = useRef(new Map<number, {
+    at: number; result: Extract<ShopeeGarimpoSearchResult, {status:"success"}>;
+  }>());
   const [submitted, setSubmitted] = useState("");
   const [order, setOrder] = useState("source");
   const [rated, setRated] = useState(false);
@@ -53,7 +57,20 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
       let result: ShopeeGarimpoSearchResult;
       try {
         const search = preview ? previewShopeeOffers : searchShopeeGarimpo;
-        result = await search({ keyword: normalized, page: nextPage });
+        const cached = preview && !event ? pages.current.get(nextPage) : undefined;
+        if (cached && Date.now() - cached.at < 60000) {
+          result = cached.result;
+        } else {
+          result = await search({ keyword: normalized, page: nextPage });
+          if (preview && result.status === "success") {
+            if (event) pages.current.clear();
+            if (pages.current.size >= 5) {
+              const oldest = pages.current.keys().next().value;
+              if (oldest !== undefined) pages.current.delete(oldest);
+            }
+            if (result.products.length) pages.current.set(nextPage, {at: Date.now(), result});
+          }
+        }
       } catch {
         setError("Falha de conexão. Confira a internet e tente novamente.");
         return;
