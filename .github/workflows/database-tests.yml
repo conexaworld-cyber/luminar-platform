@@ -60,6 +60,13 @@ jobs:
       - name: Rebuild local database from committed migrations
         run: supabase db reset
 
+      - name: Assemble rollback-only favorites proposal test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
+          { printf 'begin;\n'; cat supabase/proposals/affiliate_favorites.sql supabase/proposals/affiliate_favorites.test.sql; } > supabase/tests/affiliate_favorites_proposal.generated.test.sql
+
       - name: Run PostgreSQL tests
         run: supabase test db
 
