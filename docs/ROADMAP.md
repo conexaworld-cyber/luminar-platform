@@ -27,7 +27,9 @@
 - [x] Aplicar busca por nome/SKU e filtro de status diretamente na consulta server-side da exportação CSV.
 - [x] Implementar importação CSV Seller com prévia, validação por linha, deduplicação de SKU e gravação atômica/idempotente em lote. Código em produção; migration aplicada; gate de liberação permanece fechado até Auth/legal.
 - [x] Versionar no branch a fundação do modelo canônico, os contratos de entrada e as policies RLS do Catálogo Seller.
-- [ ] Implementar as operações server-side de catálogo e sincronização por APIs oficiais, com testes de contrato por conector.
+- [x] Implementar Server Actions e RPCs transacionais para consulta, criação e edição do Catálogo Seller, com autorização de workspace/entitlement e testes pgTAP locais.
+- [ ] Validar o CRUD completo com sessão Auth real contra Supabase local via integração/E2E; cobrir arquivamento e casos negativos.
+- [ ] Implementar sincronização e operações por APIs oficiais, com testes de contrato por conector.
 
 ## Fase 3 — Identidade e dados
 
@@ -40,7 +42,9 @@
 - [x] Testar em transação o isolamento entre dois usuários e reverter os dados de teste.
 - [x] Versionar as seis migrações aplicadas e criar o teste pgTAP inicial.
 - [x] Aplicar e validar no Supabase hospedado a migration atômica de importação CSV Seller, com RLS, grants mínimos e teste pgTAP.
-- [ ] Revisar e aplicar a migração do Catálogo Seller em banco de desenvolvimento isolado.
+- [x] Reconstruir a stack Supabase local a partir das migrations versionadas e executar pgTAP com sucesso na CI Database Tests #50564507387 (HEAD 242c86e).
+- [ ] Executar testes autenticados HTTP/E2E do CRUD Seller contra Supabase local com fixtures sintéticas e ambiente explicitamente isolado.
+- [ ] Revisar e aprovar qualquer migration Seller para ambiente remoto de desenvolvimento em etapa separada, somente após autorização.
 - [x] Automatizar pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL 17; Database Tests #67–#70 concluídas com sucesso em reconstrução local completa.
 - [ ] Finalizar retenção/exclusão de dados.
 - [ ] Selecionar KMS/secret manager.
@@ -91,3 +95,15 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [ ] Completar e obter aprovação jurídica dos textos.
 - [ ] Publicar versões finais e configurar SMTP/redirects no Supabase.
 - [ ] Provisionar segredos server-only e testar signup real com mailbox.
+
+
+## Estado do incremento atual — 2026-12-19
+
+- [x] Redesenhar home pública e visões gerais Seller/Afiliado (PR #22).
+- [x] Adicionar estrutura visual inicial do Estúdio de Conteúdo Afiliado sem geração real nem consumo de créditos.
+- [x] Melhorar campos do formulário do Catálogo Seller e organização dos campos logísticos.
+- [x] Quality #50564507427 verde no HEAD 242c86e, incluindo Playwright E2E.
+- [x] Database Tests #50564507387 verde no HEAD 242c86e, incluindo rebuild local completo e pgTAP.
+- [ ] Implementar/validar testes autenticados de ponta a ponta do CRUD Seller no Supabase local.
+- [ ] Rever briefs/contratos após cada etapa e manter os estados de release verdadeiros.
+- [ ] Merge e deploy somente após autorização expressa do usuário.
