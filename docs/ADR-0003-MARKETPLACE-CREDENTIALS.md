@@ -5,6 +5,13 @@
 - Supersedes: the initial AWS KMS + Vercel OIDC proposal.
 - Scope: OAuth access/refresh tokens and marketplace API credentials.
 
+## Complemento: atribuição individual Shopee (20/12/2026)
+
+- A credencial global de descoberta serve exclusivamente à busca; nenhum `offerLink` dessa conta pode chegar ao cliente. O link de produto é canônico e sem parâmetros de atribuição.
+- Ações de geração não aceitam URL, usuário, connection ID, credenciais ou sub-IDs do cliente; recebem IDs de produto e workspace como seletor. Workspace pessoal, titularidade, delegação de capability, entitlement e identidade no Vault são revalidados no servidor. Apenas uma conexão elegível é permitida; sem fallback para a conta global.
+- Quota por usuário/workspace, sem créditos. A mutação é única, não segue redirecionamento HTTP e valida o short link de retorno. A confirmação de titularidade/escopo pelo provedor e a configuração de quota ainda precisam ser implementadas e aprovadas. A chamada a um provedor não é transacional com Supabase; o gate permanece local até revisão de revogação/rotação, segurança e teste oficial.
+- Nunca solicitar ou gravar credenciais reais no chat, código, testes ou logs. O contrato e a conta de teste devem ser validados no ambiente protegido antes de qualquer liberação.
+
 ## Context
 
 A Luminar conecta contas externas de Seller e Afiliado. Esses tokens podem permitir leitura e alteração de dados em marketplaces e precisam sobreviver a reinícios, rotação e processamento assíncrono. Guardá-los em colunas normais junto dos metadados de conexão aumenta o impacto de vazamentos por consultas, logs, exports ou APIs. A arquitetura também precisa evitar criar uma cobrança de serviço KMS adicional nesta fase.
