@@ -1,0 +1,76 @@
+# Open Design — Estúdio de Conteúdo (Luminar Afiliado)
+
+**Status:** estrutura inicial de interface e fluxo conceitual no branch. Não há geração real de mídia, chamadas a modelos ou consumo de créditos.
+
+## Objetivo
+
+Ajudar o afiliado a organizar a criação de materiais de divulgação a partir de um produto, sem transformar o processo num painel complexo de configurações técnicas.
+
+## Princípio
+
+O afiliado deve conseguir entender o que será criado, para qual canal e com quais informações antes de qualquer operação que consuma créditos.
+
+## Posição no produto
+
+Luminar Afiliado → Estúdio de Conteúdo → briefing do material → prévia/resultado → biblioteca.
+
+O Estúdio é uma ferramenta do hub Afiliado. Não deve ser confundido com publicação automática ou com uma capacidade oferecida igualmente por todos os marketplaces.
+
+## Estrutura inicial
+
+- Seleção/contexto do produto.
+- Definição do benefício ou mensagem principal.
+- Escolha do formato e canal de divulgação.
+- Briefing textual.
+- Prévia conceitual para vídeo, imagem ou legenda.
+- Explicação clara do que falta antes de gerar ou publicar.
+
+## Contrato de produto a definir antes da geração real
+
+- Entrada: produto, imagem de referência autorizada, texto e instruções do usuário.
+- Saída: tipo de ativo, dimensões, duração, proporção, formato e estado de processamento.
+- Histórico: versão do briefing, modelo utilizado, status, timestamps, custo/consumo e resultado.
+- Créditos: entitlement Afiliado, saldo, reserva atômica, captura em sucesso e estorno em falha/cancelamento.
+- Segurança: validar upload, direitos de uso, limites de tamanho, conteúdo e retenção.
+- Publicação: não publicar nem distribuir automaticamente sem autorização e integração oficial correspondente.
+
+Os parâmetros finais de duração, modelos, preços e créditos precisam ser confirmados antes da implementação de geração. A prévia visual não deve prometer duração ou resultado final que o contrato ainda não garante.
+
+## Direção visual e interação
+
+- Manter o acabamento premium da Luminar, mas priorizar fluxo claro e foco no material.
+- Uma ação primária por etapa.
+- Progressive disclosure para opções avançadas.
+- Mostrar claramente o que é briefing, prévia, geração e publicação.
+- Não exibir saldo ou consumo fictício.
+- Estados de loading, falha, cancelamento e sucesso precisam refletir operações reais.
+- Respeitar teclado, foco, touch, mobile e prefers-reduced-motion.
+
+## Não implementado
+
+- Geração de imagem/vídeo por IA.
+- Integração com provedores/modelos.
+- Biblioteca persistida de mídia.
+- Reserva/captura/estorno de créditos.
+- Upload/armazenamento de arquivos.
+- Publicação em marketplace/social.
+- Automação e workers.
+
+## Próximas etapas
+
+1. Definir contrato de criação e estados do job.
+2. Escolher modelos/provedores com comparação real de qualidade, custo e latência.
+3. Definir limites de upload, moderação, direitos e retenção.
+4. Integrar entitlement e ledger de créditos com operações atômicas.
+5. Criar workers idempotentes, retries e observabilidade.
+6. Implementar geração atrás de feature flag e testes de contrato.
+7. Só então habilitar ações reais de exportação/publicação com consentimento explícito.
+
+## Critérios de aceite
+
+- [x] Rota e estrutura inicial do Estúdio presentes no branch.
+- [x] Interface não afirma que mídia foi gerada nem consome créditos.
+- [ ] Contrato de job e modelo de custos aprovado.
+- [ ] Entitlement e ledger de créditos integrados.
+- [ ] Geração real com testes, moderação e observabilidade.
+- [ ] Exportação/publicação apenas com permissões confirmadas.
