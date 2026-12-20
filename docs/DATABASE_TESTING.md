@@ -64,3 +64,8 @@ Após pgTAP, a CI executa supabase/ci/seller-session.mjs na stack descartável l
 ## Propostas bloqueadas por retenção
 
 A proposta de favoritos Shopee permanece fora de `supabase/migrations`. A CI concatena `supabase/proposals/affiliate_favorites.sql` e o arquivo de teste numa transação pgTAP que termina com rollback. As tabelas e funções não sobrevivem ao teste; nenhuma configuração remota é usada. Antes de uma migração efetiva, revisar retenção/condições Shopee, remoção de memberships (FK RESTRICT provisória), aplicar o gerador CLI no banco local e validar novamente, incluindo chamadas PostgREST concorrentes. Não aplicar a proposta diretamente ao banco hospedado.
+
+
+### Sessões simultâneas e interface dos favoritos
+
+Depois de pgTAP e do CRUD Seller via REST, `supabase/ci/seller-session.mjs` confirma a proposta ainda ausente, aplica o SQL apenas no contêiner local verificado e solicita reload do schema PostgREST. Usa duas contas sintéticas e duas sessões distintas da primeira; verifica concorrência do mesmo ID e 23 gravações simultâneas, limite, isolamento entre membros/workspaces, remoção e ausência de créditos. O mesmo navegador local autenticado testa listagem, reload e remoção. A stack é eliminada pela etapa final `supabase stop --no-backup`, inclusive em falhas. O gate de UI exige contexto CI descartável e loopback, jamais Vercel. Não usar esse script em ambientes hospedados.
