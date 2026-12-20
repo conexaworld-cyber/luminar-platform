@@ -70,6 +70,7 @@ Consulte [task.md](task.md) para o backlog ordenado e [docs/DEVELOPMENT_STATUS.m
 - [Motion & Visual Craft Playbook](docs/OPEN_DESIGN_MOTION_PLAYBOOK.md)
 - [Luminar Core](docs/OPEN_DESIGN_LUMINAR_CORE.md)
 - [Catálogo Seller](docs/OPEN_DESIGN_SELLER_CATALOG.md)
+- [Estúdio de Conteúdo Afiliado](docs/OPEN_DESIGN_AFFILIATE_STUDIO.md)
 - [Garimpo Shopee Afiliado](docs/OPEN_DESIGN_SHOPEE-GARIMPO.md)
 
 ### Planos de funcionalidades e decisões
