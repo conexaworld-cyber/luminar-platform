@@ -48,15 +48,13 @@ Do not claim a skill was used unless the active agent runtime confirms it. If a 
 - Do not merge or deploy without explicit user authorization.
 
 
-## Project handoff — mandatory reading
+## Economical workflow (default)
 
-Before planning or changing the repository, read these in order:
-
-1. docs/PROJECT_BRIEF.md — authoritative product, architecture, security and project context for a new AI/agent.
-2. task.md — current task board, completed work, active gates and ordered next tasks.
-3. docs/DEVELOPMENT_STATUS.md — latest verified operational status and historical notes.
-4. docs/ROADMAP.md — long-term phases and release milestones.
-5. The relevant feature brief, plan and ADR linked from the project brief.
+- Start each module or fresh conversation with these instructions and the latest checkpoint in task.md. Confirm the branch, PR and head once. Reuse verified results for unchanged work unless a dependency, regression, risk or user request warrants another check.
+- Read only relevant files and sections. Consult docs/PROJECT_BRIEF.md for architecture and security, docs/DEVELOPMENT_STATUS.md for missing evidence, docs/ROADMAP.md for milestones and the applicable briefs and ADRs. Keep mandatory design, database and security checks.
+- Prefer connectors over browser sessions. Query only needed fields, avoid duplicate calls and poll only pending jobs with increasing intervals. Use GitHub Actions for CI. Check summaries by SHA and open only relevant failed steps. Preserve required tests and pre-merge checks.
+- Use ECC and Open Design where relevant. Report unavailable tools accurately. Validate in preview first. Keep production and merge subject to explicit approval.
+- Keep updates brief in Brazilian Portuguese. Report changes, test results, preview link, blockers and next action. At module boundaries refresh the checkpoint in place so a fresh chat can resume without replaying history. Update AGENTS.md when durable rules change.
 
 If documents disagree, use this precedence:
 - Current verified repository state and latest CI evidence.

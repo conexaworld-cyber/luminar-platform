@@ -1,5 +1,13 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Retomada rápida • 20/12/2026
+
+- [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) aberta em `integration/shopee-workspaces`. [Preview protegido](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app).
+- Último código validado em `6804df755692dcd453ecd6d0cf8f0a6586fa170e`. [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50640852663) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50640852576) passaram. Cadastro, recuperação e CRUD Seller validados localmente. Consulta real da Shopee aprovada no preview.
+- SMTP ativo no Supabase compartilhado. Retorno do preview permitido. Segredos administrativos novos restritos à branch na Vercel. Cadastro e aceite continuam desativados na aplicação hospedada.
+- **Próxima ação** — revisar os dois rascunhos (Termos e Privacidade) antes da publicação. Conferir templates e redirecionamentos sem afetar contas antigas. Validar cadastro e recuperação reais no preview com o destinatário autorizado. Entrega direta pelo Resend já confirmada, fluxo completo hospedado ainda pendente.
+- Para retomar em nova conversa, usar AGENTS.md e esta seção. As prioridades da PR #22 abaixo são históricas.
+
 ## Integração em desenvolvimento — integration/shopee-workspaces
 
 Esta branch reúne as PRs [#20](https://github.com/conexaworld-cyber/luminar-platform/pull/20) (`759641d520cee884e53ad948dc2fc71a62fcfae9`) e [#22](https://github.com/conexaworld-cyber/luminar-platform/pull/22) (`b3c84e8314cbbd454ab0b8e6f236a76602cdfb86`). O layout dos hubs usa a disponibilidade por marketplace e perfil. Garimpo e Estúdio continuam em prévia. Nenhum acesso comercial foi liberado.
@@ -122,7 +130,7 @@ Não confundir os testes pgTAP atuais com E2E autenticado HTTP. pgTAP configura 
 
 ## 6. Regras de trabalho
 
-- Começar lendo docs/PROJECT_BRIEF.md e AGENTS.md.
+- Seguir o modo econômico de AGENTS.md e a retomada rápida acima.
 - Confirmar branch, HEAD, PR e CI antes de cada incremento.
 - Ler docs/DATABASE_TESTING.md, docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md e os ADRs relevantes antes de migrations.
 - Não aplicar migration remota durante testes locais.
