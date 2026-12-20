@@ -113,7 +113,8 @@ export async function POST(request: Request): Promise<Response> {
       status: "error",
       elapsedMs: Math.max(0, Date.now() - startedAt),
       message: error instanceof ShopeeAffiliateApiError && error.stage && Object.hasOwn(messages, error.stage)
-        ? messages[error.stage]
+        ? messages[error.stage] + (error.stage === "schema" && error.invalidFields?.length
+          ? " Campos: " + error.invalidFields.join(", ") + "." : "")
         : "Não foi possível concluir o diagnóstico da Shopee.",
       providerCode
     }, 502);

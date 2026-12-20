@@ -109,7 +109,9 @@ export function normalizeShopeeAffiliateOffer(
     shop: {
       externalId: rawValue(product.shopId),
       name: rawValue(product.shopName),
-      type: Number.isFinite(product.shopType) ? product.shopType : null
+      type: Array.isArray(product.shopType)
+        ? (product.shopType.length === 1 ? product.shopType[0] : null)
+        : product.shopType
     },
     pricing: {
       min: providerNumeric(product.priceMin, "productOfferV2.nodes.priceMin", observedAt),

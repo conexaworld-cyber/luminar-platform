@@ -38,7 +38,7 @@ const affiliateProductSchema = z.object({
   commission: scalarStringSchema,
   shopId: scalarStringSchema,
   shopName: z.string(),
-  shopType: scalarNumberSchema
+  shopType: z.union([scalarNumberSchema, z.array(scalarNumberSchema)])
 }).passthrough();
 
 const productSearchResponseSchema = z.object({
@@ -67,7 +67,8 @@ export class ShopeeAffiliateApiError extends Error {
   constructor(
     message: string,
     readonly code?: number | string,
-    readonly stage?: "configuration" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema"
+    readonly stage?: "configuration" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema",
+    readonly invalidFields: string[] = []
   ) {
     super(message);
     this.name = "ShopeeAffiliateApiError";
@@ -198,7 +199,10 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
   const parsed = dataSchema.safeParse(result.data);
   if (!parsed.success) {
     throw new ShopeeAffiliateApiError(
-      "A resposta da Shopee Affiliate API não corresponde ao contrato esperado.", undefined, "schema"
+      "A resposta da Shopee Affiliate API não corresponde ao contrato esperado.", undefined, "schema",
+      [...new Set(parsed.error.issues.flatMap(issue => issue.path.filter((key): key is string =>
+        typeof key === "string" && Object.hasOwn(affiliateProductSchema.shape, key)
+      )))]
     );
   }
 

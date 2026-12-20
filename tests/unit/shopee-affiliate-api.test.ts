@@ -228,3 +228,15 @@ describe("Shopee Affiliate API client", () => {
     })).rejects.toThrow("não corresponde ao contrato");
   });
 });
+
+it("preserves multiple numeric shop types and rejects invalid entries", async () => {
+  configureCredentials();
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(successfulResponse({...validProduct, shopType:[1,"2"]}))
+    .mockResolvedValueOnce(successfulResponse({...validProduct, shopType:["invalid"]})));
+  const result = await searchShopeeAffiliateProducts({keyword:"fone"});
+  expect(result.productOfferV2.nodes[0].shopType).toEqual([1,2]);
+  await expect(searchShopeeAffiliateProducts({keyword:"fone"})).rejects.toMatchObject({
+    stage:"schema", invalidFields:["shopType"]
+  });
+});
