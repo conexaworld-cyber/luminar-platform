@@ -9,13 +9,20 @@
   "auth": {
     "site_url": "http://localhost:3000",
     "email": {
-      "enable_confirmations": false,
+      "enable_confirmations": true,
       "template": {
         "recovery": {
           "subject": "Luminar CI",
           "content_path": "./supabase/templates/auth-recovery.html"
+        },
+        "confirmation": {
+          "subject": "Confirmar Luminar CI",
+          "content_path": "./supabase/templates/auth-confirmation.html"
         }
       }
-    }
+    },
+    "additional_redirect_urls": [
+      "http://localhost:3000/auth/callback**"
+    ]
   }
 }

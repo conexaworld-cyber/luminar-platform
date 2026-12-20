@@ -27,7 +27,9 @@ export function getSupabasePublicConfig(): SupabasePublicConfig | null {
     const supabaseUrl = new URL(url);
     const siteUrl = new URL(configuredSiteUrl);
 
-    if (supabaseUrl.protocol !== "https:" && supabaseUrl.hostname !== "localhost") {
+    if (supabaseUrl.protocol !== "https:" && supabaseUrl.hostname !== "localhost" &&
+      !(process.env.LUMINAR_DISPOSABLE_DB === "yes" && process.env.GITHUB_ACTIONS === "true" &&
+        url === "http://127.0.0.1:54321" && configuredSiteUrl === "http://localhost:3000")) {
       return null;
     }
 

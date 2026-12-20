@@ -37,7 +37,8 @@ async function request(path, token, data, expected) {
 }
 async function account() {
   const credentials = {email:"seller-" + randomUUID() + "@example.com", password:randomUUID() + "Aa1!"};
-  await request("/auth/v1/signup", null, credentials);
+  const created = await request("/auth/v1/signup", null, credentials);
+  fixture(`update auth.users set email_confirmed_at=now() where id='${uuid(created.id ?? created.user?.id)}';`);
   const session = await request("/auth/v1/token?grant_type=password", null, credentials);
   const id = uuid(session.user.id);
   assert.ok(session.access_token && session.user.email_confirmed_at);
@@ -93,7 +94,7 @@ const site = "http://localhost:3000";
 const secret = value("SECRET_KEY");
 assert.ok(secret?.startsWith("sb_secret_"), "missing disposable Supabase secret");
 const appEnv = {
-  ...process.env, NEXT_PUBLIC_SITE_URL:site, NEXT_PUBLIC_SUPABASE_URL:"http://localhost:54321",
+  ...process.env, NEXT_PUBLIC_SITE_URL:site, NEXT_PUBLIC_SUPABASE_URL:base,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:apikey, SUPABASE_SECRET_KEY:secret,
   LEGAL_CONSENT_SIGNING_SECRET:randomUUID(), LUMINAR_AUTH_ENABLED:"true",
   LUMINAR_LEGAL_CONSENT_READY:"true", NEXT_TELEMETRY_DISABLED:"1"
@@ -122,6 +123,44 @@ try {
     await submit();
     await page.waitForURL(site+"/seller");
   };
+  step="registration";
+  const signupEmail="registration-"+randomUUID()+"@example.com";
+  const password=randomUUID()+"Aa1!";
+  await page.goto(site+"/register");
+  await page.locator("#name").fill("Luminar CI");
+  await page.locator("#email").fill(signupEmail);
+  await page.locator("#password").fill(password);
+  await page.locator("#confirmPassword").fill(password);
+  await page.locator("#terms-accepted").check();
+  await page.locator("#privacy-acknowledged").check();
+  await submit();
+  await page.waitForURL(/email-confirmation\?requested=1/);
+  step="signup mailbox";
+  const mail = async path => (await fetch("http://127.0.0.1:54324/api/v1/"+path,{redirect:"error"})).json();
+  let confirmationLink;
+  for(let i=0;i<20&&!confirmationLink;i++){
+    const msg=(await mail("messages")).messages.find(m=>m.To.some(t=>t.Address===signupEmail));
+    if(msg){
+      const html=(await mail("message/"+encodeURIComponent(msg.ID))).HTML;
+      confirmationLink=html.match(/href="(http:\/\/localhost:3000\/auth\/email-link\?[^"]+)"/)?.[1].replaceAll("&amp;","&");
+    }
+    if(!confirmationLink) await pause(500);
+  }
+  if(!confirmationLink) throw Error();
+  step="signup interstitial";
+  await page.goto(confirmationLink);
+  await page.reload();
+  const ledger = () => fixture(`select count(distinct action_type) from public.user_legal_acceptances l join auth.users u on u.id=l.user_id where u.email='${signupEmail}'`);
+  assert.equal(ledger(),"0");
+  const confirmLink=page.getByRole("link",{name:"Confirmar meu e-mail"});
+  await confirmLink.waitFor();
+  step="signup PKCE callback";
+  await confirmLink.click();
+  await page.waitForURL(site+"/onboarding");
+  step="signup consent ledger";
+  assert.equal(ledger(),"2");
+  await context.clearCookies();
+  console.log("Registration passed: email, scanner-safe interstitial, PKCE, two legal acknowledgements");
   step="anonymous redirect";
   await page.goto(site+"/seller/products");
   await page.waitForURL(/\/login/);
