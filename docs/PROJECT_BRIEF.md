@@ -257,6 +257,7 @@ Prioridade após o gate:
 - Identidade e acesso: docs/IDENTITY_AND_ACCESS.md
 - RLS: docs/RLS_POLICY_MATRIX.md
 - Seller Open Design: docs/OPEN_DESIGN_SELLER_CATALOG.md
+- Affiliate Studio Open Design: docs/OPEN_DESIGN_AFFILIATE_STUDIO.md
 - Seller ECC plan: docs/PLANS/FEATURE-SELLER-CATALOG.md
 - Garimpo Open Design: docs/OPEN_DESIGN_SHOPEE-GARIMPO.md
 - Garimpo ECC plan: docs/PLANS/FEATURE-SHOPEE-AFFILIATE-GARIMPO.md
