@@ -93,16 +93,16 @@ export async function POST(request: Request): Promise<Response> {
     }, 200);
   } catch (error) {
     const providerCode =
-      error instanceof ShopeeAffiliateApiError ? error.code ?? null : null;
+      error instanceof ShopeeAffiliateApiError &&
+      typeof error.code === "number" && Number.isSafeInteger(error.code)
+        ? error.code
+        : null;
 
     return jsonResponse({
       status: "error",
       elapsedMs: Math.max(0, Date.now() - startedAt),
       message: "A consulta de diagnóstico não foi concluída. Verifique a configuração e o acesso no Open API Explorer.",
-      providerCode,
-      providerMessage: error instanceof ShopeeAffiliateApiError
-        ? error.message.slice(0, 240)
-        : null
+      providerCode
     }, 502);
   }
 }

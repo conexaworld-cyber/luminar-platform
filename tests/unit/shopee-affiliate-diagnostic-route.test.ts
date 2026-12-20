@@ -112,7 +112,8 @@ describe("preview-only Shopee Affiliate diagnostic", () => {
       keyword: "fone bluetooth",
       page: 1,
       limit: 1,
-      sortType: 1
+      listType: 0,
+      sortType: 5
     });
   });
 
@@ -130,6 +131,20 @@ describe("preview-only Shopee Affiliate diagnostic", () => {
 
     expect(response.status).toBe(502);
     expect(body).toMatchObject({ status: "error", providerCode: 10020 });
+    expect(body).not.toHaveProperty("providerMessage");
     expect(JSON.stringify(body)).not.toContain("secret app or token details");
+  });
+  it("discards free-form provider codes", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const ErrorClass = (await import("@/lib/shopee-affiliate-api")).ShopeeAffiliateApiError;
+    mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ErrorClass("private", "private-code"));
+    const response = await POST(makeRequest(JSON.stringify({
+      confirm: "RUN_SINGLE_READ_ONLY_SHOPEE_TEST"
+    })));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      status: "error", elapsedMs: expect.any(Number),
+      message: expect.any(String), providerCode: null
+    });
   });
 });
