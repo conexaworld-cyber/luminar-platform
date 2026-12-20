@@ -1,6 +1,6 @@
 # Estado do desenvolvimento
 
-Somente a geração de imagens e vídeos do Afiliado Shopee usa créditos. Seller, demais marketplaces e todas as outras operações, inclusive Garimpo e paginação, independem de saldo. A nova migração restringe reservas no banco descartável. Não aplicada no banco hospedado. O preview reutiliza até cinco páginas por 60 segundos. Somente erros HTTP 502, 503 e 504 rápidos e sem Retry-After permitem uma repetição da consulta.
+Somente a geração de imagens e vídeos do Afiliado Shopee usa créditos. Seller, demais marketplaces e todas as outras operações, inclusive Garimpo e paginação, independem de saldo. A migração `20261220214054_scope_credits_to_shopee_affiliate_media.sql` foi aplicada e verificada somente no projeto compartilhado de preview. Substitui o nome provisório 20261220165000 com o mesmo SQL. A base compartilhada usa uma migração consolidada própria. Não repetir a aplicação. Os três preços de geração seguem inativos. Nenhuma reserva ou movimentação foi criada. O preview reutiliza até cinco páginas por 60 segundos. Somente erros HTTP 502, 503 e 504 rápidos e sem Retry-After permitem uma repetição da consulta.
 
 ## Garimpo Shopee · 20/12/2026
 
