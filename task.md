@@ -3,9 +3,9 @@
 ## Retomada rápida • 20/12/2026
 
 - [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) aberta em `integration/shopee-workspaces`. [Preview protegido](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app).
-- Último código validado em `6804df755692dcd453ecd6d0cf8f0a6586fa170e`. [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50640852663) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50640852576) passaram. Cadastro, recuperação e CRUD Seller validados localmente. Consulta real da Shopee aprovada no preview.
+- Código validado em `d539a7be9e8aa799e509284435bb64a9267f36b4`. [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50646444191) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50646444206) passaram. Validados em CI os 10 cenários de renderização Go e, separadamente, cadastro, recuperação e isolamento Seller com Supabase local. Consulta real anterior da Shopee aprovada no preview.
 - SMTP ativo no Supabase compartilhado. Retorno do preview permitido. Segredos administrativos novos restritos à branch na Vercel. Cadastro e aceite continuam desativados na aplicação hospedada.
-- [Revisão de Termos e Privacidade](docs/legal/REVISAO_PREVIEW.md) e [modelos propostos](docs/legal/LEGAL_REVIEW_BRIEF.md) preparados. Na v5 privada, o responsável aprovou o endereço comercial com o CNPJ atual. Reavaliar se houver troca de CNPJ. Falta conferir CCMEI, concluir revisão jurídica e validar renderização dos modelos antes de aplicar. Fluxo real hospedado pendente. Não alterar o Site URL compartilhado.
+- [Revisão de Termos e Privacidade](docs/legal/REVISAO_PREVIEW.md) e [modelos propostos](docs/legal/LEGAL_REVIEW_BRIEF.md) preparados. Na v5 privada, o responsável aprovou o endereço comercial com o CNPJ atual. Reavaliar se houver troca de CNPJ. A v6 privada propõe condições de teste fechado e critérios de conservação. As dez políticas de retenção aguardam revisão. Conferir CCMEI e concluir revisão jurídica antes de publicar. Fluxo real hospedado pendente. Não alterar o Site URL compartilhado.
 - Para retomar em nova conversa, usar AGENTS.md e esta seção. As prioridades da PR #22 abaixo são históricas.
 
 ## Integração em desenvolvimento — integration/shopee-workspaces
