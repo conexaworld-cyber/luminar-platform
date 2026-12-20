@@ -81,6 +81,17 @@ export function isSellerCatalogCsvImportEnabled(): boolean {
   return process.env.LUMINAR_SELLER_CSV_IMPORT_RELEASED === "true" && isAuthFeatureEnabled();
 }
 
+/** Test-only gate: a hosted flag can never enable the unapproved proposal. */
+export function isAffiliateFavoritesLocalEnabled(): boolean {
+  return process.env.GITHUB_ACTIONS === "true" &&
+    process.env.LUMINAR_DISPOSABLE_DB === "yes" &&
+    process.env.LUMINAR_AFFILIATE_FAVORITES_LOCAL_TEST === "true" &&
+    !process.env.VERCEL_ENV &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:54321" &&
+    process.env.NEXT_PUBLIC_SITE_URL === "http://localhost:3000" &&
+    isAuthFeatureEnabled();
+}
+
 export function getSafeInternalPath(
   candidate: string | null | undefined,
   fallback = "/onboarding"

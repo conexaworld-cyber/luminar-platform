@@ -1,3 +1,6 @@
+import { listShopeeFavorites } from "@/app/actions/shopee-garimpo";
+import { isAffiliateFavoritesLocalEnabled } from "@/lib/supabase/config";
+import { ShopeeAccountFavorites } from "./shopee-account-favorites";
 import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
 import Link from "next/link";
 import { ArrowUpRight, BarChart3, CircleAlert, CircleDollarSign, ShieldCheck, UsersRound } from "lucide-react";
@@ -14,6 +17,7 @@ const signals = [
 export async function ShopeeGarimpoPage() {
   const preview = await canPreviewGarimpo();
   const live = preview || process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true";
+  const accountFavorites = !preview && isAffiliateFavoritesLocalEnabled() ? await listShopeeFavorites() : null;
   return (
     <WorkspaceShell hub="affiliate" activeItem="garimpo" liveGarimpo={live}>
       <main className={styles.page}>
@@ -39,7 +43,8 @@ export async function ShopeeGarimpoPage() {
             </div>
             <span className={styles.connectionState}>Aguardando configuração</span>
           </section>}
-          <ShopeeGarimpoSearch released={live} preview={preview} />
+          <ShopeeGarimpoSearch released={live} preview={preview} accountFavorites={accountFavorites?.status === "success" ? accountFavorites : undefined} />
+          {accountFavorites && <ShopeeAccountFavorites result={accountFavorites} />}
           {!live && <section className={styles.signalsSection} aria-labelledby="signals-title">
             <div className={styles.sectionHeading}>
               <div>

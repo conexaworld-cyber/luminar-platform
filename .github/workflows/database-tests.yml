@@ -70,7 +70,7 @@ jobs:
       - name: Run PostgreSQL tests
         run: supabase test db
 
-      - name: Exercise Seller CRUD through local Auth and PostgREST
+      - name: Exercise Seller CRUD and Affiliate favorites through local Auth, REST and Chromium
         env:
           LUMINAR_DISPOSABLE_DB: "yes"
         run: node supabase/ci/seller-session.mjs

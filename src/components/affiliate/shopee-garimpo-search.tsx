@@ -5,7 +5,9 @@ import { FormEvent, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { COMPARE_LIMIT, FAVORITE_LIMIT, hasOffer, offerKey, studioHref, studioProductName, toggleOffer } from "@/lib/affiliate/garimpo-selection";
 import { Bookmark, Columns3, PenLine, Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
-import { previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
+import { useRouter } from "next/navigation";
+import { favoriteIdentitySchema, type FavoritesListResult } from "@/lib/affiliate/favorites-contract";
+import { setShopeeFavorite, previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
 type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
 const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = {
@@ -29,7 +31,10 @@ const labels: Record<keyof Criteria, string> = {
   conversions: "Vendas previstas por você", target: "Meta de lucro (opcional)"
 };
 
-export function ShopeeGarimpoSearch({ released, preview = false }: { released: boolean; preview?: boolean }) {
+export function ShopeeGarimpoSearch({ released, preview = false, accountFavorites }: { released: boolean; preview?: boolean; accountFavorites?: Extract<FavoritesListResult, { status: "success" }> }) {
+  const router = useRouter();
+  const [savingAccount, startAccountSave] = useTransition();
+  const [accountMessage, setAccountMessage] = useState("");
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
@@ -78,6 +83,8 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
   function actions(product: Product, compact = false) {
     const favorite = hasOffer(favorites, product);
     const compared = hasOffer(comparison, product);
+    const identity = favoriteIdentitySchema.safeParse({shopId: product.normalizedOffer.shop.externalId, itemId: product.itemId});
+    const saved = identity.success && accountFavorites?.rows.some(row => row.shop_id === identity.data.shopId && row.item_id === identity.data.itemId);
     const key = offerKey(product);
     const button = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-50";
     const active = " border-violet-300 bg-violet-50 text-violet-800";
@@ -88,6 +95,18 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
         className={button + (favorite ? active : inactive)} onClick={() => setFavorites(items => toggleOffer(items, product, FAVORITE_LIMIT))}>
         <Bookmark size={15} fill={favorite ? "currentColor" : "none"} aria-hidden="true" />{favorite ? "Favoritado" : "Favoritar"}
       </button>}
+      {!compact && accountFavorites && identity.success && <button type="button" aria-pressed={!!saved}
+        aria-label={(saved ? "Remover da conta " : "Salvar na conta ") + product.productName}
+        disabled={savingAccount || (!saved && accountFavorites.rows.length >= FAVORITE_LIMIT)}
+        className={button + (saved ? active : inactive)}
+        onClick={() => startAccountSave(async () => {
+          setAccountMessage("");
+          try {
+            const change = await setShopeeFavorite({ ...identity.data, workspaceId: accountFavorites.workspaceId, saved: !saved });
+            setAccountMessage(change.status === "error" ? change.message : change.saved ? "Favorito salvo na conta." : "Favorito removido da conta.");
+            router.refresh();
+          } catch { setAccountMessage("Não foi possível salvar na conta. Atualize a página."); }
+        })}>{saved ? "Salvo na conta" : "Salvar na conta"}</button>}
       <button type="button" aria-pressed={compared} aria-label={"Comparar " + product.productName}
         disabled={!key || (!compared && comparison.length >= COMPARE_LIMIT)}
         className={button + (compared ? active : inactive)} onClick={() => setComparison(items => toggleOffer(items, product, COMPARE_LIMIT))}>
@@ -265,6 +284,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
       </section>
 
       {preview && searched && previewPageSize === 1 && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A Shopee apresentou instabilidade na consulta maior. Esta busca usa uma oferta por página, mantendo a mesma paginação. Você pode continuar selecionando e comparando ofertas de outras páginas.</p>}
+      {accountFavorites && accountMessage && <p role="status" className="mt-3 text-sm text-neutral-700">{accountMessage}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
       {searched && !error && !isPending && products.length === 0 && (

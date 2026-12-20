@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
 import { cookies } from "next/headers";
-import { isAuthFeatureEnabled } from "@/lib/supabase/config";
+import { isAuthFeatureEnabled, isAffiliateFavoritesLocalEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
@@ -14,6 +14,8 @@ import {
 } from "@/lib/affiliate/opportunity-score";
 import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
 import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
+
+import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
 
 const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
@@ -51,7 +53,7 @@ export type ShopeeGarimpoSearchResult =
   | { status: "error"; message: string };
 
 async function authorizeAffiliateWorkspace(): Promise<
-  | { status: "ready"; workspaceId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
+  | { status: "ready"; workspaceId: string; userId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
   | { status: "error"; message: string }
 > {
   if (!isAuthFeatureEnabled()) {
@@ -64,7 +66,7 @@ async function authorizeAffiliateWorkspace(): Promise<
   try {
     const { data: authData, error: authError } = await client.auth.getUser();
     const user = authData.user;
-    if (authError || !user || !user.email_confirmed_at) {
+    if (authError || !user || !user.email_confirmed_at || user.is_anonymous === true) {
       return { status: "error", message: "Entre com uma conta confirmada para pesquisar." };
     }
 
@@ -115,7 +117,7 @@ async function authorizeAffiliateWorkspace(): Promise<
         (plan.ends_at != null && !(Date.parse(plan.ends_at) > now))) {
       return { status: "error", message: "O acesso ao hub Afiliado não está ativo neste workspace." };
     }
-    return { status: "ready", workspaceId: selectedId, client };
+    return { status: "ready", workspaceId: selectedId, userId: user.id, client };
   } catch {
     return { status: "error", message: "Não foi possível validar sua autorização." };
   }
@@ -290,5 +292,49 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
       stage === "http" ? "Erro HTTP do provedor" + code :
       stage === "network" ? "Falha de conexão" : "Falha ao consultar a Shopee";
     return { status: "error", message: detail + ". Tente novamente em instantes." };
+  }
+}
+
+const favoritesUnavailable = "Os favoritos da conta ainda não estão liberados neste ambiente.";
+
+export async function listShopeeFavorites(): Promise<FavoritesListResult> {
+  if (!isAffiliateFavoritesLocalEnabled()) return { status: "error", message: favoritesUnavailable };
+  const access = await authorizeAffiliateWorkspace();
+  if (access.status !== "ready") return access;
+  try {
+    const { data, error } = await access.client.from("affiliate_favorites")
+      .select("shop_id,item_id,created_at")
+      .eq("workspace_id", access.workspaceId).eq("user_id", access.userId)
+      .eq("marketplace_id", "shopee").order("created_at", { ascending: false })
+      .order("shop_id").order("item_id").limit(21);
+    const rows = favoriteRowsSchema.safeParse(data);
+    if (error || !rows.success) return { status: "error", message: "Não foi possível carregar os favoritos." };
+    return { status: "success", workspaceId: access.workspaceId, rows: rows.data };
+  } catch {
+    return { status: "error", message: "Não foi possível carregar os favoritos." };
+  }
+}
+
+export async function setShopeeFavorite(input: unknown): Promise<FavoriteChangeResult> {
+  if (!isAffiliateFavoritesLocalEnabled()) return { status: "error", message: favoritesUnavailable };
+  const parsed = favoriteChangeSchema.safeParse(input);
+  if (!parsed.success) return { status: "error", message: "Produto inválido." };
+  const access = await authorizeAffiliateWorkspace();
+  if (access.status !== "ready") return access;
+  if (parsed.data.workspaceId !== access.workspaceId) {
+    return { status: "error", message: "O workspace mudou. Atualize a página antes de continuar." };
+  }
+  try {
+    const { data, error } = await access.client.rpc("set_shopee_affiliate_favorite", {
+      p_workspace_id: access.workspaceId,
+      p_shop_id: parsed.data.shopId, p_item_id: parsed.data.itemId, p_saved: parsed.data.saved
+    });
+    if (error || data !== parsed.data.saved) return {
+      status: "error",
+      message: error?.code === "22023" ? "O limite de 20 favoritos pode ter sido atingido. Atualize a lista." : "Não foi possível alterar o favorito."
+    };
+    return { status: "success", saved: data };
+  } catch {
+    return { status: "error", message: "Não foi possível alterar o favorito." };
   }
 }

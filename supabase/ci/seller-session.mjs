@@ -90,6 +90,79 @@ assert.equal(await update(a,{status:"archived"}),id);
 assert.deepEqual(await read(a),[{id,title:"Updated",status:"archived"}]);
 console.log("Seller local Auth + REST passed: two sessions, scoped CRUD, isolation and denied writes.");
 
+
+// Test-only proposal, after the rollback-only pgTAP run. Only this disposable
+// CI stack sees the committed schema; the final stop discards all fixtures.
+assert.equal(fixture("select to_regclass('public.affiliate_favorites') is null"),"t");
+fixture("begin;\n"+readFileSync("supabase/proposals/affiliate_favorites.sql","utf8")+"\ncommit;\nnotify pgrst, 'reload schema';");
+fixture(`
+  insert into public.workspace_hub_entitlements(workspace_id,hub_key,plan_code,status)
+  values ('${a.workspace}','affiliate','affiliate_test','active'),('${b.workspace}','affiliate','affiliate_test','active');
+  insert into public.workspace_members(workspace_id,user_id,role,status)
+  values ('${a.workspace}','${b.id}','member','active');`);
+const aSecond = await request("/auth/v1/token?grant_type=password", null, a.credentials);
+assert.notEqual(aSecond.access_token,a.token,"two independent sessions required");
+const secondA={...a,token:aSecond.access_token};
+const pathForFavorites = workspace => "/rest/v1/affiliate_favorites?select=shop_id,item_id&workspace_id=eq."+workspace;
+const favorites = (user,workspace=user.workspace) => request(pathForFavorites(workspace),user.token);
+let ready = false;
+for(let i=0;i<30;i++){
+  const response=await fetch(base+pathForFavorites(a.workspace), {redirect:"error",headers:{apikey,Authorization:"Bearer "+a.token}});
+  if(response.ok){ready=true;break;}
+  const body=await response.json();
+  assert.ok(["PGRST205","42P01"].includes(body.code),"unexpected proposal discovery error");
+  await pause(250);
+}
+assert.ok(ready,"local PostgREST schema did not reload");
+function favoriteBody(workspace,item,saved=true,shop="777") {
+  return {p_workspace_id:workspace,p_shop_id:shop,p_item_id:String(item),p_saved:saved};
+}
+const setFavorite=(user,item,saved=true,workspace=user.workspace,expected,shop="777") =>
+  request("/rest/v1/rpc/set_shopee_affiliate_favorite",user.token,favoriteBody(workspace,item,saved,shop),expected);
+assert.deepEqual(await favorites(a),[]);
+await setFavorite(a,501,true,b.workspace,denied);
+await request("/rest/v1/rpc/set_shopee_affiliate_favorite",null,favoriteBody(a.workspace,501),["42501","PGRST202"]);
+assert.deepEqual(await Promise.all([setFavorite(a,501),setFavorite(secondA,501)]),[true,true]);
+assert.deepEqual(await favorites(secondA),[{shop_id:"777",item_id:"501"}]);
+
+// Simultaneous distinct mutations must stop at the actual database limit.
+const burst = await Promise.all(Array.from({length:23},async (_,i)=>{
+  const token=i%2===0?a.token:secondA.token;
+  const r=await fetch(base+"/rest/v1/rpc/set_shopee_affiliate_favorite",{
+    method:"POST",redirect:"error",headers:{apikey,Authorization:"Bearer "+token,"Content-Type":"application/json"},
+    body:JSON.stringify(favoriteBody(a.workspace,600+i))
+  });
+  const body=await r.json();
+  if(r.ok){assert.equal(body,true);return true;}
+  assert.equal(body.code,"22023","limit must deny cleanly, not race on unique constraints");
+  return false;
+}));
+assert.equal(burst.filter(Boolean).length,19);
+const full=await favorites(a);
+assert.equal(full.length,20);
+assert.equal(new Set(full.map(row=>row.shop_id+":"+row.item_id)).size,20);
+assert.deepEqual(await favorites(b,a.workspace),[],"same-workspace second user cannot see first user's favorites");
+assert.equal(await setFavorite(b,501,true,a.workspace),true);
+assert.equal(await setFavorite(b,501,true,b.workspace),true);
+assert.deepEqual(await favorites(b,a.workspace),[{shop_id:"777",item_id:"501"}]);
+assert.deepEqual(await favorites(a,b.workspace),[]);
+assert.equal(await setFavorite(b,501,false,a.workspace),false);
+assert.equal(await setFavorite(b,501,false,b.workspace),false);
+assert.equal((await favorites(a)).length,20,"other account removal cannot affect first account");
+const removed=full.find(row=>row.item_id!=="501").item_id;
+assert.equal(await setFavorite(secondA,removed,false),false);
+assert.equal(await setFavorite(a,999),true);
+assert.equal((await favorites(secondA)).length,20);
+const after=await favorites(a);
+await Promise.all(after.filter(row=>row.item_id!=="501").map(row=>setFavorite(a,row.item_id,false)));
+assert.deepEqual(await favorites(a),[{shop_id:"777",item_id:"501"}]);
+fixture(`delete from public.workspace_members where workspace_id='${a.workspace}' and user_id='${b.id}'`);
+assert.equal(fixture(`select
+  (select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('${a.workspace}','${b.workspace}'))+
+  (select count(*) from public.workspace_hub_credit_reservations where workspace_id in ('${a.workspace}','${b.workspace}'))+
+  (select count(*) from public.workspace_hub_credit_ledger where workspace_id in ('${a.workspace}','${b.workspace}'))`),"0");
+console.log("Affiliate favorites local Auth + REST passed: two accounts, independent sessions, duplicate race, 23 concurrent writes, limit, isolation, removal, zero credits.");
+
 import { chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -102,7 +175,7 @@ const appEnv = {
   ...process.env, NEXT_PUBLIC_SITE_URL:site, NEXT_PUBLIC_SUPABASE_URL:base,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:apikey, SUPABASE_SECRET_KEY:secret,
   LEGAL_CONSENT_SIGNING_SECRET:randomUUID(), LUMINAR_AUTH_ENABLED:"true",
-  LUMINAR_LEGAL_CONSENT_READY:"true", NEXT_TELEMETRY_DISABLED:"1"
+  LUMINAR_LEGAL_CONSENT_READY:"true", LUMINAR_AFFILIATE_FAVORITES_LOCAL_TEST:"true", NEXT_TELEMETRY_DISABLED:"1"
 };
 const next = (...args) => spawn(process.execPath, ["node_modules/next/dist/bin/next", ...args],
   {env:appEnv, stdio:"ignore"});
@@ -205,6 +278,18 @@ try {
   await page.reload();
   await archived.waitFor();
   console.log("Seller Chromium passed: anonymous redirect, login, create, edit, archive and reload");
+  step="authenticated affiliate favorites";
+  await page.goto(site+"/affiliate/shopee/garimpo");
+  await page.getByRole("heading",{name:"Favoritos da conta (1/20)"}).waitFor();
+  await page.getByText("Produto 501",{exact:true}).waitFor();
+  await page.reload();
+  await page.getByText("Produto 501",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Remover produto 501 da conta"}).click();
+  await page.getByText("Nenhum favorito salvo na conta.",{exact:true}).waitFor();
+  await page.reload();
+  await page.getByText("Nenhum favorito salvo na conta.",{exact:true}).waitFor();
+  assert.deepEqual(await favorites(a),[]);
+  console.log("Affiliate Chromium passed: authenticated saved reference, reload, removal and persistence.");
   step="recovery request";
   await context.clearCookies();
   await page.goto(site+"/forgot-password");

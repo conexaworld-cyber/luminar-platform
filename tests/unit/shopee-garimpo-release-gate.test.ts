@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
   adminRpc: vi.fn(),
   isAuthFeatureEnabled: vi.fn(),
+  isAffiliateFavoritesLocalEnabled: vi.fn(),
   getCurrentLegalDocuments: vi.fn(),
   getUser: vi.fn(),
   from: vi.fn(),
@@ -28,7 +29,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 vi.mock("@/lib/supabase/config", () => ({
-  isAuthFeatureEnabled: mocks.isAuthFeatureEnabled
+  isAuthFeatureEnabled: mocks.isAuthFeatureEnabled,
+  isAffiliateFavoritesLocalEnabled: mocks.isAffiliateFavoritesLocalEnabled
 }));
 
 vi.mock("@/lib/legal/legal-documents", () => ({
@@ -41,7 +43,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
-import { previewShopeeOffers, searchShopeeGarimpo } from "@/app/actions/shopee-garimpo";
+import { previewShopeeOffers, searchShopeeGarimpo, listShopeeFavorites, setShopeeFavorite } from "@/app/actions/shopee-garimpo";
 
 const legalDocuments = [
   { id: "terms-v1", document_type: "terms_of_use" },
@@ -469,5 +471,38 @@ describe("internal Garimpo preview", () => {
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
     mocks.searchShopeeAffiliateProducts.mockResolvedValue(providerPage(1, 12));
     expect(await previewShopeeOffers({keyword:"fone", page:1, pageSize:1})).toMatchObject({status:"error"});
+  });
+});
+
+describe("local-only favorites actions", () => {
+  const ws = "f2000000-0000-4000-8000-000000000001";
+  const other = "f2000000-0000-4000-8000-000000000002";
+  const input = {workspaceId:ws,shopId:"777",itemId:"501",saved:true};
+  afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
+  it("does not contact Supabase or the provider while local gate is closed", async () => {
+    mocks.isAffiliateFavoritesLocalEnabled.mockReturnValue(false);
+    expect(await listShopeeFavorites()).toMatchObject({status:"error"});
+    expect(await setShopeeFavorite(input)).toMatchObject({status:"error"});
+    expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+  it("rejects stale workspace and sends only verified identity to the checked RPC", async () => {
+    mocks.isAffiliateFavoritesLocalEnabled.mockReturnValue(true);
+    prepareAuthorizedWorkspace("owner",{selectedWorkspaceId:ws,memberships:[{workspace_id:ws,role:"owner",status:"active"}]});
+    // Existing fixture assumes workspace-1 for entitlements; use a matching row.
+    const original=mocks.from.getMockImplementation()!;
+    mocks.from.mockImplementation((table:string)=>{
+      if(table!=="workspace_hub_entitlements") return original(table);
+      const q={select:vi.fn(()=>q),eq:vi.fn(()=>q),then:(resolve:(x:unknown)=>unknown)=>Promise.resolve({data:[{plan_code:"test"}],error:null}).then(resolve)};
+      return q;
+    });
+    mocks.rpc.mockResolvedValue({data:true,error:null});
+    expect(await setShopeeFavorite({...input,workspaceId:other})).toMatchObject({status:"error"});
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(await setShopeeFavorite(input)).toEqual({status:"success",saved:true});
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("set_shopee_affiliate_favorite",{
+      p_workspace_id:ws,p_shop_id:"777",p_item_id:"501",p_saved:true
+    });
+    expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 });
