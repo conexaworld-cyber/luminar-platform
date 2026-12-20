@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "supabase/**"
+      - "docs/legal/preview/*.html"
       - ".github/workflows/database-tests.yml"
   push:
     branches: [main]
     paths:
       - "supabase/**"
+      - "docs/legal/preview/*.html"
       - ".github/workflows/database-tests.yml"
 
 permissions:
@@ -29,6 +31,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Render shared Auth email templates with synthetic data
+        run: go test -v supabase/ci/preview_email_test.go
 
       - uses: actions/setup-node@v4
         with:
