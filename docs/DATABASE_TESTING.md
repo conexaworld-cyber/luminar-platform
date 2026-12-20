@@ -1,5 +1,7 @@
 # Testes de banco de dados
 
+**Proposta de onboarding Shopee:** a CI monta `supabase/proposals/shopee_affiliate_enrollment.sql` e seu teste em uma transação pgTAP revertida, nunca em migrations. 32 assertions novas abrangem acesso trusted-only, sessão/titularidade, atomicidade de vínculo e Vault, contas isoladas e quota sintética independente de créditos. Nenhum acesso ao Supabase hospedado.
+
 ## Objetivo
 
 Os testes de PostgreSQL são executados em uma workflow separada dos checks de frontend. Cada execução cria uma stack Supabase local e descartável, aplica todas as migrações commitadas e roda os testes pgTAP em supabase/tests.

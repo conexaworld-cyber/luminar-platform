@@ -5,6 +5,12 @@
 - Supersedes: the initial AWS KMS + Vercel OIDC proposal.
 - Scope: OAuth access/refresh tokens and marketplace API credentials.
 
+## Complemento: proposta de cadastro atômico Shopee (20/12/2026)
+
+O arquivo `supabase/proposals/shopee_affiliate_enrollment.sql` é somente para teste transacional e não deve ser aplicado a banco hospedado. O backend trusted-only deve receber identidade da sessão verificada e identidade/escopo da conta da operação oficial (ainda não localizada na documentação pública); nunca de autodeclaração do cliente. O RPC verifica sessão em auth.sessions, usuário, workspace pessoal e entitlement, aceites, formato e frescor da evidência. Registra conexão, fingerprint do App ID, vínculo único de conta, Vault e capability de forma atômica; conflito não informa qual conta já existe. A natureza da prova e a confiança no servidor são pré-condições, não comprovadas pelo SQL. Não há endpoint público nem ativação hospedada. Rotação, revogação, exclusão, retenção e transferência precisam de protocolo aprovado; nenhum saldo ou preço é criado.
+
+Fontes públicas: [ID de afiliado](https://help.shopee.com.br/portal/10/article/148030-O-que-%C3%A9-o-ID-de-Afiliado-e-onde-encontr%C3%A1-lo) e [Portal oficial](https://affiliate.shopee.com.br/dashboard). A documentação autenticada da Open API ainda é necessária para confirmar a operação de identidade e capacidade, assim como limites e formato de IDs. Busca aprovada não equivale a vínculo.
+
 ## Complemento: atribuição individual Shopee (20/12/2026)
 
 - A credencial global de descoberta serve exclusivamente à busca; nenhum `offerLink` dessa conta pode chegar ao cliente. O link de produto é canônico e sem parâmetros de atribuição.
