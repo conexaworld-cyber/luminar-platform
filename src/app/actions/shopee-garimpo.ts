@@ -20,6 +20,10 @@ const searchSchema = z.object({
   page: z.number().int().min(1).max(10_000).optional()
 }).strict();
 
+const previewSearchSchema = searchSchema.extend({
+  pageSize: z.union([z.literal(1), z.literal(12)]).optional()
+}).strict();
+
 type ProductResult = {
   itemId: string;
   productName: string;
@@ -43,7 +47,7 @@ type ProductResult = {
 };
 
 export type ShopeeGarimpoSearchResult =
-  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean }
+  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12 }
   | { status: "error"; message: string };
 
 async function authorizeAffiliateWorkspace(): Promise<
@@ -228,7 +232,7 @@ let nextPreviewRequest = 0;
 
 // Internal, read-only integration check. Never accept an environment or workspace from the browser.
 export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpoSearchResult> {
-  const parsed = searchSchema.safeParse(input);
+  const parsed = previewSearchSchema.safeParse(input);
   if (!parsed.success || (parsed.data.page ?? 1) > 50 || !(await canPreviewGarimpo())) {
     return { status: "error", message: "Consulta interna indisponível." };
   }
@@ -237,12 +241,36 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
     return { status: "error", message: "Aguarde um instante antes da próxima busca." };
   }
   nextPreviewRequest = Date.now() + 1000;
+  const page = parsed.data.page ?? 1;
+  let pageSize = parsed.data.pageSize ?? 12;
+  const query = () => searchShopeeAffiliateProducts({
+    keyword: parsed.data.keyword, page, limit: pageSize
+  });
   try {
-    const response = await searchShopeeAffiliateProducts({
-      keyword: parsed.data.keyword, page: parsed.data.page ?? 1, limit: 12
-    });
+    let response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>;
+    try {
+      response = await query();
+    } catch (error) {
+      // The one-item diagnostic succeeded when larger queries returned 10000.
+      // Only negotiate size on a fresh first page; changing size on later
+      // pages would cause skipped/duplicate products. Never retry auth/limits.
+      if (page !== 1 || parsed.data.pageSize !== undefined ||
+          !(error instanceof ShopeeAffiliateApiError) ||
+          error.stage !== "graphql" || String(error.code) !== "10000") throw error;
+      pageSize = 1;
+      nextPreviewRequest = Date.now() + 2000;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      nextPreviewRequest = Date.now() + 1000;
+      response = await query();
+    }
+    if (response.productOfferV2.pageInfo.page !== page ||
+        response.productOfferV2.pageInfo.limit !== pageSize ||
+        response.productOfferV2.nodes.length > pageSize) {
+      return { status: "error", message: "A Shopee retornou uma página diferente da solicitada. Reinicie a busca." };
+    }
     const result = formatResults(response);
     if (result.status === "success") {
+      result.previewPageSize = pageSize;
       result.hasNextPage = result.hasNextPage && result.page < 50;
       for (const product of result.products) {
         product.offerLink = "";

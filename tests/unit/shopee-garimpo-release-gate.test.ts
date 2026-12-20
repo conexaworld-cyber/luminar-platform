@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
   cookieGet: vi.fn()
 }));
 
-vi.mock("@/lib/shopee-affiliate-api", () => ({
+vi.mock("@/lib/shopee-affiliate-api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/shopee-affiliate-api")>(),
   searchShopeeAffiliateProducts: mocks.searchShopeeAffiliateProducts
 }));
 
@@ -39,6 +40,7 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: mocks.cookieGet }))
 }));
 
+import { ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
 import { previewShopeeOffers, searchShopeeGarimpo } from "@/app/actions/shopee-garimpo";
 
 const legalDocuments = [
@@ -373,11 +375,17 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
 describe("internal Garimpo preview", () => {
   afterEach(() => {
+    vi.useRealTimers();
+    mocks.searchShopeeAffiliateProducts.mockReset();
     vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
+  let clock = 2_000_000_000_000;
   function setup() {
+    vi.useFakeTimers();
+    clock += 60_000;
+    vi.setSystemTime(clock);
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "integration/shopee-workspaces");
     vi.stubEnv("VERCEL_BRANCH_URL", "test.vercel.app");
@@ -403,7 +411,7 @@ describe("internal Garimpo preview", () => {
     mocks.searchShopeeAffiliateProducts.mockResolvedValue({
       productOfferV2: {
         nodes: [{itemId:1, productName:"Fone", productLink:"https://shopee.com.br/p", offerLink:"https://s.shopee.com.br/demo", imageUrl:"", priceMin:"12", priceMax:"12", shopType:[]}],
-        pageInfo:{page:2, hasNextPage:true}
+        pageInfo:{page:2, limit:12, hasNextPage:true}
       }
     });
     const result = await previewShopeeOffers({keyword:" fone ", page:2});
@@ -413,5 +421,53 @@ describe("internal Garimpo preview", () => {
     expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledWith({keyword:"fone",page:2,limit:12});
     expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
     expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+
+  const providerPage = (page: number, limit: number) => ({
+    productOfferV2: {nodes: [], pageInfo: {page, limit, hasNextPage: true}}
+  });
+
+  it("negotiates a one-item page once for GraphQL 10000 and preserves the size on next pages", async () => {
+    setup();
+    mocks.searchShopeeAffiliateProducts
+      .mockRejectedValueOnce(new ShopeeAffiliateApiError("private detail", 10000, "graphql"))
+      .mockResolvedValueOnce(providerPage(1, 1))
+      .mockResolvedValueOnce(providerPage(2, 1));
+    const pending = previewShopeeOffers({keyword: "fone", page: 1});
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pending).toMatchObject({status:"success", page:1, previewPageSize:1});
+    expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual([
+      [{keyword:"fone", page:1, limit:12}],
+      [{keyword:"fone", page:1, limit:1}]
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await previewShopeeOffers({keyword:"fone", page:2, pageSize:1})).toMatchObject({
+      status:"success", page:2, previewPageSize:1
+    });
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenLastCalledWith({keyword:"fone",page:2,limit:1});
+  });
+
+  it.each([10020, 10030, 10035])("never retries provider refusal %s", async code => {
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private detail", code, "graphql"));
+    expect(await previewShopeeOffers({keyword:"fone"})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledOnce();
+  });
+
+  it("does not renegotiate a later page or an explicit page size", async () => {
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private detail", "10000", "graphql"));
+    expect(await previewShopeeOffers({keyword:"fone", page:2, pageSize:12})).toMatchObject({status:"error"});
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await previewShopeeOffers({keyword:"fone", page:1, pageSize:1})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a page size outside the allowlist and a mismatched response", async () => {
+    setup();
+    expect(await previewShopeeOffers({keyword:"fone", pageSize:50})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue(providerPage(1, 12));
+    expect(await previewShopeeOffers({keyword:"fone", page:1, pageSize:1})).toMatchObject({status:"error"});
   });
 });

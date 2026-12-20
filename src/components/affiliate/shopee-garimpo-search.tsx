@@ -33,6 +33,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
+  const [previewPageSize, setPreviewPageSize] = useState<1 | 12>(12);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
@@ -111,12 +112,13 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
     startTransition(async () => {
       let result: ShopeeGarimpoSearchResult;
       try {
-        const search = preview ? previewShopeeOffers : searchShopeeGarimpo;
         const cached = preview && !event ? pages.current.get(nextPage) : undefined;
         if (cached && Date.now() - cached.at < 60000) {
           result = cached.result;
         } else {
-          result = await search({ keyword: normalized, page: nextPage });
+          result = preview
+            ? await previewShopeeOffers({ keyword: normalized, page: nextPage, ...(!event ? {pageSize: previewPageSize} : {}) })
+            : await searchShopeeGarimpo({ keyword: normalized, page: nextPage });
           if (preview && result.status === "success") {
             if (event) pages.current.clear();
             if (pages.current.size >= 5) {
@@ -145,6 +147,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
       setSubmitted(normalized);
       setProducts(result.products);
       setPage(result.page);
+      if (result.previewPageSize !== undefined) setPreviewPageSize(result.previewPageSize);
       setHasNextPage(result.hasNextPage);
     });
   }
@@ -261,6 +264,7 @@ export function ShopeeGarimpoSearch({ released, preview = false }: { released: b
         </section>}
       </section>
 
+      {preview && searched && previewPageSize === 1 && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A Shopee apresentou instabilidade na consulta maior. Esta busca usa uma oferta por página, mantendo a mesma paginação. Você pode continuar selecionando e comparando ofertas de outras páginas.</p>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
       {searched && !error && !isPending && products.length === 0 && (
