@@ -52,6 +52,11 @@ jobs:
       - name: Run PostgreSQL tests
         run: supabase test db
 
+      - name: Exercise Seller CRUD through local Auth and PostgREST
+        env:
+          LUMINAR_DISPOSABLE_DB: "yes"
+        run: node supabase/ci/seller-session.mjs
+
       - name: Stop local Supabase stack
         if: always()
         run: supabase stop --no-backup || true

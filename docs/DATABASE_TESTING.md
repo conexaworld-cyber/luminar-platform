@@ -55,3 +55,7 @@ Etapas:
 - Supabase: Testing overview e CI — https://supabase.com/docs/guides/local-development/testing/overview
 - Supabase: migração para CLI v3 — https://supabase.com/docs/guides/local-development/cli/migrating-to-v3
 - Supabase setup-cli — https://github.com/supabase/setup-cli
+
+## Integração Seller com sessão real
+
+Após pgTAP, a CI executa supabase/ci/seller-session.mjs na stack descartável luminar-platform-ci. A API precisa estar em loopback na porta 54321. Somente a preparação de dados sintéticos usa psql no contêiner local. A criação de contas, o login e as operações de produto passam por Auth e PostgREST. O teste usa duas contas e exige que o segundo usuário não veja ou edite os dados do primeiro. A etapa final descarta a stack inclusive quando houver falha. Não usar ambientes hospedados.
