@@ -59,3 +59,8 @@ Etapas:
 ## Integração Seller com sessão real
 
 Após pgTAP, a CI executa supabase/ci/seller-session.mjs na stack descartável luminar-platform-ci. A API precisa estar em loopback na porta 54321. Somente a preparação de dados sintéticos usa psql no contêiner local. A criação de contas, o login e as operações de produto passam por Auth e PostgREST. O teste usa duas contas e exige que o segundo usuário não veja ou edite os dados do primeiro. A etapa final descarta a stack inclusive quando houver falha. Não usar ambientes hospedados.
+
+
+## Propostas bloqueadas por retenção
+
+A proposta de favoritos Shopee permanece fora de `supabase/migrations`. A CI concatena `supabase/proposals/affiliate_favorites.sql` e o arquivo de teste numa transação pgTAP que termina com rollback. As tabelas e funções não sobrevivem ao teste; nenhuma configuração remota é usada. Antes de uma migração efetiva, revisar retenção/condições Shopee, remoção de memberships (FK RESTRICT provisória), aplicar o gerador CLI no banco local e validar novamente, incluindo chamadas PostgREST concorrentes. Não aplicar a proposta diretamente ao banco hospedado.

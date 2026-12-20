@@ -148,3 +148,8 @@ A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o
 
 | hub_operation_credit_costs | Enabled | Sem SELECT/INSERT/UPDATE | SELECT/INSERT/UPDATE, sem DELETE/TRUNCATE |
 | settle_hub_credit_reservation | N/A | Sem EXECUTE | EXECUTE apenas para service_role |
+
+
+## Favoritos Garimpo — proposta isolada (não aplicada)
+
+`public.affiliate_favorites`: SELECT somente para o próprio `auth.uid()` com membership ativa e papel owner/admin/member, conta confirmada não anônima, aceite legal vigente e entitlement Affiliate ativo. Sem SELECT anon ou escrita direta para authenticated/service_role. RPC pública invoker `set_shopee_affiliate_favorite` chama função definer em schema interno não exposto, revalida identidade, locks e autorização, e só altera registros próprios. Limite por 20 slots únicos no banco. Sem uso de carteiras. Validação rollback-only; não representa uma tabela existente no ambiente hospedado.
