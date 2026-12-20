@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
 import { cookies } from "next/headers";
-import { isAuthFeatureEnabled, isAffiliateFavoritesLocalEnabled } from "@/lib/supabase/config";
+import { isAuthFeatureEnabled, isAffiliateFavoritesLocalEnabled, isAffiliateLinksLocalEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
@@ -16,6 +16,9 @@ import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adap
 import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
+
+import { createPersonalShopeeLink } from "@/lib/affiliate/shopee-personal-link";
+import { shopeeProductIdentitySchema, canonicalShopeeProductUrl, type ShopeeLinkResult } from "@/lib/affiliate/shopee-link-contract";
 
 const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
@@ -49,7 +52,7 @@ type ProductResult = {
 };
 
 export type ShopeeGarimpoSearchResult =
-  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12 }
+  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; linkWorkspaceId?: string }
   | { status: "error"; message: string };
 
 async function authorizeAffiliateWorkspace(): Promise<
@@ -175,7 +178,9 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
-  return formatResults(response);
+  const result = formatResults(response);
+  if (result.status === "success" && isAffiliateLinksLocalEnabled()) result.linkWorkspaceId = access.workspaceId;
+  return result;
 }
 
 function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>): ShopeeGarimpoSearchResult {
@@ -183,6 +188,10 @@ function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliate
   const fetchedAt = new Date().toISOString();
   const products = response.productOfferV2.nodes.map((product) => {
     const normalizedOffer = normalizeShopeeAffiliateOffer(product, fetchedAt);
+    // The global API credential is read-only; never distribute its referral links.
+    normalizedOffer.attribution.affiliateUrl = null;
+    const identity = shopeeProductIdentitySchema.safeParse({shopId: normalizedOffer.shop.externalId, itemId: normalizedOffer.product.externalId});
+    normalizedOffer.product.productUrl = identity.success ? canonicalShopeeProductUrl(identity.data) : null;
     const sales = normalizedOffer.performance.reportedSales.value;
     const ratingStar = normalizedOffer.performance.rating.value;
     const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
@@ -337,4 +346,12 @@ export async function setShopeeFavorite(input: unknown): Promise<FavoriteChangeR
   } catch {
     return { status: "error", message: "Não foi possível alterar o favorito." };
   }
+}
+
+export async function generateShopeeProductLink(input: unknown): Promise<ShopeeLinkResult> {
+  if (!isAffiliateLinksLocalEnabled()) return {status:"error",message:"Links individuais ainda não estão liberados neste ambiente."};
+  return createPersonalShopeeLink(input, async () => {
+    const access = await authorizeAffiliateWorkspace();
+    return access.status === "ready" ? access : null;
+  });
 }

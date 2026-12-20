@@ -7,7 +7,8 @@ import { COMPARE_LIMIT, FAVORITE_LIMIT, hasOffer, offerKey, studioHref, studioPr
 import { Bookmark, Columns3, PenLine, Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { favoriteIdentitySchema, type FavoritesListResult } from "@/lib/affiliate/favorites-contract";
-import { setShopeeFavorite, previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
+import { shopeeProductIdentitySchema, type ShopeeLinkResult } from "@/lib/affiliate/shopee-link-contract";
+import { generateShopeeProductLink, setShopeeFavorite, previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
 type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
 const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = {
@@ -36,6 +37,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
   const [savingAccount, startAccountSave] = useTransition();
   const [accountMessage, setAccountMessage] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [linkWorkspaceId, setLinkWorkspaceId] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
   const [previewPageSize, setPreviewPageSize] = useState<1 | 12>(12);
@@ -86,6 +88,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
     const identity = favoriteIdentitySchema.safeParse({shopId: product.normalizedOffer.shop.externalId, itemId: product.itemId});
     const saved = identity.success && accountFavorites?.rows.some(row => row.shop_id === identity.data.shopId && row.item_id === identity.data.itemId);
     const key = offerKey(product);
+    const linkIdentity = shopeeProductIdentitySchema.safeParse({shopId:product.normalizedOffer.shop.externalId,itemId:product.itemId});
     const button = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-50";
     const active = " border-violet-300 bg-violet-50 text-violet-800";
     const inactive = " border-neutral-200 bg-white text-neutral-700 hover:border-violet-300";
@@ -112,6 +115,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
         className={button + (compared ? active : inactive)} onClick={() => setComparison(items => toggleOffer(items, product, COMPARE_LIMIT))}>
         <Columns3 size={15} aria-hidden="true" />{compared ? "Selecionado" : "Comparar"}
       </button>
+      {!compact && !preview && linkWorkspaceId && linkIdentity.success && <ShopeeLinkButton key={linkWorkspaceId + ":" + key} workspaceId={linkWorkspaceId} {...linkIdentity.data} />}
       {studioProductName(product.productName) && <Link href={studioHref(product.productName)} prefetch={false}
         className={button + " border-violet-200 bg-white text-violet-700 hover:bg-violet-50"} aria-label={"Enviar " + product.productName + " ao Estúdio"}>
         <PenLine size={15} aria-hidden="true" /> Estúdio
@@ -128,6 +132,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
     }
 
     setError("");
+    setLinkWorkspaceId(null);
     startTransition(async () => {
       let result: ShopeeGarimpoSearchResult;
       try {
@@ -165,6 +170,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
       if (!event) requestAnimationFrame(() => results.current?.scrollIntoView({ block: "start" }));
       setSubmitted(normalized);
       setProducts(result.products);
+      setLinkWorkspaceId(result.linkWorkspaceId ?? null);
       setPage(result.page);
       if (result.previewPageSize !== undefined) setPreviewPageSize(result.previewPageSize);
       setHasNextPage(result.hasNextPage);
@@ -202,6 +208,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
         <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
         <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">Encontre produtos na Shopee</h2>
         <p className="mt-1 text-sm leading-6 text-neutral-500">{preview ? "Consulta interna à API oficial, sem consumo de créditos. Até 12 ofertas por página." : "Pesquisar e mudar de página não consome créditos. Os limites de consultas do workspace continuam valendo."}</p>
+        <p className="mt-1 text-xs leading-5 text-neutral-600">Links de afiliado exigem uma conta Shopee individual validada. Os links de produto não incluem atribuição compartilhada.</p>
       </div>
       <form onSubmit={(event) => runSearch(1, event)} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="shopee-garimpo-keyword">Nome do produto</label>
@@ -440,4 +447,26 @@ function Projection({value}: {value: ReturnType<typeof simulate>}) {
       </dl>
     </div>
   );
+}
+
+function ShopeeLinkButton({workspaceId, shopId, itemId}: {workspaceId:string; shopId:string; itemId:string}) {
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<ShopeeLinkResult | null>(null);
+  const [copied, setCopied] = useState(false);
+  return <div className="flex min-w-0 flex-wrap items-center gap-2">
+    {result?.status !== "success" && <button type="button" disabled={pending}
+      className="min-h-11 rounded-lg border border-violet-200 px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-50"
+      onClick={() => startTransition(async () => {
+        setResult(null);
+        try { setResult(await generateShopeeProductLink({workspaceId,shopId,itemId})); }
+        catch { setResult({status:"error",message:"Não foi possível gerar o link. Tente novamente."}); }
+      })}>{pending ? "Gerando..." : "Gerar link de afiliado"}</button>}
+    {result?.status === "success" && <>
+      <a href={result.url} target="_blank" rel="noopener noreferrer" className="break-all text-xs font-semibold text-violet-700 underline">{result.url}</a>
+      <button type="button" className="min-h-11 rounded-lg border border-violet-200 px-3 text-xs font-semibold text-violet-700 focus-visible:outline-2 focus-visible:outline-violet-600"
+        onClick={async () => { try { await navigator.clipboard.writeText(result.url); setCopied(true); } catch { setCopied(false); } }}>Copiar link</button>
+      {copied && <span role="status" className="text-xs text-emerald-800">Copiado.</span>}
+    </>}
+    {result?.status === "error" && <span role="status" className="text-xs text-neutral-700">{result.message}</span>}
+  </div>;
 }

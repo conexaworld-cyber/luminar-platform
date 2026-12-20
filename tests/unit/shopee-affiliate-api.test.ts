@@ -229,33 +229,28 @@ describe("Shopee Affiliate API client", () => {
     expect(result.productOfferV2.nodes[0].itemId).toBe("123");
   });
 
-  it("only generates short links for Shopee HTTPS URLs and valid tracking identifiers", async () => {
+  it("requires explicit individual credentials and a numeric product identity", async () => {
     configureCredentials();
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-
-    await expect(generateShopeeAffiliateShortLink({
-      originUrl: "https://example.com/item"
-    })).rejects.toThrow("domínio oficial");
-    await expect(generateShopeeAffiliateShortLink({
-      originUrl: "https://shopee.com.br/item",
-      subIds: ["", "x"]
-    })).rejects.toThrow("identificadores de rastreamento");
+    const credentials = {appId:"individual-app",secret:"test-secret"};
+    await expect(generateShopeeAffiliateShortLink({shopId:"../evil",itemId:"2"},credentials)).rejects.toThrow("Identidade");
+    await expect(generateShopeeAffiliateShortLink({shopId:"1",itemId:"2"},{appId:"",secret:""})).rejects.toThrow("Credencial");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("validates short-link response data", async () => {
-    configureCredentials();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({
-        data: { generateShortLink: { shortLink: "" } }
-      }), { status: 200 }))
-    );
+  it.each(["","https://evil.example/abc","https://s.shopee.com.br/abc?ref=other"])("rejects unsafe link response %s", async shortLink => {
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data:{generateShortLink:{shortLink}}
+    }),{status:200})));
+    await expect(generateShopeeAffiliateShortLink({shopId:"1",itemId:"2"},{appId:"individual-app",secret:"test-secret"})).rejects.toThrow("não corresponde ao contrato");
+  });
 
-    await expect(generateShopeeAffiliateShortLink({
-      originUrl: "https://shopee.com.br/item"
-    })).rejects.toThrow("não corresponde ao contrato");
+  it("does not replay the link mutation on temporary provider failures", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null,{status:503}));
+    vi.stubGlobal("fetch",fetcher);
+    await expect(generateShopeeAffiliateShortLink({shopId:"1",itemId:"2"},{appId:"individual-app",secret:"test-secret"})).rejects.toMatchObject({code:503});
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
 

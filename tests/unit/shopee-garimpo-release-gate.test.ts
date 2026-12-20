@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   adminRpc: vi.fn(),
   isAuthFeatureEnabled: vi.fn(),
   isAffiliateFavoritesLocalEnabled: vi.fn(),
+  isAffiliateLinksLocalEnabled: vi.fn(),
   getCurrentLegalDocuments: vi.fn(),
   getUser: vi.fn(),
   from: vi.fn(),
@@ -30,7 +31,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 vi.mock("@/lib/supabase/config", () => ({
   isAuthFeatureEnabled: mocks.isAuthFeatureEnabled,
-  isAffiliateFavoritesLocalEnabled: mocks.isAffiliateFavoritesLocalEnabled
+  isAffiliateFavoritesLocalEnabled: mocks.isAffiliateFavoritesLocalEnabled,
+  isAffiliateLinksLocalEnabled: mocks.isAffiliateLinksLocalEnabled
 }));
 
 vi.mock("@/lib/legal/legal-documents", () => ({
@@ -43,7 +45,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
-import { previewShopeeOffers, searchShopeeGarimpo, listShopeeFavorites, setShopeeFavorite } from "@/app/actions/shopee-garimpo";
+import { previewShopeeOffers, searchShopeeGarimpo, listShopeeFavorites, setShopeeFavorite, generateShopeeProductLink } from "@/app/actions/shopee-garimpo";
 
 const legalDocuments = [
   { id: "terms-v1", document_type: "terms_of_use" },
@@ -139,6 +141,14 @@ describe("Shopee Garimpo release gate and authorization", () => {
       message: "A busca oficial será liberada após a validação final dos controles do hub Afiliado."
     });
     expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+
+  it("blocks individual link generation at the hosted gate", async () => {
+    mocks.isAffiliateLinksLocalEnabled.mockReturnValue(false);
+    expect((await generateShopeeProductLink({})).status).toBe("error");
+    expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
   });
 
@@ -249,7 +259,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
           commission: "0.60",
           sellerCommissionRate: "4%",
           shopeeCommissionRate: "1%",
-          shopId: "shop-1",
+          shopId: "123",
           shopName: "Loja teste",
           shopType: 1,
           priceDiscountRate: "10%",
@@ -264,6 +274,8 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
     expect(result).toMatchObject({ status: "success", page: 1, hasNextPage: false });
     if (result.status !== "success") throw new Error("Expected successful search");
+    expect(result.products[0]).toMatchObject({offerLink:"",productLink:"https://shopee.com.br/product/123/123"});
+    expect(result.products[0].normalizedOffer.attribution.affiliateUrl).toBeNull();
     expect(result.products[0].normalizedOffer).toMatchObject({
       marketplaceId: "shopee",
       hub: "affiliate",

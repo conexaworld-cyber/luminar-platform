@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { favoriteChangeSchema, favoriteRowsSchema } from "@/lib/affiliate/favorites-contract";
-import { isAffiliateFavoritesLocalEnabled } from "@/lib/supabase/config";
+import { isAffiliateFavoritesLocalEnabled, isAffiliateLinksLocalEnabled } from "@/lib/supabase/config";
 
 const valid = {workspaceId: "f2000000-0000-4000-8000-000000000001", shopId:"777",itemId:"501",saved:true};
 afterEach(()=>vi.unstubAllEnvs());
@@ -25,9 +25,14 @@ describe("favorite identity and test-only gate",()=>{
     };
     for (const [key,val] of Object.entries(fixture)) vi.stubEnv(key,val);
     expect(isAffiliateFavoritesLocalEnabled()).toBe(true);
+    vi.stubEnv("LUMINAR_AFFILIATE_LINKS_LOCAL_TEST", "false");
+    expect(isAffiliateLinksLocalEnabled()).toBe(false);
+    vi.stubEnv("LUMINAR_AFFILIATE_LINKS_LOCAL_TEST", "true");
+    expect(isAffiliateLinksLocalEnabled()).toBe(true);
     for (const [key,val] of [["VERCEL_ENV","preview"],["NEXT_PUBLIC_SUPABASE_URL","https://example.supabase.co"],["GITHUB_ACTIONS","false"],["LUMINAR_DISPOSABLE_DB","no"],["LUMINAR_AFFILIATE_FAVORITES_LOCAL_TEST","false"]]) {
       vi.stubEnv(key,val);
       expect(isAffiliateFavoritesLocalEnabled()).toBe(false);
+      expect(isAffiliateLinksLocalEnabled()).toBe(false);
       vi.stubEnv(key,fixture[key as keyof typeof fixture]);
     }
   });

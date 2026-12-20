@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalShopeeProductUrl, shopeeProductIdentitySchema, shopeeShortLinkSchema } from "@/lib/affiliate/shopee-link-contract";
 
 const SHOPEE_AFFILIATE_GRAPHQL_URL =
   "https://open-api.affiliate.shopee.com.br/graphql";
@@ -54,7 +55,7 @@ const productSearchResponseSchema = z.object({
 
 const shortLinkResponseSchema = z.object({
   generateShortLink: z.object({
-    shortLink: z.string().trim().min(1)
+    shortLink: shopeeShortLinkSchema
   }).passthrough()
 }).passthrough();
 
@@ -131,8 +132,10 @@ function extractGraphqlError(value: unknown) {
  * Shopee Affiliate Open API client.
  * Credentials stay on the server and are never returned or logged.
  */
-async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
-  const { appId, secret } = getCredentials();
+type ShopeeCredentials = {appId:string; secret:string};
+
+async function request<T>(query: string, dataSchema: z.ZodType<T>, credentials: ShopeeCredentials): Promise<T> {
+  const { appId, secret } = credentials;
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const payload = JSON.stringify({ query });
   const signature = createHash("sha256")
@@ -153,6 +156,7 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>): Promise<T> {
       },
       body: payload,
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(15_000)
     });
   } catch (error) {
@@ -280,67 +284,39 @@ export async function searchShopeeAffiliateProducts(input: {
   // One retry for temporary gateway errors on reads only. Do not replay mutations.
   const started = Date.now();
   try {
-    return await request(query, productSearchResponseSchema);
+    return await request(query, productSearchResponseSchema, getCredentials());
   } catch (error) {
     if (!(error instanceof ShopeeAffiliateApiError) || error.stage !== "http" ||
         typeof error.code !== "number" || ![502, 503, 504].includes(error.code) ||
         error.retryAfterPresent || Date.now() - started > 5000) throw error;
     await new Promise(resolve => setTimeout(resolve, 650));
-    return request(query, productSearchResponseSchema);
+    return request(query, productSearchResponseSchema, getCredentials());
   }
 }
 
-export async function generateShopeeAffiliateShortLink(input: {
-  originUrl: string;
-  subIds?: string[];
-}) {
-  let url: URL;
-  try {
-    url = new URL(input.originUrl);
-  } catch {
-    throw new ShopeeAffiliateApiError(
-      "Informe uma URL válida de produto ou loja."
-    );
+// Mutation deliberately has no shared-environment fallback. Only a verified
+// account-scoped server resolver may supply credentials.
+export async function generateShopeeAffiliateShortLink(
+  identity: {shopId:string; itemId:string},
+  credentials: ShopeeCredentials
+) {
+  const parsed = shopeeProductIdentitySchema.safeParse(identity);
+  if (!parsed.success) throw new ShopeeAffiliateApiError("Identidade de produto inválida.");
+  if (!credentials || !/^[A-Za-z0-9_-]{1,100}$/.test(credentials.appId) ||
+      typeof credentials.secret !== "string" || !/^[!-~]{8,512}$/.test(credentials.secret)) {
+    throw new ShopeeAffiliateApiError("Credencial individual indisponível.", undefined, "configuration");
   }
-
-  if (
-    url.protocol !== "https:" ||
-    (url.hostname !== "shopee.com.br" &&
-      !url.hostname.endsWith(".shopee.com.br"))
-  ) {
-    throw new ShopeeAffiliateApiError(
-      "A URL precisa pertencer ao domínio oficial shopee.com.br."
-    );
-  }
-
-  const subIds = input.subIds ?? [];
-  if (
-    !Array.isArray(subIds) ||
-    subIds.length > 5 ||
-    subIds.some(
-      (value) =>
-        typeof value !== "string" ||
-        value.trim().length === 0 ||
-        value.length > 50
-    )
-  ) {
-    throw new ShopeeAffiliateApiError(
-      "Use no máximo 5 identificadores de rastreamento, com até 50 caracteres cada."
-    );
-  }
-
   const query = [
     "mutation {",
     "  generateShortLink(",
     "    input: {",
-    "      originUrl: " + JSON.stringify(url.toString()),
-    "      subIds: " + JSON.stringify(subIds),
+    "      originUrl: " + JSON.stringify(canonicalShopeeProductUrl(parsed.data)) + ",",
+    '      subIds: []',
     "    }",
     "  ) {",
     "    shortLink",
     "  }",
     "}"
   ].join("\n");
-
-  return request(query, shortLinkResponseSchema);
+  return request(query, shortLinkResponseSchema, credentials);
 }

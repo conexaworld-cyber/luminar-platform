@@ -92,6 +92,12 @@ export function isAffiliateFavoritesLocalEnabled(): boolean {
     isAuthFeatureEnabled();
 }
 
+/** Link generation remains closed on every hosted environment until enrollment is reviewed. */
+export function isAffiliateLinksLocalEnabled(): boolean {
+  return isAffiliateFavoritesLocalEnabled() &&
+    process.env.LUMINAR_AFFILIATE_LINKS_LOCAL_TEST === "true";
+}
+
 export function getSafeInternalPath(
   candidate: string | null | undefined,
   fallback = "/onboarding"
