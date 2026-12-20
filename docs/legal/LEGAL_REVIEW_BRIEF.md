@@ -8,7 +8,7 @@ Este pacote organiza os pontos que precisam ser decididos e aprovados por assess
 
 ## Revisão técnica da PR #23 em 20/12/2026
 
-[Proposta de redação dos dois documentos](REVISAO_PREVIEW.md). As versões 1 seguem em rascunho no projeto compartilhado. A consulta interna autenticada da Shopee retornou um produto. Não houve liberação comercial. Confirmar dados da entidade em comprovante oficial antes de atribuir responsabilidade. WhatsApp, Instagram e TikTok foram indicados, ainda sem validação de canal privado para titulares.
+[Proposta de redação dos dois documentos](REVISAO_PREVIEW.md). As versões 1 seguem em rascunho no projeto compartilhado. A consulta interna autenticada da Shopee retornou um produto. Não houve liberação comercial. O responsável substituiu a identificação anterior. A cópia privada v3 reúne a identificação proposta, WhatsApp e perfil social. Conferir CCMEI atualizado, endereço e uso do canal para titulares antes da publicação.
 
 ### E-mails de teste
 
@@ -37,7 +37,7 @@ Preencher e validar com documentos societários:
 | Controlador | Razão social e nome fantasia | Pendente |
 | Identificação | CNPJ e endereço da sede | Pendente |
 | Representação | Representante legal e poderes | Pendente |
-| Contato geral | E-mail e canal de suporte | Pendente |
+| Contato geral | E-mail e canal de suporte | WhatsApp informado na v3. E-mail pendente |
 | Privacidade | Canal do titular e contato do encarregado/DPO, quando aplicável | Pendente |
 | Operação | Países onde a entidade e a equipe operam | Pendente |
 | Domínios | Domínios oficiais da aplicação e comunicação | Confirmar domínio público final |
