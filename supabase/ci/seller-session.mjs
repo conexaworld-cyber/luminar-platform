@@ -101,7 +101,7 @@ const appEnv = {
 const next = (...args) => spawn(process.execPath, ["node_modules/next/dist/bin/next", ...args],
   {env:appEnv, stdio:"ignore"});
 assert.equal((await once(next("build"),"exit"))[0],0,"Local Auth build failed");
-const server = next("start","-H","127.0.0.1");
+const server = next("start","-H","localhost");
 let browser;
 let step = "startup";
 try {
@@ -174,8 +174,16 @@ try {
   if(!link) throw Error();
   step="scanner-safe recovery";
   await page.goto(link);
-  await page.reload();
+  const interstitial = await page.reload();
+  assert.equal(interstitial.headers()["referrer-policy"],"strict-origin");
+  await page.locator('input[name="token_hash"]').waitFor({state:"attached"});
+  step="explicit confirmation";
+  const confirmation = page.waitForResponse(r=>new URL(r.url()).pathname==="/auth/confirm");
   await submit();
+  const response = await confirmation;
+  step="confirmation status "+response.status();
+  assert.equal(response.status(),303);
+  step="recovery destination "+new URL(page.url()).pathname;
   await page.waitForURL(site+"/update-password");
   step="change password";
   const changed=randomUUID()+"Aa1!";
