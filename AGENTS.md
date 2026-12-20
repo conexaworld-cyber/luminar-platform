@@ -65,7 +65,11 @@ If documents disagree, use this precedence:
 - Architecture/ADRs for stable decisions.
 - Older dated entries as history only.
 
-## Current branch context (2026-12-19)
+## Integration branch
+
+See task.md for the combined branch. The following snapshot describes the source PR only.
+
+## Previous branch context (2026-12-19)
 
 - Active work is PR #22, branch feat/premium-home-experience; it is open and must not be merged without explicit authorization.
 - Documented head: dc2ac0768f1d301d00ca3a1113712ab2d07eb256.

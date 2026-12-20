@@ -36,7 +36,7 @@ export function ShopeeGarimpoPage() {
             </div>
             <span className={styles.connectionState}>Aguardando configuração</span>
           </section>
-          <ShopeeGarimpoSearch />
+          <ShopeeGarimpoSearch released={process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true"} />
           <section className={styles.signalsSection} aria-labelledby="signals-title">
             <div className={styles.sectionHeading}>
               <div>

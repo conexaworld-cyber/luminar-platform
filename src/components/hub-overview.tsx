@@ -219,8 +219,8 @@ function ModuleCard({ module }: { module: HubModule }) {
 export function HubOverview({ hub }: { hub: HubId }) {
   const content = hubContent[hub];
   const marketplaces = getMarketplacesForHub(hub);
-  const firstMarketplace = marketplaces.find((marketplace) => marketplace.id === "shopee");
-  const upcomingMarketplaces = marketplaces.filter((marketplace) => marketplace.id !== "shopee");
+  const firstMarketplace = marketplaces.find((marketplace) => marketplace.id === "shopee" && marketplace[hub].launchAccess === "launch");
+  const upcomingMarketplaces = marketplaces.filter((marketplace) => marketplace[hub].launchAccess === "coming_soon");
   const isAffiliate = hub === "affiliate";
   const primaryHref = isAffiliate ? "/affiliate/shopee/garimpo" : "/seller/products";
 
@@ -306,6 +306,7 @@ export function HubOverview({ hub }: { hub: HubId }) {
                   <span className="hub-marketplace-brand" style={{ backgroundColor: firstMarketplace.accent }} aria-hidden="true">S</span>
                   <div>
                     <h3>{firstMarketplace.name}</h3>
+                    <p>{firstMarketplace[hub].label}</p>
                     <p>{content.marketplaceDescription}</p>
                   </div>
                 </div>

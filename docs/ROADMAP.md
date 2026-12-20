@@ -1,5 +1,15 @@
 # Roadmap de implantação
 
+## Integração em desenvolvimento — integration/shopee-workspaces
+
+Esta branch reúne as PRs [#20](https://github.com/conexaworld-cyber/luminar-platform/pull/20) (`759641d520cee884e53ad948dc2fc71a62fcfae9`) e [#22](https://github.com/conexaworld-cyber/luminar-platform/pull/22) (`b3c84e8314cbbd454ab0b8e6f236a76602cdfb86`). O layout dos hubs usa a disponibilidade por marketplace e perfil. Garimpo e Estúdio continuam em prévia. Nenhum acesso comercial foi liberado.
+
+Quatro migrações receberam os identificadores já presentes no histórico hospedado, preservando os blobs SQL e a ordem. Não reaplicar as versões antigas. Validar em banco local descartável. Em outros ambientes já inicializados, comparar o histórico antes de qualquer sincronização.
+
+Os resultados individuais abaixo pertencem às branches de origem. Para esta integração, verificar [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/workflows/quality.yml?query=branch%3Aintegration%2Fshopee-workspaces) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/workflows/database-tests.yml?query=branch%3Aintegration%2Fshopee-workspaces) no SHA da PR. Sem alteração da produção.
+
+## Histórico da PR #22
+
 ## Fase 1 — Fundação técnica
 
 - [x] Criar repositório independente.
@@ -111,6 +121,7 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 ## Integração e publicação
 
 - [x] Verificar as seis rotas públicas e de prévia da PR #22 e o diagnóstico simulado da PR #20 separadamente.
-- [ ] Conciliar os quatro identificadores de migração divergentes após comparação do SQL.
-- [ ] Integrar em branch de teste as mudanças compartilhadas de hubs, catálogo, testes e documentação das PRs #20 e #22. Reexecutar Quality e Database Tests e validar o preview combinado.
+- [x] Conciliar os quatro identificadores de migração divergentes após comparação do SQL.
+- [x] Integrar em branch de teste as mudanças compartilhadas de hubs, catálogo, testes e documentação das PRs #20 e #22.
+- [ ] Reexecutar Quality e Database Tests e validar o preview combinado.
 - [ ] Após autorização expressa, promover o código validado para main e conferir a publicação na Vercel. Preservar as flags de Auth e Shopee até a validação real.

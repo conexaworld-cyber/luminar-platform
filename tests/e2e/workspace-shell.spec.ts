@@ -116,3 +116,15 @@ test("Affiliate content studio remains usable on mobile without horizontal overf
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(hasHorizontalOverflow).toBe(false);
 });
+
+for (const [path, label] of [["/seller", "API Seller pendente"], ["/affiliate", "API oficial em validação"]]) {
+  test(`only Shopee offers a marketplace entry on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    const channels = page.locator("#marketplaces");
+    await expect(channels.getByText(label, { exact: true })).toBeVisible();
+    await expect(channels.getByText("Em breve", { exact: true })).toHaveCount(4);
+    await expect(channels.getByRole("link")).toHaveCount(1);
+    await expect(channels.getByRole("link")).toHaveAttribute("href",
+      path === "/seller" ? "/seller/products" : "/affiliate/shopee/garimpo");
+  });
+}

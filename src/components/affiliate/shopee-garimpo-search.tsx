@@ -5,8 +5,14 @@ import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "l
 import { searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
 type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
+const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = {
+  high: "alta",
+  medium: "média",
+  low: "baixa",
+  insufficient: "insuficiente"
+};
 
-export function ShopeeGarimpoSearch() {
+export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
@@ -37,6 +43,31 @@ export function ShopeeGarimpoSearch() {
       setPage(result.page);
       setHasNextPage(result.hasNextPage);
     });
+  }
+
+  if (!released) {
+    return (
+      <section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6" aria-labelledby="garimpo-search-title">
+        <div>
+          <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
+          <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">
+            Busca oficial em validação
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-neutral-500">
+            Estamos conferindo o acesso e os campos retornados pela API oficial da Shopee.
+            A busca será apresentada aqui quando os testes de integração e os controles
+            de acesso estiverem aprovados.
+          </p>
+        </div>
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
+          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+          <p className="text-xs leading-5 text-neutral-600">
+            Nenhuma consulta será iniciada e nenhum crédito será consumido enquanto
+            esta etapa permanecer em validação.
+          </p>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -80,15 +111,57 @@ export function ShopeeGarimpoSearch() {
                 <div className="min-w-0 flex-1">
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900">{product.productName}</h4>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
-                    {product.priceMin && <span>Preço informado: {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
-                    {product.sales !== null && <span>Vendas informadas: {product.sales.toLocaleString("pt-BR")}</span>}
+                    {product.priceMin && <span>Preço informado (moeda não fornecida): {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
+                    {product.sales !== null && <span>Vendas reportadas: {product.sales.toLocaleString("pt-BR")}</span>}
+                    {product.normalizedOffer.performance.salesPeriod.startAt && product.normalizedOffer.performance.salesPeriod.endAt && <span>Intervalo reportado: {new Date(product.normalizedOffer.performance.salesPeriod.startAt).toLocaleDateString("pt-BR")} – {new Date(product.normalizedOffer.performance.salesPeriod.endAt).toLocaleDateString("pt-BR")}</span>}
                     {product.ratingStar !== null && <span>Avaliação: {product.ratingStar}</span>}
                   </div>
-                  {(product.commissionRate || product.commission) && (
+                  {product.commissionRate && (
                     <p className="mt-2 text-xs font-medium text-emerald-700">
-                      Comissão informada: {[product.commissionRate, product.commission].filter(Boolean).join(" · ")}
+                      Taxa de comissão reportada: {product.commissionRate}
                     </p>
                   )}
+                  {product.commission && (
+                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                      Comissão estimada pela fonte (moeda não fornecida): {product.commission}
+                    </p>
+                  )}
+                  {product.opportunityScore !== null && (
+                    <div className="mt-3 rounded-lg border border-violet-100 bg-violet-50/60 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-violet-900">
+                          Índice experimental: {product.opportunityScore}/100
+                        </p>
+                        <span className="text-[11px] text-violet-700">
+                          Confiança {confidenceLabels[product.opportunityScoreConfidence]} · cobertura {product.opportunityScoreCoverage}%
+                        </span>
+                      </div>
+                      <details className="mt-2 text-xs text-neutral-600">
+                        <summary className="cursor-pointer font-medium text-violet-700">
+                          Ver composição da pontuação
+                        </summary>
+                        <ul className="mt-2 space-y-1">
+                          {product.opportunityScoreReasons.map((reason) => (
+                            <li key={reason.metric} className="flex flex-wrap justify-between gap-2">
+                              <span>{reason.label}: {reason.value}</span>
+                              <span>{reason.points}/{reason.maxPoints} pontos</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </div>
+                  )}
+                  <details className="mt-3 text-xs text-neutral-500">
+                    <summary className="cursor-pointer font-medium text-neutral-600">
+                      Origem e limitações dos dados
+                    </summary>
+                    <div className="mt-2 space-y-1 leading-5">
+                      <p>Fonte: Shopee Affiliate Open API · {product.normalizedOffer.source.operation}</p>
+                      <p>Consulta realizada: {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
+                      <p>Moeda e escala da avaliação não foram informadas neste retorno.</p>
+                      <p>Quantidade de afiliados concorrentes não está presente nesta consulta.</p>
+                    </div>
+                  </details>
                   {!product.sales && !product.commissionRate && !product.commission && (
                     <p className="mt-2 text-xs text-neutral-400">Dados de vendas e comissão não informados nesta oferta.</p>
                   )}
@@ -111,7 +184,7 @@ export function ShopeeGarimpoSearch() {
           </div>
         </div>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Os valores são exibidos conforme retornados pela Shopee. A Luminar ainda não calcula ranking nem estima concorrência entre afiliados.</p>
+      <p className="mt-4 text-[11px] leading-5 text-neutral-400">Os valores são exibidos conforme retornados pela Shopee. A pontuação é experimental, depende de uma liberação separada e não estima concorrência entre afiliados.</p>
     </section>
   );
 }
