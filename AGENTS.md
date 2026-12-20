@@ -46,3 +46,46 @@ Do not claim a skill was used unless the active agent runtime confirms it. If a 
 - Never fabricate metrics or animate invented numbers.
 - Run focused tests and the repository's required quality checks for changed code. Report what was actually run; do not claim visual validation without reviewing screenshots or browser output.
 - Do not merge or deploy without explicit user authorization.
+
+
+## Project handoff — mandatory reading
+
+Before planning or changing the repository, read these in order:
+
+1. docs/PROJECT_BRIEF.md — authoritative product, architecture, security and project context for a new AI/agent.
+2. task.md — current task board, completed work, active gates and ordered next tasks.
+3. docs/DEVELOPMENT_STATUS.md — latest verified operational status and historical notes.
+4. docs/ROADMAP.md — long-term phases and release milestones.
+5. The relevant feature brief, plan and ADR linked from the project brief.
+
+If documents disagree, use this precedence:
+- Current verified repository state and latest CI evidence.
+- The latest dated Current operational snapshot in docs/DEVELOPMENT_STATUS.md.
+- task.md for the immediate next action.
+- Architecture/ADRs for stable decisions.
+- Older dated entries as history only.
+
+## Current branch context (2026-12-19)
+
+- Active work is PR #22, branch feat/premium-home-experience; it is open and must not be merged without explicit authorization.
+- Documented head: 242c86eac76cea1f63824e6fd765606684a8c571.
+- Quality run #50564507427 and Database Tests run #50564507387 passed on that head.
+- The next task is authenticated end-to-end Seller CRUD validation against the isolated local Supabase stack. Do not point tests at the hosted Supabase project.
+- Do not assume that hosted Supabase Auth, legal consent, Shopee Affiliate API release gate, other marketplace connectors, billing, credits or AI content generation are live.
+- Never expose or copy App IDs, secrets, access tokens, service-role keys or other credentials into source, logs, docs or browser code.
+
+## Database and authenticated CRUD rules
+
+- Read docs/DATABASE_TESTING.md, docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md, docs/IDENTITY_AND_ACCESS.md, docs/RLS_POLICY_MATRIX.md, the Seller feature plan and ADR-0009 before database changes.
+- Local Supabase only for the next authenticated CRUD test increment. Verify the CLI project context and local URL before running commands. Do not use --linked, --project-ref, --remote, hosted DB credentials or production secrets.
+- Keep local test users, legal acceptances, memberships and entitlements synthetic and disposable. Use transaction rollback or isolated local reset.
+- Test list/read/create/update/archive for an authorized confirmed user with current legal acceptances and active Seller entitlement.
+- Include negative cases: unauthenticated, unconfirmed, no legal acceptance, missing/suspended membership, analyst role, suspended/missing Seller entitlement, cross-workspace product ID, malformed input, duplicate SKU and attempted workspace spoofing.
+- Membership + entitlement + legal checks must be enforced inside the same database transaction as privileged writes. A workspace cookie or client-supplied workspace ID is a selector only, never an authorization credential.
+- Browser reads must use the authenticated session and RLS. Do not use service_role for normal user CRUD.
+- Archive is a status change; do not hard-delete canonical product history.
+- Do not enable hosted Auth flags or apply branch-only migrations remotely as part of local tests.
+
+## Documentation maintenance
+
+At the end of each substantial increment, update task.md, README.md and docs/DEVELOPMENT_STATUS.md. Update the relevant brief/ADR and docs/ROADMAP.md when scope or milestone status changes. Keep the first section of status docs current; do not let historical notes masquerade as current facts. Record exact commit SHA, CI run links, pass/fail state, PR state, and remote-change/deploy status.
