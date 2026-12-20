@@ -1,5 +1,7 @@
 # Estado do desenvolvimento
 
+Garimpo na [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) · filtros de preço inicial, vendas, comissão por venda e avaliação na página atual. A simulação compara cada oferta com o custo total, as vendas previstas pelo usuário e a meta de lucro. O cálculo ocorre no navegador, sem créditos. Código `0f2660dc7177fbe6c27e796cc7ccab007f3ea0df` aprovado em [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50684716185) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50684716180). No preview, 12 ofertas de fones, 4 após filtros e 3 dentro da meta no cenário testado. O custo deve usar a moeda da comissão. Não inferir conversões, concorrência ou pontuação a partir de vendas da loja.
+
 Somente a geração de imagens e vídeos do Afiliado Shopee usa créditos. Seller, demais marketplaces e todas as outras operações, inclusive Garimpo e paginação, independem de saldo. A migração `20261220214054_scope_credits_to_shopee_affiliate_media.sql` foi aplicada e verificada somente no projeto compartilhado de preview. Substitui o nome provisório 20261220165000 com o mesmo SQL. A base compartilhada usa uma migração consolidada própria. Não repetir a aplicação. Os três preços de geração seguem inativos. Nenhuma reserva ou movimentação foi criada. O preview reutiliza até cinco páginas por 60 segundos. Somente erros HTTP 502, 503 e 504 rápidos e sem Retry-After permitem uma repetição da consulta.
 
 ## Garimpo Shopee · 20/12/2026

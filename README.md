@@ -1,5 +1,7 @@
 # Luminar Platform
 
+Garimpo na [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) · filtros de preço inicial, vendas, comissão por venda e avaliação na página atual. A simulação compara cada oferta com o custo total, as vendas previstas pelo usuário e a meta de lucro. O cálculo ocorre no navegador, sem créditos.
+
 Somente a geração de imagens e vídeos do Afiliado Shopee usa créditos. Seller, demais marketplaces e todas as outras operações, inclusive Garimpo e paginação, independem de saldo.
 
 [Garimpo Shopee](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app/affiliate/shopee/garimpo) · consulta interna à API oficial disponível na prévia protegida da PR #23. Consulte [o estado da integração](docs/DEVELOPMENT_STATUS.md) antes de habilitar o fluxo comercial.
