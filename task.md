@@ -1,0 +1,123 @@
+# task.md — Luminar: quadro de tarefas e continuidade
+
+**Atualizado:** 19/12/2026  
+**PR de trabalho:** #22 — https://github.com/conexaworld-cyber/luminar-platform/pull/22  
+**Branch:** feat/premium-home-experience  
+**Último head de código com CI verde:** 242c86eac76cea1f63824e6fd765606684a8c571
+
+> Leia primeiro docs/PROJECT_BRIEF.md e AGENTS.md. Este arquivo é o quadro operacional de continuidade, não substitui arquitetura, ADRs ou briefs de cada funcionalidade.
+
+## 1. Situação atual
+
+### Gates verdes no head de código acima
+- [x] Quality #50564507427: npm ci, TypeScript, ESLint, testes unitários, build de produção, Chromium, Playwright E2E e upload de evidências.
+- [x] Database Tests #50564507387: stack Supabase local isolada, Supabase CLI 3.6.0, rebuild completo a partir das migrations, pgTAP e shutdown.
+- [x] Playwright E2E concluído com sucesso.
+- [x] pgTAP Seller cobre criação/edição transacional, isolamento, membership/role, aceite legal, entitlement e arquivamento lógico.
+- [x] Nenhum dos workflows acessou o Supabase hospedado.
+
+Links:
+- [Quality run](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507427)
+- [Database Tests run](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507387)
+- [PR #22](https://github.com/conexaworld-cyber/luminar-platform/pull/22)
+
+### Estado da entrega
+- PR #22 está aberta e não mesclada.
+- Não houve deploy deste incremento.
+- A Vercel Preview encontrou limite de builds do plano em execução anterior; não fazer upgrade nem tentar builds sem necessidade.
+- Auth hospedado e consentimento legal continuam desabilitados.
+- Minutas legais seguem draft.
+- Garimpo Shopee não está liberado para consultas comerciais reais.
+- Estúdio Afiliado é apenas interface/briefing; não gera mídia nem consome créditos.
+- Nenhuma migration branch-only deve ser aplicada no Supabase hospedado nesta etapa.
+
+## 2. Entregas concluídas
+
+### Produto e UX
+- [x] Home pública redesenhada com direção de arte própria Luminar.
+- [x] Visão geral Luminar Seller e Luminar Afiliado atualizadas.
+- [x] Shopee destacada como primeiro foco; Mercado Livre, Amazon, SHEIN e AliExpress identificados como “Em breve”.
+- [x] Estados de prévia, integração não conectada e módulos em desenvolvimento explícitos.
+- [x] Nenhuma métrica comercial fictícia.
+- [x] Shell dos hubs responsivo e navegação contextual.
+- [x] Estrutura inicial do Estúdio de Conteúdo Afiliado em /affiliate/studio, sem chamadas reais de IA.
+- [x] Catálogo Seller com busca, filtros, cadastro/edição e detalhes.
+- [x] Campos de produto incluem GTIN/EAN e dimensões/peso; campos logísticos ficam agrupados para reduzir ruído visual.
+
+### Seller backend e banco
+- [x] Modelo canônico para produtos, marketplace connections, listings e eventos de sincronização.
+- [x] RLS e grants mínimos; authenticated não recebe INSERT/UPDATE direto nas tabelas canônicas.
+- [x] Listagem e detalhe usam sessão autenticada e escopo de workspace.
+- [x] Server Actions de criação e edição validam input e contexto de acesso.
+- [x] RPCs de escrita verificam usuário confirmado, aceite legal, membership ativa, role e entitlement Seller dentro da transação.
+- [x] Workspace selecionado é apenas seletor; o banco revalida membership.
+- [x] Perfil analyst não pode gravar.
+- [x] Arquivamento muda status e preserva histórico.
+- [x] pgTAP cobre os principais cenários positivos e negativos de autorização.
+- [x] Supabase local/pgTAP automatizados na CI.
+
+### Engenharia e validação
+- [x] TypeScript, ESLint, unit, build e Playwright E2E verdes no Quality #50564507427.
+- [x] Rebuild local de todas as migrations e pgTAP verdes no Database Tests #50564507387.
+- [x] Supabase CLI fixada em 3.6.0 e PostgreSQL local 17.
+
+## 3. Próxima tarefa — prioridade máxima
+
+**Implementar testes autenticados de ponta a ponta do CRUD Seller contra Supabase local.**
+
+Não confundir os testes pgTAP atuais com E2E autenticado HTTP. pgTAP configura claims/roles sintéticos no PostgreSQL para testar regras e RPCs; ainda falta provar o fluxo completo da aplicação com sessão/cookies reais emitidos pelo Supabase local.
+
+### Passos
+- [ ] Inspecionar configuração do Playwright, workflows, Supabase local, Auth server actions e helpers existentes antes de codificar.
+- [ ] Criar fixtures locais isoladas: dois usuários sintéticos confirmados, legal docs de teste publicados, acceptances independentes, workspaces/memberships e entitlements Seller.
+- [ ] Criar mecanismo de login de teste via Supabase Auth local (ou API oficial local) e capturar sessão/cookies reais; não forjar cookie de aplicação.
+- [ ] Garantir que os testes falhem se SUPABASE_URL ou project ref não for local. Bloquear explicitamente hosts de produção.
+- [ ] Executar a jornada real: login → Seller → listar → abrir detalhe → criar produto → editar → arquivar.
+- [ ] Validar que o produto arquivado permanece consultável com status archived e não é hard-deleted.
+- [ ] Validar isolamento: usuário A não consegue listar, abrir, editar ou arquivar produto do workspace B.
+- [ ] Validar negativos: não autenticado, e-mail não confirmado, aceite legal ausente, membership suspensa/ausente, analyst, entitlement suspenso/ausente, SKU duplicado, input inválido e workspace spoofing.
+- [ ] Garantir cleanup local dos dados de teste sem afetar dados externos.
+- [ ] Rodar Database Tests + Quality no mesmo HEAD e revisar evidências Playwright.
+
+### Critérios de aceite
+- Toda operação de escrita passa pela Server Action/RPC real; nenhum bypass de service_role no caminho normal.
+- A sessão usada foi criada pelo Supabase local, não por cookie inventado.
+- Isolamento cross-workspace confirmado na UI e no banco.
+- Casos negativos não alteram dados.
+- Rebuild completo + pgTAP + Playwright + Quality passam no mesmo commit.
+- Nenhuma alteração no Supabase hospedado, Vercel Production, secrets, Auth remoto ou migrations remotas.
+
+## 4. Próximas tarefas após o gate autenticado
+
+1. Rever os resultados e a UX do Catálogo Seller com dados sintéticos reais de teste.
+2. Validar conector Seller Shopee e seus escopos oficiais separadamente do programa Affiliate.
+3. Definir KMS/secret manager e desenho de credenciais OAuth cifradas.
+4. Definir billing, entitlements, créditos, ledger e reserva/captura/estorno atômicos.
+5. Confirmar campos e permissões da Shopee Affiliate Open API; liberar Garimpo só após contrato e entitlement.
+6. Aprovar modelos, custos, limites e política de conteúdo antes de ativar geração no Estúdio.
+7. Mapear e implementar Mercado Livre, Amazon, SHEIN e AliExpress individualmente.
+8. Implementar filas/workers, retries, idempotência e observabilidade.
+
+## 5. Bloqueios que não devem ser contornados
+
+- Auth hospedado: flags desligadas.
+- Legal: Termos/Privacidade draft, sem aprovação e sem publicação.
+- SMTP/redirects/validação com mailbox real: pendentes.
+- Garimpo Shopee: release gate fechado; credenciais não equivalem a liberação funcional.
+- Seller marketplace OAuth: não assumir conectado.
+- KMS/secret manager: seleção e desenho pendentes antes de armazenar tokens.
+- Billing e créditos comerciais: não assumir planos/preços/limites aprovados.
+- Vercel: build-rate-limit apareceu na Preview; evitar builds/upgrade desnecessários.
+- Merge/deploy: exigem autorização explícita.
+
+## 6. Regras de trabalho
+
+- Começar lendo docs/PROJECT_BRIEF.md e AGENTS.md.
+- Confirmar branch, HEAD, PR e CI antes de cada incremento.
+- Ler docs/DATABASE_TESTING.md, docs/SUPABASE_IMPLEMENTATION_GUARDRAILS.md e os ADRs relevantes antes de migrations.
+- Não aplicar migration remota durante testes locais.
+- Não guardar secrets em Git ou logs.
+- Não criar dados de demonstração na UI.
+- Atualizar task.md, README.md e docs/DEVELOPMENT_STATUS.md a cada entrega substancial.
+- Documentar SHA, workflows e resultado real; nunca dizer “verde” com job ainda em execução.
+- Não fazer merge, deploy, upgrade de plano ou alteração remota sem pedido explícito.
