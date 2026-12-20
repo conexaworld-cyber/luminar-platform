@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -205,6 +206,10 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
+  return formatResults(response);
+}
+
+function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>): ShopeeGarimpoSearchResult {
   const scoringReleased = process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true";
   const fetchedAt = new Date().toISOString();
   const products = response.productOfferV2.nodes.map((product) => {
@@ -254,4 +259,35 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     page: response.productOfferV2.pageInfo.page,
     hasNextPage: response.productOfferV2.pageInfo.hasNextPage
   };
+}
+
+let nextPreviewRequest = 0;
+
+// Internal, read-only integration check. Never accept an environment or workspace from the browser.
+export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpoSearchResult> {
+  const parsed = searchSchema.safeParse(input);
+  if (!parsed.success || (parsed.data.page ?? 1) > 50 || !(await canPreviewGarimpo())) {
+    return { status: "error", message: "Consulta interna indisponível." };
+  }
+  // Per-instance debounce in addition to preview deployment access control.
+  if (Date.now() < nextPreviewRequest) {
+    return { status: "error", message: "Aguarde um instante antes da próxima busca." };
+  }
+  nextPreviewRequest = Date.now() + 1000;
+  try {
+    const response = await searchShopeeAffiliateProducts({
+      keyword: parsed.data.keyword, page: parsed.data.page ?? 1, limit: 12
+    });
+    const result = formatResults(response);
+    if (result.status === "success") {
+      result.hasNextPage = result.hasNextPage && result.page < 50;
+      for (const product of result.products) {
+        product.offerLink = "";
+        product.normalizedOffer.attribution.affiliateUrl = null;
+      }
+    }
+    return result;
+  } catch {
+    return { status: "error", message: "Não foi possível consultar a Shopee agora. Tente novamente em instantes." };
+  }
 }

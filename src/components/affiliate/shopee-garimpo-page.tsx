@@ -1,3 +1,4 @@
+import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
 import Link from "next/link";
 import { ArrowUpRight, BarChart3, CircleAlert, CircleDollarSign, ShieldCheck, UsersRound } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
@@ -10,7 +11,9 @@ const signals = [
   { title: "Concorrência", description: "Quantidade de afiliados divulgando o produto, conforme definição validada.", detail: "Concorrência ainda não disponível", icon: UsersRound }
 ];
 
-export function ShopeeGarimpoPage() {
+export async function ShopeeGarimpoPage() {
+  const preview = await canPreviewGarimpo();
+  const live = preview || process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true";
   return (
     <WorkspaceShell hub="affiliate" activeItem="garimpo">
       <main className={styles.page}>
@@ -24,20 +27,20 @@ export function ShopeeGarimpoPage() {
             <div className={styles.heroCopy}>
               <div className={styles.eyebrow}><span className={styles.marketplaceMark} aria-hidden="true" />LUMINAR AFILIADO <span aria-hidden="true">/</span> SHOPEE</div>
               <h1 id="garimpo-title">Garimpo de produtos</h1>
-              <p>Encontre oportunidades cruzando vendas recentes, comissão e concorrência entre afiliados. Cada sinal precisa ter origem e período claros.</p>
+              <p>{live ? "Compare ofertas por preço, vendas e comissão. A Shopee não informa quantos afiliados divulgam cada produto." : "Encontre oportunidades cruzando vendas recentes, comissão e concorrência entre afiliados. Cada sinal precisa ter origem e período claros."}</p>
             </div>
-            <div className={styles.statusBadge}><span className={styles.statusDot} aria-hidden="true" />Preparando integração</div>
+            <div className={styles.statusBadge}><span className={styles.statusDot} aria-hidden="true" />{preview ? "Prévia interna" : live ? "Busca oficial" : "Preparando integração"}</div>
           </section>
-          <section className={styles.connectionPanel} aria-labelledby="connection-title">
+          {!live && <section className={styles.connectionPanel} aria-labelledby="connection-title">
             <div className={styles.connectionIcon}><CircleAlert size={20} aria-hidden="true" /></div>
             <div className={styles.connectionCopy}>
               <h2 id="connection-title">A conexão oficial ainda não está configurada</h2>
               <p>O Garimpo será habilitado quando a conexão autorizada da Shopee estiver pronta e os campos disponíveis forem validados. Nenhuma consulta ou métrica está sendo simulada nesta tela.</p>
             </div>
             <span className={styles.connectionState}>Aguardando configuração</span>
-          </section>
-          <ShopeeGarimpoSearch released={process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true"} />
-          <section className={styles.signalsSection} aria-labelledby="signals-title">
+          </section>}
+          <ShopeeGarimpoSearch released={live} preview={preview} />
+          {!live && <section className={styles.signalsSection} aria-labelledby="signals-title">
             <div className={styles.sectionHeading}>
               <div>
                 <p className={styles.sectionEyebrow}>CRITÉRIOS DO GARIMPO</p>
@@ -58,15 +61,15 @@ export function ShopeeGarimpoPage() {
                 </article>
               ))}
             </div>
-          </section>
-          <section className={styles.principlesPanel} aria-labelledby="principles-title">
+          </section>}
+          {!live && <section className={styles.principlesPanel} aria-labelledby="principles-title">
             <div className={styles.principlesIcon}><ShieldCheck size={19} aria-hidden="true" /></div>
             <div>
               <h2 id="principles-title">Transparência antes da recomendação</h2>
               <p>Não vamos transformar dado ausente em zero, nem criar uma pontuação sem explicar sua composição. Período, comissão, origem e atualização estarão visíveis quando a fonte autorizada fornecer essas informações.</p>
             </div>
             <Link href="/affiliate" className={styles.textLink}>Ver ambiente Afiliado <ArrowUpRight size={15} aria-hidden="true" /></Link>
-          </section>
+          </section>}
           <footer className={styles.footer}>
             <span>Luminar · Inteligência para decisões melhores.</span>
             <span>Shopee é uma marca de seu respectivo titular.</span>

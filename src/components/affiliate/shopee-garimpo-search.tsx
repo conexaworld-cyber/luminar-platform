@@ -2,7 +2,7 @@
 
 import { FormEvent, useState, useTransition } from "react";
 import { Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
-import { searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
+import { previewShopeeOffers, searchShopeeGarimpo, type ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 
 type Product = Extract<ShopeeGarimpoSearchResult, { status: "success" }>["products"][number];
 const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = {
@@ -12,7 +12,7 @@ const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = 
   insufficient: "insuficiente"
 };
 
-export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
+export function ShopeeGarimpoSearch({ released, preview = false }: { released: boolean; preview?: boolean }) {
   const [keyword, setKeyword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
@@ -21,9 +21,19 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
+  const [submitted, setSubmitted] = useState("");
+  const [order, setOrder] = useState("source");
+  const [rated, setRated] = useState(false);
+  const visible = products.filter((p) => !rated || (p.ratingStar ?? 0) >= 4);
+  if (order === "sales") visible.sort((a,b) => (b.sales ?? -1) - (a.sales ?? -1));
+  if (order === "price") visible.sort((a,b) =>
+    (a.normalizedOffer.pricing.min.value ?? Infinity) - (b.normalizedOffer.pricing.min.value ?? Infinity));
+  if (order === "commission") visible.sort((a,b) =>
+    (b.normalizedOffer.commission.perSale.value ?? -1) - (a.normalizedOffer.commission.perSale.value ?? -1));
+
   function runSearch(nextPage: number, event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    const normalized = keyword.trim();
+    const normalized = event ? keyword.trim() : submitted;
     if (!normalized) {
       setError("Digite o nome de um produto para começar.");
       return;
@@ -31,14 +41,21 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
 
     setError("");
     startTransition(async () => {
-      const result = await searchShopeeGarimpo({ keyword: normalized, page: nextPage });
+      let result: ShopeeGarimpoSearchResult;
+      try {
+        const search = preview ? previewShopeeOffers : searchShopeeGarimpo;
+        result = await search({ keyword: normalized, page: nextPage });
+      } catch {
+        setError("Falha de conexão. Confira a internet e tente novamente.");
+        return;
+      }
       setSearched(true);
       if (result.status === "error") {
-        setProducts([]);
-        setHasNextPage(false);
+
         setError(result.message);
         return;
       }
+      setSubmitted(normalized);
       setProducts(result.products);
       setPage(result.page);
       setHasNextPage(result.hasNextPage);
@@ -75,12 +92,13 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
       <div className="mb-4">
         <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
         <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">Encontre produtos na Shopee</h2>
-        <p className="mt-1 text-sm leading-6 text-neutral-500">Pesquise ofertas pela API oficial. A consulta só acontece após validar sua sessão e seu workspace.</p>
+        <p className="mt-1 text-sm leading-6 text-neutral-500">{preview ? "Consulta interna à API oficial, sem consumo de créditos. Até 12 ofertas por página." : "A consulta só acontece após validar sua sessão e seu workspace."}</p>
       </div>
       <form onSubmit={(event) => runSearch(1, event)} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="shopee-garimpo-keyword">Nome do produto</label>
         <input
           id="shopee-garimpo-keyword"
+          disabled={isPending}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
           maxLength={120}
@@ -102,13 +120,32 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
       {products.length > 0 && (
         <div className="mt-6">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-neutral-800">Ofertas encontradas</h3>
+            <h3 className="text-sm font-semibold text-neutral-800"><span aria-live="polite">{visible.length} de {products.length} ofertas para “{submitted}”</span></h3>
             <span className="text-xs text-neutral-500">Página {page}</span>
           </div>
+          <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-neutral-700">
+            <label>Ordenar nesta página
+              <select className="ml-2 rounded-lg border border-neutral-200 bg-white p-2" value={order} onChange={e => setOrder(e.target.value)}>
+                <option value="source">Ordem original</option>
+                <option value="sales">Mais vendidos</option>
+                <option value="price">Menor preço</option>
+                <option value="commission">Maior comissão por venda</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="accent-violet-700" checked={rated} onChange={e => setRated(e.target.checked)} />Avaliação ≥ 4</label>
+          </div>
+          {!visible.length && <p className="mb-4 text-sm text-neutral-600">Nenhuma oferta com essa avaliação nesta página. Desmarque o filtro ou mude de página.</p>}
           <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-            {products.map((product) => (
-              <article key={product.itemId} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            {visible.map((product, index) => (
+              <article key={[product.itemId, product.normalizedOffer.shop.externalId, index].join("-")} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                {product.imageUrl && /^https:\/\/(?:[\w-]+\.)*(?:susercontent\.com|shopee\.com\.br|shopee\.io)\//i.test(product.imageUrl) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img alt="" loading="lazy" referrerPolicy="no-referrer" width={104} height={104} src={product.imageUrl}
+                    onError={event => { event.currentTarget.hidden = true; }}
+                    className="size-24 shrink-0 rounded-xl bg-neutral-50 object-contain" />
+                )}
                 <div className="min-w-0 flex-1">
+                  <p className="mb-1 text-xs font-medium text-violet-700">{product.normalizedOffer.shop.name}</p>
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900">{product.productName}</h4>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
                     {product.priceMin && <span>Preço informado (moeda não fornecida): {product.priceMin}{product.priceMax && product.priceMax !== product.priceMin ? ` – ${product.priceMax}` : ""}</span>}
@@ -162,13 +199,13 @@ export function ShopeeGarimpoSearch({ released }: { released: boolean }) {
                       <p>Quantidade de afiliados concorrentes não está presente nesta consulta.</p>
                     </div>
                   </details>
-                  {!product.sales && !product.commissionRate && !product.commission && (
+                  {product.sales === null && !product.commissionRate && !product.commission && (
                     <p className="mt-2 text-xs text-neutral-400">Dados de vendas e comissão não informados nesta oferta.</p>
                   )}
                 </div>
-                {product.offerLink && (
-                  <a href={product.offerLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-violet-200 px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50">
-                    Ver oferta <ExternalLink size={14} />
+                {(product.offerLink || product.productLink) && (
+                  <a href={product.offerLink || product.productLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-violet-200 px-3 text-xs font-semibold text-violet-700 hover:bg-violet-50">
+                    {product.offerLink ? "Ver oferta" : "Ver produto"} <ExternalLink size={14} />
                   </a>
                 )}
               </article>

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   from: vi.fn(),
   rpc: vi.fn(),
+  host: vi.fn(),
   cookieGet: vi.fn()
 }));
 
@@ -34,10 +35,11 @@ vi.mock("@/lib/legal/legal-documents", () => ({
 }));
 
 vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => ({ get: mocks.host })),
   cookies: vi.fn(async () => ({ get: mocks.cookieGet }))
 }));
 
-import { searchShopeeGarimpo } from "@/app/actions/shopee-garimpo";
+import { previewShopeeOffers, searchShopeeGarimpo } from "@/app/actions/shopee-garimpo";
 
 const legalDocuments = [
   { id: "terms-v1", document_type: "terms_of_use" },
@@ -383,4 +385,49 @@ describe("Shopee Garimpo release gate and authorization", () => {
     });
   });
 
+});
+
+describe("internal Garimpo preview", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
+
+  function setup() {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "integration/shopee-workspaces");
+    vi.stubEnv("VERCEL_BRANCH_URL", "test.vercel.app");
+    vi.stubEnv("LUMINAR_GARIMPO_INTERNAL_PREVIEW", "true");
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "false");
+    mocks.host.mockReturnValue("test.vercel.app");
+  }
+
+  it.each([
+    ["VERCEL_ENV", "production"], ["VERCEL_GIT_COMMIT_REF", "main"],
+    ["LUMINAR_GARIMPO_INTERNAL_PREVIEW", ""], ["LUMINAR_AFFILIATE_SEARCH_RELEASED", "true"],
+    ["VERCEL_BRANCH_URL", "other.vercel.app"]
+  ])("blocks preview when %s differs", async (key, value) => {
+    setup();
+    vi.stubEnv(key, value);
+    expect((await previewShopeeOffers({keyword:"fone"})).status).toBe("error");
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+
+  it("limits preview queries and excludes attributed links and workspace operations", async () => {
+    setup();
+    expect((await previewShopeeOffers({ keyword:"fone", page:51 })).status).toBe("error");
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({
+      productOfferV2: {
+        nodes: [{itemId:1, productName:"Fone", productLink:"https://shopee.com.br/p", offerLink:"https://s.shopee.com.br/demo", imageUrl:"", priceMin:"12", priceMax:"12", shopType:[]}],
+        pageInfo:{page:2, hasNextPage:true}
+      }
+    });
+    const result = await previewShopeeOffers({keyword:" fone ", page:2});
+    expect(result).toMatchObject({status:"success", page:2, products:[{
+      offerLink:"", normalizedOffer:{attribution:{affiliateUrl:null}}
+    }]});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledWith({keyword:"fone",page:2,limit:12});
+    expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
 });
