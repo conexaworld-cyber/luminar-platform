@@ -10,7 +10,7 @@ For any website, landing-page, page-layout, component-visual, or interaction-des
 2. `docs/DESIGN_SYSTEM.md`
 2. `docs/OPEN_DESIGN_BRIEF.md`
 3. `docs/OPEN_DESIGN_MOTION_PLAYBOOK.md`
-4. The feature-specific Open Design brief, when one exists.
+6. The feature-specific Open Design brief, when one exists.
 
 The Motion Playbook is a reusable capability guide, not a mandatory theme. It exists to prevent generic template output and to give the design agent access to higher-craft web composition and motion patterns.
 
