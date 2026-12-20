@@ -27,18 +27,18 @@ const affiliateProductSchema = z.object({
   imageUrl: z.string(),
   priceMin: scalarStringSchema,
   priceMax: scalarStringSchema,
-  priceDiscountRate: scalarStringSchema,
-  sales: scalarNumberSchema,
+  priceDiscountRate: scalarStringSchema.nullable(),
+  sales: scalarNumberSchema.nullable(),
   periodStartTime: periodValueSchema,
   periodEndTime: periodValueSchema,
-  ratingStar: scalarNumberSchema,
-  commissionRate: scalarStringSchema,
-  sellerCommissionRate: scalarStringSchema,
-  shopeeCommissionRate: scalarStringSchema,
-  commission: scalarStringSchema,
+  ratingStar: scalarNumberSchema.nullable(),
+  commissionRate: scalarStringSchema.nullable(),
+  sellerCommissionRate: scalarStringSchema.nullable(),
+  shopeeCommissionRate: scalarStringSchema.nullable(),
+  commission: scalarStringSchema.nullable(),
   shopId: scalarStringSchema,
   shopName: z.string(),
-  shopType: z.union([scalarNumberSchema, z.array(scalarNumberSchema)])
+  shopType: z.union([scalarNumberSchema, z.array(scalarNumberSchema)]).nullable()
 }).passthrough();
 
 const productSearchResponseSchema = z.object({

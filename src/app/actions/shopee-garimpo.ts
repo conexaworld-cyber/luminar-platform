@@ -8,7 +8,7 @@ import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
-import { searchShopeeAffiliateProducts } from "@/lib/shopee-affiliate-api";
+import { searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
 import {
   scoreShopeeAffiliateOpportunity,
   type ShopeeOpportunityScore
@@ -287,7 +287,15 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
       }
     }
     return result;
-  } catch {
-    return { status: "error", message: "Não foi possível consultar a Shopee agora. Tente novamente em instantes." };
+  } catch (error) {
+    const stage = error instanceof ShopeeAffiliateApiError ? error.stage : undefined;
+    const fields = error instanceof ShopeeAffiliateApiError && error.invalidFields.length
+      ? " (" + error.invalidFields.join(", ") + ")" : "";
+    const detail = stage === "schema" ? "Formato de oferta inesperado" + fields :
+      stage === "timeout" ? "Tempo esgotado" :
+      stage === "graphql" ? "A Shopee recusou a consulta" :
+      stage === "http" ? "Erro HTTP do provedor" :
+      stage === "network" ? "Falha de conexão" : "Falha ao consultar a Shopee";
+    return { status: "error", message: detail + ". Tente novamente em instantes." };
   }
 }

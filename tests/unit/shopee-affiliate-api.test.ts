@@ -181,6 +181,15 @@ describe("Shopee Affiliate API client", () => {
       .rejects.toThrow("não corresponde ao contrato");
   });
 
+  it("preserves missing optional metrics without inventing zero values", async () => {
+    configureCredentials();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(successfulResponse({
+      ...validProduct, ratingStar: null, sales: null, shopType: null
+    })));
+    const result = await searchShopeeAffiliateProducts({ keyword: "cadeira de escritório" });
+    expect(result.productOfferV2.nodes[0]).toMatchObject({ ratingStar: null, sales: null, shopType: null });
+  });
+
   it("normalizes provider numeric and text scalar representations", async () => {
     configureCredentials();
     vi.stubGlobal(
