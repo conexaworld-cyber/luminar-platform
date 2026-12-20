@@ -6,7 +6,19 @@
 
 Este pacote organiza os pontos que precisam ser decididos e aprovados por assessoria jurídica brasileira. Não substitui parecer jurídico. Nenhuma informação societária, base legal, prazo de retenção, preço, garantia ou responsabilidade deve ser presumida.
 
-## 1. Estado verificado
+## Revisão técnica da PR #23 em 20/12/2026
+
+[Proposta de redação dos dois documentos](REVISAO_PREVIEW.md). As versões 1 seguem em rascunho no projeto compartilhado. A consulta interna autenticada da Shopee retornou um produto. Não houve liberação comercial. Confirmar dados da entidade em comprovante oficial antes de atribuir responsabilidade. WhatsApp, Instagram e TikTok foram indicados, ainda sem validação de canal privado para titulares.
+
+### E-mails de teste
+
+O Supabase hospedado usa diretamente `{{ .ConfirmationURL }}` nos dois modelos. Os modelos locais usam `SiteURL`, que no projeto compartilhado apontava para localhost. Não substituir o endereço global. As propostas de [cadastro](preview/auth-confirmation.html) e [recuperação](preview/auth-recovery.html) usam o [RedirectTo do Supabase](https://supabase.com/docs/guides/auth/auth-email-templates) para distinguir o callback do preview. O destino da Luminar é fixo. A comparação de prefixo depende da ordem e codificação geradas por `getAuthCallbackUrl`. Qualquer mudança requer nova validação.
+
+1. Antes de aplicar, conferir os modelos ativos e guardar a versão anterior para reversão. Conferir o fluxo das contas antigas com dados sintéticos. A simulação de 10 combinações de endereços e links não executou o motor Go. Validar a renderização completa, inclusive escape da URL aninhada, antes do uso.
+2. Verificar se o preview protegido está acessível ao testador e manter os critérios da seção 7. Após aprovação, usar apenas o destinatário autorizado. Conferir entrega SMTP, abertura sem consumo pelo primeiro GET, confirmação explícita, retorno no navegador original, dois registros de aceite e login.
+3. Recuperar senha, verificar login com a nova senha e rejeição do link reutilizado. Não salvar tokens, links completos ou dados pessoais em logs. Reverter os modelos se o comportamento anterior mudar.
+
+## 1. Histórico de 19/12/2026
 
 - O banco de produção contém duas versões legais, ambas `2026.12-draft.1`, com status `draft` e `is_current=false`.
 - Não existe versão publicada/atual dos Termos ou da Política de Privacidade.

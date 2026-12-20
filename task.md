@@ -5,7 +5,7 @@
 - [PR #23](https://github.com/conexaworld-cyber/luminar-platform/pull/23) aberta em `integration/shopee-workspaces`. [Preview protegido](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app).
 - Último código validado em `6804df755692dcd453ecd6d0cf8f0a6586fa170e`. [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50640852663) e [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50640852576) passaram. Cadastro, recuperação e CRUD Seller validados localmente. Consulta real da Shopee aprovada no preview.
 - SMTP ativo no Supabase compartilhado. Retorno do preview permitido. Segredos administrativos novos restritos à branch na Vercel. Cadastro e aceite continuam desativados na aplicação hospedada.
-- **Próxima ação** — revisar os dois rascunhos (Termos e Privacidade) antes da publicação. Conferir templates e redirecionamentos sem afetar contas antigas. Validar cadastro e recuperação reais no preview com o destinatário autorizado. Entrega direta pelo Resend já confirmada, fluxo completo hospedado ainda pendente.
+- [Revisão de Termos e Privacidade](docs/legal/REVISAO_PREVIEW.md) e [modelos propostos](docs/legal/LEGAL_REVIEW_BRIEF.md) preparados. Confirmar entidade e contatos, concluir revisão jurídica e validar renderização dos modelos antes de aplicar. Fluxo real hospedado pendente. Não alterar o Site URL compartilhado.
 - Para retomar em nova conversa, usar AGENTS.md e esta seção. As prioridades da PR #22 abaixo são históricas.
 
 ## Integração em desenvolvimento — integration/shopee-workspaces
