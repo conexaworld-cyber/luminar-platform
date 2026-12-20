@@ -31,16 +31,16 @@ Next.js, React, TypeScript, Tailwind CSS, CSS Modules, shadcn/ui, Motion, Supaba
 ## Estado operacional — 2026-12-19
 
 - A PR **#22** está aberta na branch **feat/premium-home-experience**; não foi mesclada.
-- Código funcional validado por CI no commit **242c86eac76cea1f63824e6fd765606684a8c571**. Os commits seguintes nesta PR atualizam documentação e não alteram o código funcional.
+- Código funcional validado por CI no commit **dc2ac0768f1d301d00ca3a1113712ab2d07eb256**. Os commits seguintes nesta PR atualizam documentação e não alteram o código funcional.
 - Home pública e visões gerais dos hubs Seller/Afiliado foram refinadas.
 - A primeira estrutura visual do Estúdio de Conteúdo Afiliado está em /affiliate/studio; não executa geração real nem consome APIs/créditos.
 - O Catálogo Seller possui UI e ações server-side para listar, criar, atualizar e consultar detalhes, com validação Zod, sessão autenticada, workspace, entitlement, aceite legal e RPCs de escrita transacionais. A execução real autenticada ponta a ponta contra Supabase local ainda é a próxima etapa.
 - O modelo canônico Seller e as migrações estão versionados no branch. As migrações branch-only não devem ser confundidas com migrações aplicadas ao Supabase hospedado.
-- **Quality #50564507427 passou:** TypeScript, ESLint, unit tests, build, Chromium, Playwright E2E e upload das evidências.
-- **Database Tests #50564507387 passou:** stack Supabase local isolada, reconstrução do banco a partir das migrações versionadas, pgTAP e encerramento da stack.
+- **Quality #50567711210 passou:** TypeScript, ESLint, unit tests, build, Chromium, Playwright E2E e upload das evidências.
+- **Database Tests #50567711174 passou:** stack Supabase local isolada, reconstrução do banco a partir das migrações versionadas, pgTAP e encerramento da stack.
 - Os testes locais não acessam nem alteram o Supabase hospedado.
 - A Vercel Preview anteriormente retornou limite de builds do plano (build-rate-limit); não foi feito upgrade. GitHub Quality e Database Tests são gates separados e passaram no head acima.
-- Não houve merge nem deploy desta PR. Não alterar configurações remotas, secrets, Auth ou migrations hospedadas sem autorização explícita.
+- Preview automático disponível. Sem merge ou publicação em produção nesta PR. Não alterar configurações remotas, secrets, Auth ou migrations hospedadas sem autorização explícita.
 
 Consulte [task.md](task.md) para o backlog ordenado e [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) para histórico e evidências.
 

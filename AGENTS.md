@@ -68,8 +68,8 @@ If documents disagree, use this precedence:
 ## Current branch context (2026-12-19)
 
 - Active work is PR #22, branch feat/premium-home-experience; it is open and must not be merged without explicit authorization.
-- Documented head: 242c86eac76cea1f63824e6fd765606684a8c571.
-- Quality run #50564507427 and Database Tests run #50564507387 passed on that head.
+- Documented head: dc2ac0768f1d301d00ca3a1113712ab2d07eb256.
+- Quality run #50567711210 and Database Tests run #50567711174 passed on that head.
 - The next task is authenticated end-to-end Seller CRUD validation against the isolated local Supabase stack. Do not point tests at the hosted Supabase project.
 - Do not assume that hosted Supabase Auth, legal consent, Shopee Affiliate API release gate, other marketplace connectors, billing, credits or AI content generation are live.
 - Never expose or copy App IDs, secrets, access tokens, service-role keys or other credentials into source, logs, docs or browser code.

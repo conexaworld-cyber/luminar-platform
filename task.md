@@ -3,27 +3,27 @@
 **Atualizado:** 19/12/2026  
 **PR de trabalho:** #22 — https://github.com/conexaworld-cyber/luminar-platform/pull/22  
 **Branch:** feat/premium-home-experience  
-**Último head de código com CI verde:** 242c86eac76cea1f63824e6fd765606684a8c571
+**Último head de código com CI verde:** dc2ac0768f1d301d00ca3a1113712ab2d07eb256
 
 > Leia primeiro docs/PROJECT_BRIEF.md e AGENTS.md. Este arquivo é o quadro operacional de continuidade, não substitui arquitetura, ADRs ou briefs de cada funcionalidade.
 
 ## 1. Situação atual
 
 ### Gates verdes no head de código acima
-- [x] Quality #50564507427: npm ci, TypeScript, ESLint, testes unitários, build de produção, Chromium, Playwright E2E e upload de evidências.
-- [x] Database Tests #50564507387: stack Supabase local isolada, Supabase CLI 3.6.0, rebuild completo a partir das migrations, pgTAP e shutdown.
+- [x] Quality #50567711210: npm ci, TypeScript, ESLint, testes unitários, build de produção, Chromium, Playwright E2E e upload de evidências.
+- [x] Database Tests #50567711174: stack Supabase local isolada, Supabase CLI 3.6.0, rebuild completo a partir das migrations, pgTAP e shutdown.
 - [x] Playwright E2E concluído com sucesso.
 - [x] pgTAP Seller cobre criação/edição transacional, isolamento, membership/role, aceite legal, entitlement e arquivamento lógico.
 - [x] Nenhum dos workflows acessou o Supabase hospedado.
 
 Links:
-- [Quality run](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507427)
-- [Database Tests run](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507387)
+- [Quality run](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50567711210)
+- [Database Tests run](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50567711174)
 - [PR #22](https://github.com/conexaworld-cyber/luminar-platform/pull/22)
 
 ### Estado da entrega
 - PR #22 está aberta e não mesclada.
-- Não houve deploy deste incremento.
+- [Preview verificado](https://luminar-platform-eyak5gzu9-conexa-ia.vercel.app) em c2dc7fe, sem diferença de código até dc2ac07.
 - A Vercel Preview encontrou limite de builds do plano em execução anterior; não fazer upgrade nem tentar builds sem necessidade.
 - Auth hospedado e consentimento legal continuam desabilitados.
 - Minutas legais seguem draft.
@@ -57,8 +57,8 @@ Links:
 - [x] Supabase local/pgTAP automatizados na CI.
 
 ### Engenharia e validação
-- [x] TypeScript, ESLint, unit, build e Playwright E2E verdes no Quality #50564507427.
-- [x] Rebuild local de todas as migrations e pgTAP verdes no Database Tests #50564507387.
+- [x] TypeScript, ESLint, unit, build e Playwright E2E verdes no Quality #50567711210.
+- [x] Rebuild local de todas as migrations e pgTAP verdes no Database Tests #50567711174.
 - [x] Supabase CLI fixada em 3.6.0 e PostgreSQL local 17.
 
 ## 3. Próxima tarefa — prioridade máxima

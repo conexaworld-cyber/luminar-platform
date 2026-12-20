@@ -42,12 +42,12 @@
 - [x] Testar em transação o isolamento entre dois usuários e reverter os dados de teste.
 - [x] Versionar as seis migrações aplicadas e criar o teste pgTAP inicial.
 - [x] Aplicar e validar no Supabase hospedado a migration atômica de importação CSV Seller, com RLS, grants mínimos e teste pgTAP.
-- [x] Reconstruir a stack Supabase local a partir das migrations versionadas e executar pgTAP com sucesso na CI Database Tests #50564507387 (HEAD 242c86e).
+- [x] Reconstruir a stack Supabase local a partir das migrations versionadas e executar pgTAP com sucesso na CI Database Tests #50567711174 (HEAD dc2ac07).
 - [ ] Executar testes autenticados HTTP/E2E do CRUD Seller contra Supabase local com fixtures sintéticas e ambiente explicitamente isolado.
 - [ ] Revisar e aprovar qualquer migration Seller para ambiente remoto de desenvolvimento em etapa separada, somente após autorização.
 - [x] Automatizar pgTAP na CI com Supabase CLI 3.6.0 fixada e PostgreSQL 17; Database Tests #67–#70 concluídas com sucesso em reconstrução local completa.
 - [ ] Finalizar retenção/exclusão de dados.
-- [ ] Selecionar KMS/secret manager.
+- [ ] Validar o ciclo de vida de credenciais no Supabase Vault escolhido na PR #15 antes do OAuth.
 
 ## Fase 4 — Backend de identidade
 
@@ -102,8 +102,15 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [x] Redesenhar home pública e visões gerais Seller/Afiliado (PR #22).
 - [x] Adicionar estrutura visual inicial do Estúdio de Conteúdo Afiliado sem geração real nem consumo de créditos.
 - [x] Melhorar campos do formulário do Catálogo Seller e organização dos campos logísticos.
-- [x] Quality #50564507427 verde no HEAD 242c86e, incluindo Playwright E2E.
-- [x] Database Tests #50564507387 verde no HEAD 242c86e, incluindo rebuild local completo e pgTAP.
+- [x] Quality #50567711210 verde no HEAD dc2ac07, incluindo Playwright E2E.
+- [x] Database Tests #50567711174 verde no HEAD dc2ac07, incluindo rebuild local completo e pgTAP.
 - [ ] Implementar/validar testes autenticados de ponta a ponta do CRUD Seller no Supabase local.
 - [ ] Rever briefs/contratos após cada etapa e manter os estados de release verdadeiros.
 - [ ] Merge e deploy somente após autorização expressa do usuário.
+
+## Integração e publicação
+
+- [x] Verificar as seis rotas públicas e de prévia da PR #22 e o diagnóstico simulado da PR #20 separadamente.
+- [ ] Conciliar os quatro identificadores de migração divergentes após comparação do SQL.
+- [ ] Integrar em branch de teste as mudanças compartilhadas de hubs, catálogo, testes e documentação das PRs #20 e #22. Reexecutar Quality e Database Tests e validar o preview combinado.
+- [ ] Após autorização expressa, promover o código validado para main e conferir a publicação na Vercel. Preservar as flags de Auth e Shopee até a validação real.

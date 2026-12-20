@@ -7,10 +7,10 @@
 - Repositório: conexaworld-cyber/luminar-platform.
 - PR ativa: [#22 — home pública e visões gerais dos hubs](https://github.com/conexaworld-cyber/luminar-platform/pull/22).
 - Branch: feat/premium-home-experience.
-- O código funcional foi validado por Quality e Database Tests no commit 242c86eac76cea1f63824e6fd765606684a8c571; os commits posteriores deste conjunto são exclusivamente documentais.
-- PR #22 permanece aberta, não mesclada e sem deploy deste incremento.
-- Quality [#50564507427](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507427) passou: npm ci, TypeScript, ESLint, unit tests, build, Chromium, Playwright E2E e upload de evidências.
-- Database Tests [#50564507387](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507387) passou: Supabase local isolado, CLI 3.6.0, inicialização da stack, reconstrução completa pelas migrações versionadas, pgTAP e encerramento da stack.
+- O código funcional foi validado por Quality e Database Tests no commit dc2ac0768f1d301d00ca3a1113712ab2d07eb256; os commits posteriores deste conjunto são exclusivamente documentais.
+- PR #22 permanece aberta, com preview automático, sem merge ou publicação em produção.
+- Quality [#50567711210](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50567711210) passou: npm ci, TypeScript, ESLint, unit tests, build, Chromium, Playwright E2E e upload de evidências.
+- Database Tests [#50567711174](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50567711174) passou: Supabase local isolado, CLI 3.6.0, inicialização da stack, reconstrução completa pelas migrações versionadas, pgTAP e encerramento da stack.
 - Nenhum dos dois workflows acessa o Supabase hospedado. O sucesso da CI local não significa que as migrations branch-only foram aplicadas remotamente.
 - A PR contém o refinamento da home pública, overview do Seller/Afiliado, estrutura inicial do Estúdio de Conteúdo Afiliado e melhorias do Catálogo Seller/campos logísticos.
 - O Catálogo Seller já possui server actions para consulta/listagem/criação/edição e detalhes; writes usam RPCs que validam usuário confirmado, aceite legal, membership ativa, role e entitlement Seller dentro da transação. A próxima etapa é provar o caminho autenticado completo via Supabase local e Playwright/integração, incluindo casos negativos.
@@ -20,6 +20,13 @@
 - Auth hospedado e aceite legal continuam protegidos por flags desligadas; minutas legais ainda são draft e não aprovadas. Não declarar signup/confirmation live como pronto.
 - A Vercel Preview anteriormente retornou build-rate-limit; não foi feito upgrade. Não iniciar builds/deploys desnecessários.
 - Não foram feitas alterações remotas de Supabase, secrets, variáveis, Auth, migrations hospedadas, merge ou deploy neste incremento.
+
+### Verificação cruzada de 19/12/2026
+
+- O [preview](https://luminar-platform-eyak5gzu9-conexa-ia.vercel.app) do commit `c2dc7fe45768a221bf4493cbf0ef0c36f7191469` respondeu 200 com título esperado em /, /seller, /affiliate, /seller/products, /affiliate/studio e /affiliate/shopee/garimpo. A comparação com dc2ac07 contém somente documentação. O check da Vercel em dc2ac07 registrou limite de builds.
+- PR #20 separada, em rascunho. [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50569254919) em `759641d520cee884e53ad948dc2fc71a62fcfae9` passou com 230 testes unitários e 33 de navegador. Diagnóstico limitado a código numérico seguro e mensagem local em caso de erro. Sem chamada comercial real.
+- Supabase hospedado em consulta de leitura. RLS ativo em 26 de 26 tabelas públicas. Quatro versões de migração divergem do Git apesar dos nomes coincidentes (liquidação de créditos, credenciais privadas, planos e duração de vídeo). Conferir SQL e histórico antes de aplicar mudanças. Não reaplicar por timestamp.
+- Resend com mail.shiqi.com.br verificado. Nenhum envio real nesta revisão.
 
 ### Próximas tarefas imediatas
 

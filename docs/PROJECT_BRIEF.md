@@ -142,7 +142,7 @@ Segurança:
 
 - PR #22: home pública e visões gerais dos hubs, com incrementos de UI e Seller/Studio.
 - Branch: feat/premium-home-experience.
-- Head do incremento de código validado: 242c86eac76cea1f63824e6fd765606684a8c571.
+- Head do incremento de código validado: dc2ac0768f1d301d00ca3a1113712ab2d07eb256.
 - PR aberta, não mesclada.
 - Alterações de documentação deste handoff estão sendo adicionadas à mesma branch.
 - Não fazer merge nem deploy sem autorização explícita.
@@ -180,8 +180,8 @@ A interface e os contratos não significam que a operação está liberada em pr
 - Supabase CLI fixada em 3.6.0.
 - PostgreSQL local 17.
 - Workflow Database Tests reconstrói a stack isolada a partir de todas as migrations versionadas e executa pgTAP.
-- Database Tests #50564507387 passou no head 242c86e.
-- Quality #50564507427 passou no mesmo head: npm ci, TypeScript, ESLint, unit, build, Chromium, Playwright E2E e upload de evidências.
+- Database Tests #50567711174 passou no head dc2ac07.
+- Quality #50567711210 passou no mesmo head: npm ci, TypeScript, ESLint, unit, build, Chromium, Playwright E2E e upload de evidências.
 - Testes pgTAP cobrem schema, grants/RLS, isolamento, RPCs transacionais, membership, entitlement, legal, bloqueios e arquivamento.
 - O workflow local não usa credenciais de produção e não aplica migrations no projeto Supabase hospedado.
 - Migrations presentes no branch não devem ser descritas como migrations hospedadas/aplicadas.
