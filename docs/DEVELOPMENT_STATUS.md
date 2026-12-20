@@ -7,7 +7,6 @@
 - Repositório: conexaworld-cyber/luminar-platform.
 - PR ativa: [#22 — home pública e visões gerais dos hubs](https://github.com/conexaworld-cyber/luminar-platform/pull/22).
 - Branch: feat/premium-home-experience.
-- HEAD atual da branch após documentação: 66aa603d33d2bafcfe47cf49c692ab014ee5cf5f.
 - O código funcional foi validado por Quality e Database Tests no commit 242c86eac76cea1f63824e6fd765606684a8c571; os commits posteriores deste conjunto são exclusivamente documentais.
 - PR #22 permanece aberta, não mesclada e sem deploy deste incremento.
 - Quality [#50564507427](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50564507427) passou: npm ci, TypeScript, ESLint, unit tests, build, Chromium, Playwright E2E e upload de evidências.
