@@ -1,13 +1,13 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
+import { canPreviewGarimpo, canUseHostedShopeeOwnerPilot } from "@/lib/affiliate/garimpo-preview";
 import { cookies } from "next/headers";
 import { isAuthFeatureEnabled, isAffiliateFavoritesLocalEnabled, isAffiliateLinksLocalEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
-import { searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
+import { generateShopeeAffiliateShortLink, searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
 import {
   scoreShopeeAffiliateOpportunity,
   type ShopeeOpportunityScore
@@ -18,7 +18,7 @@ import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
 
 import { createPersonalShopeeLink } from "@/lib/affiliate/shopee-personal-link";
-import { shopeeProductIdentitySchema, canonicalShopeeProductUrl, type ShopeeLinkResult } from "@/lib/affiliate/shopee-link-contract";
+import { shopeeLinkInputSchema, shopeeProductIdentitySchema, canonicalShopeeProductUrl, type ShopeeLinkResult } from "@/lib/affiliate/shopee-link-contract";
 
 const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
@@ -55,7 +55,7 @@ export type ShopeeGarimpoSearchResult =
   | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; linkWorkspaceId?: string }
   | { status: "error"; message: string };
 
-async function authorizeAffiliateWorkspace(): Promise<
+async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
   | { status: "ready"; workspaceId: string; userId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
   | { status: "error"; message: string }
 > {
@@ -120,6 +120,17 @@ async function authorizeAffiliateWorkspace(): Promise<
         (plan.ends_at != null && !(Date.parse(plan.ends_at) > now))) {
       return { status: "error", message: "O acesso ao hub Afiliado não está ativo neste workspace." };
     }
+    if (ownerPilot) {
+      // No team, administrator, second workspace or indefinite entitlement may use this key.
+      if (membership.role !== "owner" || selectedId !== process.env.LUMINAR_SHOPEE_PILOT_WORKSPACE_ID ||
+          plan.plan_code !== "pilot-shopee-owner" || !plan.ends_at || !process.env.LUMINAR_AUTH_PILOT_EMAIL?.trim() ||
+          user.email?.trim().toLowerCase() !== process.env.LUMINAR_AUTH_PILOT_EMAIL?.trim().toLowerCase()) {
+        return { status: "error", message: "Acesso restrito ao titular do piloto Shopee." };
+      }
+      const { data: owned, error: ownerError } = await client.from("workspaces")
+        .select("id").eq("id", selectedId).eq("created_by", user.id).eq("workspace_type", "personal").maybeSingle();
+      if (ownerError || owned?.id !== selectedId) return { status: "error", message: "Workspace pessoal não confirmado." };
+    }
     return { status: "ready", workspaceId: selectedId, userId: user.id, client };
   } catch {
     return { status: "error", message: "Não foi possível validar sua autorização." };
@@ -131,14 +142,17 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   if (!parsed.success) return { status: "error", message: "Informe um termo de busca válido." };
 
   // External calls remain disabled until release approval and the provider contract are verified.
-  if (process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED !== "true") {
+  const ownerPilot = await canUseHostedShopeeOwnerPilot();
+  if (!ownerPilot && (process.env.LUMINAR_SHOPEE_OWNER_PILOT === "true" ||
+      process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED !== "true")) {
     return {
       status: "error",
       message: "A busca oficial será liberada após a validação final dos controles do hub Afiliado."
     };
   }
 
-  const access = await authorizeAffiliateWorkspace();
+  if (ownerPilot && (parsed.data.page ?? 1) > 50) return { status: "error", message: "Limite de páginas do piloto atingido." };
+  const access = await authorizeAffiliateWorkspace(ownerPilot);
   if (access.status !== "ready") return access;
 
   // Search is rate-limited independently of any wallet or credit price.
@@ -166,7 +180,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     response = await searchShopeeAffiliateProducts({
       keyword: parsed.data.keyword,
       page: parsed.data.page ?? 1,
-      limit: 20
+      limit: ownerPilot ? 1 : 20
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
@@ -178,8 +192,15 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
+  if (ownerPilot && (response.productOfferV2.pageInfo.page !== (parsed.data.page ?? 1) ||
+      response.productOfferV2.pageInfo.limit !== 1 || response.productOfferV2.nodes.length > 1)) {
+    return { status: "error", message: "A Shopee retornou uma página inesperada. Reinicie a busca." };
+  }
   const result = formatResults(response);
-  if (result.status === "success" && isAffiliateLinksLocalEnabled()) result.linkWorkspaceId = access.workspaceId;
+  if (result.status === "success") {
+    if (ownerPilot) result.hasNextPage = result.hasNextPage && result.page < 50;
+    if (ownerPilot || isAffiliateLinksLocalEnabled()) result.linkWorkspaceId = access.workspaceId;
+  }
   return result;
 }
 
@@ -348,7 +369,50 @@ export async function setShopeeFavorite(input: unknown): Promise<FavoriteChangeR
   }
 }
 
+// The pilot uses the existing server-only key ONLY if its App ID matches the
+// operator-attested official portal account. Not an enrollment or global fallback.
+function verifiedPilotCredentials() {
+  const appId = process.env.SHOPEE_AFFILIATE_APP_ID?.trim();
+  const secret = process.env.SHOPEE_AFFILIATE_APP_SECRET?.trim();
+  const expected = process.env.LUMINAR_SHOPEE_PILOT_APP_FINGERPRINT;
+  if (!appId || !secret || !expected || !/^[a-f0-9]{64}$/.test(expected) ||
+      createHash("sha256").update(appId, "utf8").digest("hex") !== expected) return null;
+  return { appId, secret };
+}
+
+async function generateOwnerPilotLink(input: unknown): Promise<ShopeeLinkResult> {
+  const parsed = shopeeLinkInputSchema.safeParse(input);
+  if (!parsed.success) return { status: "error", message: "Identidade de produto inválida." };
+  try {
+    const access = await authorizeAffiliateWorkspace(true);
+    if (access.status !== "ready" || access.workspaceId !== parsed.data.workspaceId) {
+      return { status: "error", message: "Acesso restrito ao titular do piloto Shopee." };
+    }
+    const credentials = verifiedPilotCredentials();
+    if (!credentials) return { status: "error", message: "A credencial existente não corresponde à conta Shopee validada. Nenhum link foi gerado." };
+    const { data: allowed, error } = await access.client.rpc("consume_hub_action_rate_limit", {
+      p_workspace_id: access.workspaceId, p_hub_key: "affiliate",
+      p_action_key: "affiliate.shopee.link.generate", p_request_id: randomUUID()
+    });
+    if (error || allowed !== true) return { status: "error", message: "Limite de geração de links atingido ou indisponível. Tente novamente mais tarde." };
+    const current = await authorizeAffiliateWorkspace(true);
+    const latest = verifiedPilotCredentials();
+    if (!(await canUseHostedShopeeOwnerPilot()) || current.status !== "ready" ||
+        current.workspaceId !== access.workspaceId || current.userId !== access.userId ||
+        !latest || latest.appId !== credentials.appId || latest.secret !== credentials.secret) {
+      return { status: "error", message: "A autorização do piloto mudou. Nenhum link foi gerado." };
+    }
+    const response = await generateShopeeAffiliateShortLink(
+      { shopId: parsed.data.shopId, itemId: parsed.data.itemId }, latest
+    );
+    return { status: "success", url: response.generateShortLink.shortLink };
+  } catch {
+    return { status: "error", message: "A Shopee não conseguiu gerar o link oficial. Tente novamente mais tarde." };
+  }
+}
+
 export async function generateShopeeProductLink(input: unknown): Promise<ShopeeLinkResult> {
+  if (await canUseHostedShopeeOwnerPilot()) return generateOwnerPilotLink(input);
   if (!isAffiliateLinksLocalEnabled()) return {status:"error",message:"Links individuais ainda não estão liberados neste ambiente."};
   return createPersonalShopeeLink(input, async () => {
     const access = await authorizeAffiliateWorkspace();

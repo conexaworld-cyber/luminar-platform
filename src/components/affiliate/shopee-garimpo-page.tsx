@@ -1,7 +1,7 @@
 import { listShopeeFavorites } from "@/app/actions/shopee-garimpo";
 import { isAffiliateFavoritesLocalEnabled } from "@/lib/supabase/config";
 import { ShopeeAccountFavorites } from "./shopee-account-favorites";
-import { canPreviewGarimpo } from "@/lib/affiliate/garimpo-preview";
+import { canPreviewGarimpo, canUseHostedShopeeOwnerPilot } from "@/lib/affiliate/garimpo-preview";
 import Link from "next/link";
 import { ArrowUpRight, BarChart3, CircleAlert, CircleDollarSign, ShieldCheck, UsersRound } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
@@ -16,7 +16,8 @@ const signals = [
 
 export async function ShopeeGarimpoPage() {
   const preview = await canPreviewGarimpo();
-  const live = preview || process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true";
+  const pilot = await canUseHostedShopeeOwnerPilot();
+  const live = pilot || preview || process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true";
   const accountFavorites = !preview && isAffiliateFavoritesLocalEnabled() ? await listShopeeFavorites() : null;
   return (
     <WorkspaceShell hub="affiliate" activeItem="garimpo" liveGarimpo={live}>
@@ -33,7 +34,7 @@ export async function ShopeeGarimpoPage() {
               <h1 id="garimpo-title">Garimpo de produtos</h1>
               <p>{live ? "Compare ofertas por preço, vendas e comissão. A Shopee não informa quantos afiliados divulgam cada produto." : "Encontre oportunidades cruzando vendas recentes, comissão e concorrência entre afiliados. Cada sinal precisa ter origem e período claros."}</p>
             </div>
-            <div className={styles.statusBadge}><span className={styles.statusDot} aria-hidden="true" />{preview ? "Prévia interna" : live ? "Busca oficial" : "Preparando integração"}</div>
+            <div className={styles.statusBadge}><span className={styles.statusDot} aria-hidden="true" />{pilot ? "Piloto do titular" : preview ? "Prévia interna" : live ? "Busca oficial" : "Preparando integração"}</div>
           </section>
           {!live && <section className={styles.connectionPanel} aria-labelledby="connection-title">
             <div className={styles.connectionIcon}><CircleAlert size={20} aria-hidden="true" /></div>
@@ -59,10 +60,10 @@ export async function ShopeeGarimpoPage() {
                 Abrir Open API da Shopee <ArrowUpRight size={16} aria-hidden="true" />
               </a>
               <p className="text-xs text-neutral-600">Se o portal indicar que o acesso está indisponível, <a className="font-semibold text-violet-700 underline focus-visible:outline-2 focus-visible:outline-violet-600" href="https://help.shopee.com.br/portal/webform/bbce78695c364ba18c9cbceb74ec9091" target="_blank" rel="noopener noreferrer">solicite acesso à Shopee</a>.</p>
-              <p className="text-xs text-neutral-600">A conexão e a geração de links individuais ainda não estão disponíveis neste ambiente.</p>
+              <p className="text-xs text-neutral-600">{pilot ? "Neste piloto, somente o titular autorizado pode gerar links, sem créditos. Se a API não corresponder à conta validada, a geração será bloqueada." : "A conexão e a geração de links individuais ainda não estão disponíveis neste ambiente."}</p>
             </div>
           </details>
-          <ShopeeGarimpoSearch released={live} preview={preview} accountFavorites={accountFavorites?.status === "success" ? accountFavorites : undefined} />
+          <ShopeeGarimpoSearch released={live} preview={preview} pilot={pilot} accountFavorites={accountFavorites?.status === "success" ? accountFavorites : undefined} />
           {accountFavorites && <ShopeeAccountFavorites result={accountFavorites} />}
           {!live && <section className={styles.signalsSection} aria-labelledby="signals-title">
             <div className={styles.sectionHeading}>

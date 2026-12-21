@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   searchShopeeAffiliateProducts: vi.fn(),
+  generateShopeeAffiliateShortLink: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   adminRpc: vi.fn(),
@@ -18,7 +20,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/shopee-affiliate-api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/shopee-affiliate-api")>(),
-  searchShopeeAffiliateProducts: mocks.searchShopeeAffiliateProducts
+  searchShopeeAffiliateProducts: mocks.searchShopeeAffiliateProducts,
+  generateShopeeAffiliateShortLink: mocks.generateShopeeAffiliateShortLink
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -516,5 +519,97 @@ describe("local-only favorites actions", () => {
       p_workspace_id:ws,p_shop_id:"777",p_item_id:"501",p_saved:true
     });
     expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("single-owner hosted Shopee pilot", () => {
+  const ws = "f2000000-0000-4000-8000-000000000001";
+  const input = {workspaceId:ws,shopId:"777",itemId:"501"};
+  function setup(role = "owner", plan = "pilot-shopee-owner") {
+    const env = {
+      VERCEL_ENV:"preview", VERCEL_GIT_COMMIT_REF:"integration/shopee-workspaces",
+      VERCEL_BRANCH_URL:"test.vercel.app", NEXT_PUBLIC_SITE_URL:"https://test.vercel.app",
+      LUMINAR_SHOPEE_OWNER_PILOT:"true", LUMINAR_AUTH_PILOT_EMAIL:"pilot@example.invalid",
+      LUMINAR_SHOPEE_PILOT_WORKSPACE_ID:ws, LUMINAR_AFFILIATE_SEARCH_RELEASED:"false",
+      LUMINAR_GARIMPO_INTERNAL_PREVIEW:"true", SHOPEE_AFFILIATE_APP_ID:"synthetic",
+      SHOPEE_AFFILIATE_APP_SECRET:"synthetic-test-secret",
+      LUMINAR_SHOPEE_PILOT_APP_FINGERPRINT:createHash("sha256").update("synthetic").digest("hex")
+    };
+    for (const [key,value] of Object.entries(env)) vi.stubEnv(key,value);
+    mocks.host.mockReturnValue("test.vercel.app");
+    mocks.isAffiliateLinksLocalEnabled.mockReturnValue(false);
+    prepareAuthorizedWorkspace(role,{selectedWorkspaceId:ws,memberships:[{workspace_id:ws,role,status:"active"}]});
+    mocks.getUser.mockResolvedValue({data:{user:{id:"user-1",email:"pilot@example.invalid",email_confirmed_at:"2026-01-01T00:00:00.000Z"}},error:null});
+    const original = mocks.from.getMockImplementation()!;
+    mocks.from.mockImplementation((table:string)=>{
+      if(table==="workspaces") {
+        const q={select:vi.fn(()=>q),eq:vi.fn(()=>q),maybeSingle:vi.fn(async()=>({data:{id:ws},error:null}))};
+        return q;
+      }
+      if(table==="workspace_hub_entitlements") {
+        const q={select:vi.fn(()=>q),eq:vi.fn(()=>q),then:(resolve:(x:unknown)=>unknown)=>Promise.resolve({data:[{plan_code:plan,ends_at:"2099-01-01T00:00:00Z"}],error:null}).then(resolve)};
+        return q;
+      }
+      return original(table);
+    });
+    mocks.rpc.mockResolvedValue({data:true,error:null});
+    mocks.generateShopeeAffiliateShortLink.mockResolvedValue({generateShortLink:{shortLink:"https://s.shopee.com.br/test123"}});
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[],pageInfo:{page:1,limit:1,hasNextPage:true}}});
+  }
+  afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
+  it("uses authenticated quota and never the former unauthenticated preview path", async()=>{
+    setup();
+    expect(await previewShopeeOffers({keyword:"fone"})).toMatchObject({status:"error"});
+    expect(await searchShopeeGarimpo({keyword:"fone"})).toMatchObject({status:"success",linkWorkspaceId:ws});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({keyword:"fone",page:1,limit:1});
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("consume_hub_action_rate_limit",expect.objectContaining({p_action_key:"affiliate.shopee.garimpo.search",p_workspace_id:ws}));
+  });
+  it.each(["admin","member"])("denies role %s before calling the provider",async role=>{
+    setup(role);
+    expect(await searchShopeeGarimpo({keyword:"fone"})).toMatchObject({status:"error"});
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.generateShopeeAffiliateShortLink).not.toHaveBeenCalled();
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+  });
+  it("denies ordinary entitlements and wrong workspace",async()=>{
+    setup("owner","ordinary");
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    setup();
+    vi.stubEnv("LUMINAR_SHOPEE_PILOT_WORKSPACE_ID","another");
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("blocks a mismatched fingerprint before quota or provider",async()=>{
+    setup();
+    vi.stubEnv("SHOPEE_AFFILIATE_APP_ID","different");
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.generateShopeeAffiliateShortLink).not.toHaveBeenCalled();
+  });
+  it("never opens the pilot on another host or production",async()=>{
+    setup();
+    mocks.host.mockReturnValue("another.vercel.app");
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    expect(await searchShopeeGarimpo({keyword:"fone"})).toMatchObject({status:"error"});
+    mocks.host.mockReturnValue("test.vercel.app");
+    vi.stubEnv("VERCEL_ENV","production");
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
+    expect(mocks.generateShopeeAffiliateShortLink).not.toHaveBeenCalled();
+  });
+  it("generates one link only after owner, fingerprint, quota and reauthorization, without credits",async()=>{
+    setup();
+    expect(await generateShopeeProductLink(input)).toEqual({status:"success",url:"https://s.shopee.com.br/test123"});
+    expect(mocks.getUser).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("consume_hub_action_rate_limit",expect.objectContaining({p_workspace_id:ws,p_action_key:"affiliate.shopee.link.generate"}));
+    expect(mocks.generateShopeeAffiliateShortLink).toHaveBeenCalledExactlyOnceWith({shopId:"777",itemId:"501"},{appId:"synthetic",secret:"synthetic-test-secret"});
+    expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
+  });
+  it("does not call the mutation on quota denial",async()=>{
+    setup();
+    mocks.rpc.mockResolvedValue({data:false,error:null});
+    expect(await generateShopeeProductLink(input)).toMatchObject({status:"error"});
+    expect(mocks.generateShopeeAffiliateShortLink).not.toHaveBeenCalled();
   });
 });
