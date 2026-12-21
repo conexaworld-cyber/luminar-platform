@@ -1,5 +1,12 @@
 # ECC Plan — Garimpo de produtos para Afiliados (Shopee)
 
+### 2026-12-21 — Garimpo: resiliência de consulta e cache
+
+- Validação real no preview do head `112addc55ae387ba8c51cc603701c05d7b95be79`: login confirmado, 50 destaques na página 1 e 50 na página 2, sem títulos idênticos entre as páginas; "teclado" retornou 50 ofertas. "ventilador" e "caixa de som" falharam com a mensagem específica de GraphQL 10000 mesmo após a tentativa com 10. Logs registraram stage graphql e pageSize 10; o regex de código estava incorreto.
+- Nova estratégia: relevância e 50 primeiro; exclusivamente após GraphQL 10000 na primeira consulta, mesma palavra-chave com ordenação por vendas (sortType 2) e 50; se persistir o mesmo erro, 10 com a mesma ordenação. Cada tentativa respeita quota; nenhuma renegociação em páginas subsequentes, sem alterar o termo ou inserir ofertas alheias. O tamanho e a ordenação negociados seguem a paginação; UI identifica o fallback. Destaques preservam a estratégia anterior.
+- Cache local por instância, usuário/workspace, gate, termo, página, tamanho e ordenação: 60 segundos, máximo 100 entradas, somente páginas normalizadas não vazias, sem atribuição compartilhada; reautorização e quota antes de qualquer leitura. Horário de origem preservado e controle de acesso/links reavaliados. Nenhum novo serviço, assinatura ou crédito. Sem alteração de banco ou produção.
+- Validação necessária: CI do PR #23, deployment preview e novos testes reais de “ventilador” e “caixa de som”. Não considerar o erro externo resolvido até observar resultados pertinentes. Nenhuma mudança nos gates legais, planos, geração de links ou de mídia.
+
 ### 2026-12-21 — Garimpo: vitrine inicial e relevância da pesquisa
 
 - Feedback real do titular: "teclado" trouxe livro, "ventilador" trouxe peça automotiva, "caixa de som" falhou e deixou a página anterior. Causa comprovada: ordenação padrão COMMISSION_DESC (5), piloto fixado em uma oferta por página. O erro externo específico ainda exige evidência de runtime.

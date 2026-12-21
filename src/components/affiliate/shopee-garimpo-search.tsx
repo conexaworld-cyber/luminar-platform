@@ -36,6 +36,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   const [page, setPage] = useState(1);
   const [previewPageSize, setPreviewPageSize] = useState<1 | 12>(12);
   const [pageSize, setPageSize] = useState<50 | 10>(50);
+  const [searchSort, setSearchSort] = useState<1 | 2>(1);
   const initialLoaded = useRef(false);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -120,7 +121,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   }
 
   const loadPage = useCallback((nextPage: number, normalized: string, fresh: boolean,
-    previousSize?: 50 | 10, previousPreviewSize?: 1 | 12) => {
+    previousSize?: 50 | 10, previousPreviewSize?: 1 | 12, previousSort?: 1 | 2) => {
     initialLoaded.current = true;
     setError("");
     if (fresh) {
@@ -132,6 +133,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       setHasNextPage(false);
       setLinkWorkspaceId(null);
       setPageSize(50);
+      setSearchSort(1);
       setSearched(false);
       pages.current.clear();
     }
@@ -146,7 +148,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
             ? await previewShopeeOffers({keyword:normalized,page:nextPage,...(!fresh ? {pageSize:previousPreviewSize} : {})})
             : await searchShopeeGarimpo({
                 ...(normalized ? {keyword:normalized} : {featured:true}),
-                page:nextPage, ...(!fresh ? {pageSize:previousSize} : {})
+                page:nextPage, ...(!fresh ? {pageSize:previousSize, ...(normalized ? {searchSort:previousSort} : {})} : {})
               });
           if (preview && result.status === "success") {
             if (pages.current.size >= 5) {
@@ -171,6 +173,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       setPage(result.page);
       if (result.previewPageSize !== undefined) setPreviewPageSize(result.previewPageSize);
       if (result.pageSize !== undefined) setPageSize(result.pageSize);
+      setSearchSort(result.searchSort ?? 1);
       setHasNextPage(result.hasNextPage);
       if (!fresh) requestAnimationFrame(() => results.current?.scrollIntoView({ block: "start", behavior: "auto" }));
     });
@@ -194,7 +197,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       setError("Digite o nome de um produto para começar.");
       return;
     }
-    loadPage(nextPage, normalized, !!event, pageSize, previewPageSize);
+    loadPage(nextPage, normalized, !!event, pageSize, previewPageSize, searchSort);
   }
 
   function showFeatured() {
@@ -260,7 +263,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
           className={"min-h-10 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-50 " + (!submitted ? "border-violet-300 bg-violet-50 text-violet-800" : "border-neutral-200 text-neutral-700 hover:border-violet-300")}>
           Produtos em destaque
         </button>
-        {submitted && <span className="text-xs text-neutral-600">Busca por relevância · {submitted}</span>}
+        {submitted && <span className="text-xs text-neutral-600">{searchSort === 2 ? "Busca por vendas" : "Busca por relevância"} · {submitted}</span>}
       </div>}
       <details className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
         <summary className="cursor-pointer rounded-md text-sm font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-violet-600">Minha seleção <span className="ml-2 font-normal text-violet-800" aria-live="polite">Favoritos: {favorites.length}/{FAVORITE_LIMIT} · Comparação: {comparison.length}/{COMPARE_LIMIT}</span></summary>
@@ -325,6 +328,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
         </section>}
       </details>
 
+      {!preview && searched && searchSort === 2 && <p role="status" className="mt-4 text-sm text-neutral-600">A busca por relevância está instável na Shopee. Exibindo resultados relacionados, ordenados por vendas.</p>}
       {!preview && searched && pageSize === 10 && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A Shopee recusou a consulta com 50 ofertas. Esta navegação usa até 10 por página até você iniciar uma nova busca.</p>}
       {preview && searched && previewPageSize === 1 && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A Shopee apresentou instabilidade na consulta maior. Esta busca usa uma oferta por página, mantendo a mesma paginação. Você pode continuar selecionando e comparando ofertas de outras páginas.</p>}
       {accountFavorites && accountMessage && <p role="status" className="mt-3 text-sm text-neutral-700">{accountMessage}</p>}
@@ -375,7 +379,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
           <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-neutral-700">
             <label className="flex flex-wrap items-center gap-2">Ordenar nesta página
               <select className="max-w-full rounded-lg border border-neutral-200 bg-white p-2" value={order} onChange={e => setOrder(e.target.value)}>
-                <option value="source">{submitted ? "Relevância da busca" : "Destaques da Shopee"}</option>
+                <option value="source">{submitted ? (searchSort === 2 ? "Vendas (ordem da Shopee)" : "Relevância da busca") : "Destaques da Shopee"}</option>
                 <option value="sales">Mais vendidos</option>
                 <option value="price">Menor preço</option>
                 <option value="commission">Maior comissão por venda</option>

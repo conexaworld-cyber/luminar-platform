@@ -50,6 +50,8 @@ vi.mock("next/headers", () => ({
 }));
 
 import { ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
+import { clearGarimpoPages } from "@/lib/affiliate/garimpo-page-cache";
+afterEach(clearGarimpoPages);
 import { previewShopeeOffers, searchShopeeGarimpo, listShopeeFavorites, setShopeeFavorite, generateShopeeProductLink } from "@/app/actions/shopee-garimpo";
 
 const legalDocuments = [
@@ -567,6 +569,20 @@ describe("single-owner hosted Shopee pilot", () => {
     expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({keyword:"fone",page:1,limit:50});
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("consume_hub_action_rate_limit",expect.objectContaining({p_action_key:"affiliate.shopee.garimpo.search",p_workspace_id:ws}));
   });
+  it("reuses an authorized fresh page without a second provider query or bypassing quota",async()=>{
+    setup();
+    const nodes = [{itemId:"1",shopId:"777",productName:"Teclado Gamer",productLink:"",offerLink:"https://s.shopee.com.br/test123",imageUrl:"",shopName:"Loja",priceMin:"30",priceMax:"30",sales:20}];
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes,pageInfo:{page:1,limit:50,hasNextPage:true}}});
+    const first = await searchShopeeGarimpo({keyword:"teclado"});
+    const repeat = await searchShopeeGarimpo({keyword:"teclado"});
+    expect(first).toMatchObject({status:"success",products:[{offerLink:""}]});
+    expect(repeat).toEqual(first);
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    mocks.rpc.mockResolvedValueOnce({data:false,error:null});
+    expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+  });
   it("loads a full featured page with quota, no keyword or global referral link", async()=>{
     setup();
     const nodes = Array.from({length:50},(_,i)=>({itemId:String(i+1),shopId:"777",productName:"Oferta " + i,productLink:"",offerLink:"https://s.shopee.com.br/test123",imageUrl:"",shopName:"Loja",priceMin:"30",priceMax:"30",sales:20}));
@@ -589,12 +605,25 @@ describe("single-owner hosted Shopee pilot", () => {
   it("negotiates 10 only on an initial 10000 and preserves page size with independent quotas",async()=>{
     setup();
     mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
       .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:1,limit:10,hasNextPage:true}}})
       .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:2,limit:10,hasNextPage:true}}});
-    expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"success",pageSize:10,hasNextPage:true});
-    expect(await searchShopeeGarimpo({keyword:"ventilador",page:2,pageSize:10})).toMatchObject({status:"success",page:2,pageSize:10});
+    expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"success",pageSize:10,searchSort:2,hasNextPage:true});
+    expect(await searchShopeeGarimpo({keyword:"ventilador",page:2,pageSize:10,searchSort:2})).toMatchObject({status:"success",page:2,pageSize:10});
     expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual([
-      [{keyword:"ventilador",page:1,limit:50}], [{keyword:"ventilador",page:1,limit:10}], [{keyword:"ventilador",page:2,limit:10}]
+      [{keyword:"ventilador",page:1,limit:50}], [{keyword:"ventilador",page:1,limit:50,sortType:2}], [{keyword:"ventilador",page:1,limit:10,sortType:2}], [{keyword:"ventilador",page:2,limit:10,sortType:2}]
+    ]);
+    expect(mocks.rpc).toHaveBeenCalledTimes(4);
+  });
+  it("uses sales fallback at 50 and preserves order on the next page",async()=>{
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:1,limit:50,hasNextPage:true}}})
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:2,limit:50,hasNextPage:true}}});
+    expect(await searchShopeeGarimpo({keyword:"caixa de som"})).toMatchObject({status:"success",pageSize:50,searchSort:2});
+    expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50,searchSort:2})).toMatchObject({status:"success",page:2,searchSort:2});
+    expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual([
+      [{keyword:"caixa de som",page:1,limit:50}], [{keyword:"caixa de som",page:1,limit:50,sortType:2}], [{keyword:"caixa de som",page:2,limit:50,sortType:2}]
     ]);
     expect(mocks.rpc).toHaveBeenCalledTimes(3);
   });
