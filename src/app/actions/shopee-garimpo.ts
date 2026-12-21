@@ -14,7 +14,7 @@ import {
 } from "@/lib/affiliate/opportunity-score";
 import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
 import { mergeShopeeCatalog } from "@/lib/affiliate/shopee-catalog-merge";
-import { fetchSecondaryShopeeOffers, isShopeeSecondaryConfigured } from "@/lib/affiliate/shopee-secondary-provider";
+import { fetchSecondaryShopeeOffers, isShopeeSecondaryConfigured, fetchSecondaryShopeeCampaignOffers, isLomadeeCampaignConfigured } from "@/lib/affiliate/shopee-secondary-provider";
 import { isRelevantShopeeOffer } from "@/lib/affiliate/shopee-search-relevance";
 import { getGarimpoPage, putGarimpoPage } from "@/lib/affiliate/garimpo-page-cache";
 import { GARIMPO_FRESH_MS, readPersistentGarimpoPage, writePersistentGarimpoPage, type PersistentGarimpoPage } from "@/lib/affiliate/garimpo-persistent-cache";
@@ -195,15 +195,18 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     "relevance-v2", access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
     keyword, page, size, sort, initial
   ]);
-  // Cache only the official page, before joining. One quota-checked partner
-  // call at most; failure of the supplement cannot discard a valid page.
+  // Cache only the official page, before joining. At most one product and one
+  // campaign lookup, each separately quota-checked; never discard a valid page.
   type SuccessfulPage = Extract<ShopeeGarimpoSearchResult,{status:"success"}>;
   async function supplement(primary: SuccessfulPage): Promise<SuccessfulPage> {
     if (!ownerPilot || page !== 1 || !isShopeeSecondaryConfigured() ||
         primary.products.length >= (primary.pageSize ?? pageSize)) return primary;
     try {
       if (await consumeSearchQuota()) return primary;
-      const offers = await fetchSecondaryShopeeOffers(keyword,primary.pageSize ?? pageSize);
+      let offers = await fetchSecondaryShopeeOffers(keyword,primary.pageSize ?? pageSize);
+      if (offers?.length === 0 && isLomadeeCampaignConfigured() && !(await consumeSearchQuota())) {
+        offers = await fetchSecondaryShopeeCampaignOffers(keyword);
+      }
       if (!offers?.length) return primary;
       return {...primary,products:mergeShopeeCatalog(primary.products,formatNormalizedProducts(offers),primary.pageSize ?? pageSize)};
     } catch { return primary; }

@@ -120,30 +120,76 @@ export async function fetchSecondaryShopeeOffers(keyword: string | null, limit: 
       if (!parsed.success || parsed.data.products.length > limit) return null;
       products = parsed.data.products;
     }
-    const fetchedAt = new Date().toISOString();
-    const seen = new Set<string>();
-    const offers: NormalizedAffiliateOffer[] = [];
-    const numeric = (value:number|null,field:string) => ({
-      raw:value === null ? null : String(value),value,sourceField:field,observedAt:fetchedAt
+    return normalizeProducts(products,keyword,settings.mode === "lomadee" ? "lomadeeProductSearch" : "catalogSearch");
+  } catch { return null; }
+}
+
+function normalizeProducts(products: z.infer<typeof product>[], keyword:string|null, operation:string): NormalizedAffiliateOffer[] {
+  const fetchedAt = new Date().toISOString();
+  const seen = new Set<string>();
+  const offers: NormalizedAffiliateOffer[] = [];
+  const numeric = (value:number|null,field:string) => ({
+    raw:value === null ? null : String(value),value,sourceField:field,observedAt:fetchedAt
+  });
+  for (const p of products) {
+    const id = shopeeProductIdentitySchema.safeParse({shopId:p.shopId,itemId:p.itemId});
+    if (!id.success || (keyword !== null && !isRelevantShopeeOffer(keyword,p.title,p.shopName ?? ""))) continue;
+    const key = p.shopId + ":" + p.itemId;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    offers.push({
+      marketplaceId:"shopee",hub:"affiliate",fetchedAt,
+      source:{channel:"approved_partner_api",api:"affiliate",operation},
+      product:{externalId:p.itemId,title:p.title,productUrl:canonicalShopeeProductUrl(id.data),imageUrl:null},
+      shop:{externalId:p.shopId,name:p.shopName,type:null},
+      pricing:{min:numeric(p.priceMin,operation === "lomadeeCampaignOffer" ? "unavailable" : "catalogSearch.priceMin"),max:numeric(p.priceMax,operation === "lomadeeCampaignOffer" ? "unavailable" : "catalogSearch.priceMax"),discountRate:numeric(null,"unavailable"),currencyCode:"BRL"},
+      commission:{rate:numeric(null,"unavailable"),sellerRate:numeric(null,"unavailable"),marketplaceRate:numeric(null,"unavailable"),perSale:numeric(null,"unavailable"),currencyCode:null},
+      offerPeriod:{startAt:null,endAt:null,startRaw:null,endRaw:null,startSourceField:"unavailable",endSourceField:"unavailable"},
+      performance:{reportedSales:numeric(null,"unavailable"),salesPeriod:null,rating:numeric(null,"unavailable"),ratingScaleMax:null},
+      attribution:{affiliateUrl:null},competition:{affiliatePublisherCount:null,availability:"not_in_current_offer_query"}
     });
-    for (const p of products) {
-      const id = shopeeProductIdentitySchema.safeParse({shopId:p.shopId,itemId:p.itemId});
-      if (!id.success || (keyword !== null && !isRelevantShopeeOffer(keyword,p.title,p.shopName ?? ""))) continue;
-      const key = p.shopId + ":" + p.itemId;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      offers.push({
-        marketplaceId:"shopee",hub:"affiliate",fetchedAt,
-        source:{channel:"approved_partner_api",api:"affiliate",operation:settings.mode === "lomadee" ? "lomadeeProductSearch" : "catalogSearch"},
-        product:{externalId:p.itemId,title:p.title,productUrl:canonicalShopeeProductUrl(id.data),imageUrl:null},
-        shop:{externalId:p.shopId,name:p.shopName,type:null},
-        pricing:{min:numeric(p.priceMin,"catalogSearch.priceMin"),max:numeric(p.priceMax,"catalogSearch.priceMax"),discountRate:numeric(null,"unavailable"),currencyCode:"BRL"},
-        commission:{rate:numeric(null,"unavailable"),sellerRate:numeric(null,"unavailable"),marketplaceRate:numeric(null,"unavailable"),perSale:numeric(null,"unavailable"),currencyCode:null},
-        offerPeriod:{startAt:null,endAt:null,startRaw:null,endRaw:null,startSourceField:"unavailable",endSourceField:"unavailable"},
-        performance:{reportedSales:numeric(null,"unavailable"),salesPeriod:null,rating:numeric(null,"unavailable"),ratingScaleMax:null},
-        attribution:{affiliateUrl:null},competition:{affiliatePublisherCount:null,availability:"not_in_current_offer_query"}
-      });
-    }
-    return offers;
+  }
+  return offers;
+}
+
+export function isLomadeeCampaignConfigured(): boolean {
+  return config()?.mode === "lomadee";
+}
+
+const campaign = z.object({
+  organizationId:z.string(), status:z.literal("onTime"), type:z.literal("Offer"),
+  offerType:z.literal("Url"), name:z.string().trim().min(1).max(1000), url:z.string().max(2048),
+  period:z.object({startAt:z.string(),endAt:z.string()}).nullable()
+});
+
+// Campaign status is not proof of product stock or current price.
+export async function fetchSecondaryShopeeCampaignOffers(keyword:string|null): Promise<NormalizedAffiliateOffer[]|null> {
+  const settings = config();
+  if (settings?.mode !== "lomadee" || (keyword !== null && (!keyword.trim() || keyword.length > 120))) return null;
+  try {
+    const url = new URL("https://api.lomadee.com.br/affiliate/campaigns");
+    url.search = new URLSearchParams({organizationId:settings.organizationId,status:"onTime",types:"Offer",offerType:"Url",limit:"20",...(keyword !== null ? {name:keyword} : {})}).toString();
+    const response = await fetch(url,{method:"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(7000),
+      headers:{"x-api-key":settings.apiKey,"Accept":"application/json"}});
+    if (!response.ok) return null;
+    const parsed = lomadeeEnvelope.safeParse(await boundedJson(response));
+    if (!parsed.success || parsed.data.data.length > 20) return null;
+    const now = Date.now();
+    const products = parsed.data.data.flatMap(row => {
+      const result = campaign.safeParse(row);
+      if (!result.success || result.data.organizationId !== settings.organizationId) return [];
+      const item = result.data;
+      if (item.period) {
+        const start = Date.parse(item.period.startAt), end = Date.parse(item.period.endAt);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > now || end <= now) return [];
+      }
+      const id = shopeeIdentityFromUrl(item.url);
+      if (!id) return [];
+      // Marketing copy may include historical prices. Don't present them as current.
+      const title = item.name.replace(/\s*\([^)]*R\$[^)]*\)\s*$/i,"").trim();
+      if (!title || /R\$/i.test(title)) return [];
+      return [{...id,title,shopName:null,priceMin:null,priceMax:null,currency:"BRL" as const}];
+    });
+    return normalizeProducts(products,keyword,"lomadeeCampaignOffer");
   } catch { return null; }
 }

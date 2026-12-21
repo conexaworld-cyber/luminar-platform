@@ -670,6 +670,32 @@ describe("single-owner hosted Shopee pilot", () => {
       expect(fetch).toHaveBeenCalledTimes(2);
     } finally {vi.unstubAllGlobals();}
   });
+  it("uses separately quota-checked active campaigns only after an empty Lomadee catalog",async()=>{
+    setup();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","true");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_PROVIDER","lomadee");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","secondary-key");
+    const org="f2000000-0000-4000-8000-000000000001";
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_ORGANIZATION_ID",org);
+    const official={itemId:"501",shopId:"777",productName:"Teclado oficial",productLink:"",imageUrl:"",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20};
+    const campaign={organizationId:org,status:"onTime",type:"Offer",offerType:"Url",name:"Teclado mecânico",url:"https://shopee.com.br/product/777/501",period:null};
+    const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({data:[]})))
+      .mockResolvedValueOnce(new Response(JSON.stringify({data:[campaign,{...campaign,url:"https://shopee.com.br/product/777/502"}]})));
+    vi.stubGlobal("fetch",fetch);
+    try {
+      mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[official],pageInfo:{page:1,limit:50,hasNextPage:true}}});
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"success",hasNextPage:true,products:[
+        {itemId:"501",productName:"Teclado oficial",normalizedOffer:{source:{channel:"official_api"}}},
+        {itemId:"502",normalizedOffer:{source:{operation:"lomadeeCampaignOffer"},pricing:{min:{value:null}}}}
+      ]});
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(mocks.rpc).toHaveBeenCalledTimes(3);
+      expect(JSON.stringify(mocks.adminRpc.mock.calls)).not.toContain("Teclado mecânico");
+      fetch.mockResolvedValueOnce(new Response("",{status:403}));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"success",products:[{itemId:"501"}]});
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {vi.unstubAllGlobals();}
+  });
   it("retries a temporary primary transport failure once with quota and preserves the result",async()=>{
     setup();
     mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",503,"http"))

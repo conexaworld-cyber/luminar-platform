@@ -413,7 +413,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="mb-1 text-xs font-medium text-violet-700">{product.normalizedOffer.shop.name || (product.normalizedOffer.source.channel === "approved_partner_api" ? "Catálogo parceiro" : "Loja não informada")}</p>
-                  {product.normalizedOffer.source.channel === "approved_partner_api" && <p className="mb-1 text-xs text-neutral-600">{product.normalizedOffer.source.operation === "lomadeeProductSearch" ? "Lomadee" : "Fonte parceira"} · {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>}
+                  {product.normalizedOffer.source.channel === "approved_partner_api" && <p className="mb-1 text-xs text-neutral-600">{product.normalizedOffer.source.operation === "lomadeeCampaignOffer" ? "Lomadee · campanha promocional (preço e estoque não confirmados)" : product.normalizedOffer.source.operation === "lomadeeProductSearch" ? "Lomadee" : "Fonte parceira"} · {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>}
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900 [overflow-wrap:anywhere]">{product.productName}</h4>
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2 text-xs text-neutral-600 tabular-nums">
                     {product.priceMin && <span>Preço <strong className="block text-base text-neutral-900">{formatGarimpoCurrency(product.priceMin)}{product.priceMax && product.priceMax !== product.priceMin ? " – " + formatGarimpoCurrency(product.priceMax) : ""}</strong></span>}
@@ -453,7 +453,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
                       Origem e limitações dos dados
                     </summary>
                     <div className="mt-2 space-y-1 leading-5">
-                      <p>Fonte: {product.normalizedOffer.source.channel === "approved_partner_api" ? (product.normalizedOffer.source.operation === "lomadeeProductSearch" ? "Lomadee · catálogo parceiro" : "Catálogo parceiro") : "Shopee Affiliate Open API"} · {product.normalizedOffer.source.operation}</p>
+                      <p>Fonte: {product.normalizedOffer.source.channel === "approved_partner_api" ? (product.normalizedOffer.source.operation === "lomadeeCampaignOffer" ? "Lomadee · campanha promocional" : product.normalizedOffer.source.operation === "lomadeeProductSearch" ? "Lomadee · catálogo parceiro" : "Catálogo parceiro") : "Shopee Affiliate Open API"} · {product.normalizedOffer.source.operation}</p>
                       <p>Consulta realizada: {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
                       {product.normalizedOffer.commission.rate.value !== null && <p>Taxa máxima de comissão: {decimal.format(product.normalizedOffer.commission.rate.value)}%</p>}
                       {product.normalizedOffer.offerPeriod.startAt && <p>Início da oferta: {new Date(product.normalizedOffer.offerPeriod.startAt).toLocaleString("pt-BR")}</p>}

@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {fetchSecondaryShopeeOffers,isShopeeSecondaryConfigured} from "@/lib/affiliate/shopee-secondary-provider";
+import {fetchSecondaryShopeeOffers,isShopeeSecondaryConfigured,fetchSecondaryShopeeCampaignOffers} from "@/lib/affiliate/shopee-secondary-provider";
 
 function configure() {
   vi.stubEnv("VERCEL_ENV","preview");
@@ -72,5 +72,42 @@ describe("secondary catalog contract",()=>{
     expect(await fetchSecondaryShopeeOffers("teclado",50)).toBeNull();
     vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({page:1,products:Array(11).fill(item)}))));
     expect(await fetchSecondaryShopeeOffers("teclado",10)).toBeNull();
+  });
+});
+
+describe("Lomadee campaign fallback",()=>{
+  const org="f2000000-0000-4000-8000-000000000001";
+  const valid={organizationId:org,status:"onTime",type:"Offer",offerType:"Url",name:"Smart TV AOC 43 (De: R$ 2350 Por: R$ 1280)",url:"https://shopee.com.br/product/23/456",period:null};
+  function setupCampaign(){
+    configure();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_PROVIDER","lomadee");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_ORGANIZATION_ID",org);
+  }
+  it("accepts only current direct-product campaigns, removes old price copy and deduplicates",async()=>{
+    setupCampaign();
+    const fetch=vi.fn(async()=>new Response(JSON.stringify({data:[
+      valid,valid,{...valid,status:"expired"},{...valid,organizationId:"other"},
+      {...valid,type:"GenericCoupon"},{...valid,offerType:"Spreadsheet"},
+      {...valid,url:"https://s.shopee.com.br/foo"},{...valid,url:"https://shopee.com.br/category/123"},
+      {...valid,url:"https://shopee.com.br/product/23/789",name:"Ventilador de mesa"},
+      {...valid,period:{startAt:"2000-01-01",endAt:"2000-12-01"}}
+    ]})));
+    vi.stubGlobal("fetch",fetch);
+    const offers=await fetchSecondaryShopeeCampaignOffers("smart tv");
+    expect(offers).toHaveLength(1);
+    expect(offers?.[0]).toMatchObject({source:{operation:"lomadeeCampaignOffer"},product:{title:"Smart TV AOC 43",productUrl:"https://shopee.com.br/product/23/456"},pricing:{min:{value:null},max:{value:null}},commission:{rate:{value:null}},attribution:{affiliateUrl:null}});
+    expect(fetch).toHaveBeenCalledWith(new URL("https://api.lomadee.com.br/affiliate/campaigns?organizationId="+org+"&status=onTime&types=Offer&offerType=Url&limit=20&name=smart+tv"),expect.objectContaining({method:"GET",redirect:"error",headers:{"x-api-key":"partner-test-key",Accept:"application/json"}}));
+  });
+  it("does not run for another provider or production, and rejects failed responses",async()=>{
+    configure();
+    const fetch=vi.fn(async()=>new Response("",{status:403}));
+    vi.stubGlobal("fetch",fetch);
+    expect(await fetchSecondaryShopeeCampaignOffers(null)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    setupCampaign();
+    expect(await fetchSecondaryShopeeCampaignOffers(null)).toBeNull();
+    vi.stubEnv("VERCEL_ENV","production");
+    expect(await fetchSecondaryShopeeCampaignOffers(null)).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
   });
 });

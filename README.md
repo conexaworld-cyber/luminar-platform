@@ -1,5 +1,11 @@
 # Luminar Platform
 
+### 2026-12-21 — Garimpo: campanhas Lomadee (PR #23)
+
+- Documentação oficial: https://docs.lomadee.com.br/api-reference/affiliate/campaigns/all. Teste autenticado confirmou marca Shopee ativa, catálogo vazio e campanhas vigentes com ao menos um link direto de produto (Smart TV AOC). Planilhas encontradas no teste estavam vencidas.
+- Complemento privado Preview: quando o catálogo Lomadee devolve zero ofertas válidas, consultar uma página de até 20 campanhas vigentes de URL, com quota separada, somente marca Shopee, filtro por nome e relevância local. Apenas URL direta de produto e período válido (ou ausente na resposta como null); ignorar cupons, encurtadores, planilhas e outras marcas. Sem preço promocional histórico, comissão, estoque, link de afiliado ou avaliações inventados. Identidade oficial prevalece; não persistir campanhas. Não consultar campanhas após falha HTTP do catálogo. Sem mudanças em produção, banco ou créditos.
+- Validação anterior: head `7ae5d021bae2657601a7ef6be772eaf6c7932eaf`, Quality e OpenDesign passaram, Database Tests pendente de correção. Nova alteração requer CI e teste Preview; disponibilidade de campanha não confirma estoque na Shopee nem catálogo amplo. 
+
 ### 2026-12-21 — Garimpo: arbitragem de fontes e catálogo complementar (PR #23)
 
 - Chave Lomadee indicada pelo titular (Luminar - Tudo) armazenada como Secret, somente Preview da branch `integration/shopee-workspaces`. Teste autenticado em `GET /affiliate/products` com filtro exclusivo da organização Shopee e limite 1: HTTP 200, `data: []`. A chave de leitura anterior retornou um produto de outra marca sem filtro; não importar outras lojas para Shopee. O titular autorizou a ativação privada; o código só usa leitura de catálogo, sem pedidos, canais ou encurtador. Autorização para distribuição pública e condições comerciais ainda precisam de confirmação. Não registrar segredos.
