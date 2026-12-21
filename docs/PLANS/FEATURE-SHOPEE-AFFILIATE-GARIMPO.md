@@ -1,5 +1,11 @@
 # ECC Plan — Garimpo de produtos para Afiliados (Shopee)
 
+### 2026-12-21 — Primeiro cadastro real confirmado (piloto)
+
+- O titular completou cadastro, confirmação de e-mail, login e onboarding Afiliado na URL estável do preview. Consulta read-only do Supabase compartilhado mostrou 2 aceites correntes válidos, 1 perfil, 1 membership ativa owner, workspace pessoal pertencente ao titular e hub inicial affiliate. Não registrar e-mail ou IDs pessoais no Git. Fluxo padrão de confirmação funcionou para este titular; nenhum teste real de recuperação de senha nesta etapa. Piloto fechado; produção e gates comerciais preservados.
+- Bloqueios do Garimpo: sem entitlement no workspace, conexão Shopee inexistente, políticas de quota de search/link inexistentes e RPC de enrollment ainda não instalada. Catálogo de planos permanece draft; não ativar assinatura/carteira/crédito. A credencial Shopee já está configurada na Vercel; não criar outra nem usar como fallback de comissões para terceiros. Propor autorização de entitlement temporário de teste, limites conservadores sem créditos e implantação revisada do onboarding individual. Verificar fingerprint do App ID via portal/servidor e provar chamada real antes de vincular; sem expor credenciais e sem transação de vínculo sem prova. Nenhuma mudança hospedada neste checkpoint.
+- Head anterior `cb53c2f8c545821d1e539be7a0d1a1cc23fe4399`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50785583340) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50785583345) aprovados; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50785583318) falhou, não declarar suite verde.
+
 ### 2026-12-21 — Shopee: validação do titular e links individuais
 
 - Portal oficial: acesso à Open API confirmado na conta titular e geração manual de um short link real concluída.
