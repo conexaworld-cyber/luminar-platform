@@ -1,5 +1,12 @@
 # ECC Plan — Garimpo de produtos para Afiliados (Shopee)
 
+### 2026-12-21 — Shopee: validação do titular e links individuais
+
+- Portal oficial: acesso à Open API confirmado na conta titular e geração manual de um short link real concluída.
+- Diagnóstico temporário no preview (`ac9eb1266341e9c57018f0256f8ae138df784b35`): POST retornou `forbidden` antes da confirmação de correspondência do App ID e da chamada à Shopee. Não houve comprovação de sucesso via API Vercel; sem novas tentativas automáticas. Rota removida neste checkpoint; o preview imutável anterior tinha expiração curta e acesso restrito.
+- `generateShortLink` aceita URL e `subIds` para rastreamento, não troca o beneficiário de comissões. Próximo passo: validação segura da credencial existente e vínculo verificado ao workspace pessoal do titular; outros afiliados devem usar conexão própria autorizada. Sem fallback global, cobrança de créditos, alteração de segredos, aplicação de migração hospedada ou merge de produção.
+- Checkpoint anterior de armazenamento: Quality e OpenDesign passaram; suíte SQL 520/520 passou, mas o teste integrado de isolamento falhou na atualização administrativa de usuário Auth de teste (run 50729172606), ainda pendente de correção/validação.
+
 - Status: domain contract and first responsive interface implemented; provider mapping and live integration pending.
 - Date: 2026-12-16.
 - Scope: first product-design and domain slice for the Affiliate hub.
