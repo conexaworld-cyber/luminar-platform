@@ -12,6 +12,27 @@ const product = z.object({
   priceMax:z.number().nonnegative().nullable(), currency:z.literal("BRL")
 }).strict().refine(p => p.priceMin === null || p.priceMax === null || p.priceMax >= p.priceMin);
 const envelope = z.object({page:z.literal(1), products:z.array(product).max(50)}).strict();
+const lomadeeEnvelope = z.object({data:z.array(z.object({
+  organizationId:z.string(), available:z.boolean(), name:z.string().trim().min(1).max(1000),
+  url:z.string().max(2048), options:z.array(z.object({
+    available:z.boolean(), pricing:z.array(z.object({price:z.number().int().nonnegative()})).max(50)
+  })).max(100).optional()
+})).max(50)});
+
+// Extract only genuine marketplace identities from direct Shopee Brasil product URLs.
+// Never resolve affiliate shortlinks or guess shop/item identifiers from partner IDs.
+function shopeeIdentityFromUrl(value:string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port ||
+        !["shopee.com.br","www.shopee.com.br"].includes(url.hostname)) return null;
+    const match = /^\/product\/(\d+)\/(\d+)\/?$/.exec(url.pathname) ??
+      /(?:^|[-/])i\.(\d+)\.(\d+)\/?$/.exec(url.pathname);
+    if (!match) return null;
+    const id = shopeeProductIdentitySchema.safeParse({shopId:match[1],itemId:match[2]});
+    return id.success ? id.data : null;
+  } catch { return null; }
+}
 
 function config() {
   if (process.env.VERCEL_ENV !== "preview" ||
@@ -19,7 +40,12 @@ function config() {
   const endpoint = process.env.LUMINAR_SHOPEE_SECONDARY_API_URL?.trim();
   const apiKey = process.env.LUMINAR_SHOPEE_SECONDARY_API_KEY?.trim();
   const host = process.env.LUMINAR_SHOPEE_SECONDARY_APPROVED_HOST?.trim().toLowerCase();
-  if (!endpoint || !apiKey || !host || apiKey === process.env.SHOPEE_AFFILIATE_APP_SECRET?.trim()) return null;
+  if (!apiKey || apiKey === process.env.SHOPEE_AFFILIATE_APP_SECRET?.trim()) return null;
+  if (process.env.LUMINAR_SHOPEE_SECONDARY_PROVIDER === "lomadee") {
+    const org = z.string().uuid().safeParse(process.env.LUMINAR_SHOPEE_SECONDARY_ORGANIZATION_ID);
+    return org.success ? {mode:"lomadee" as const,url:new URL("https://api.lomadee.com.br/affiliate/products"),apiKey,organizationId:org.data} : null;
+  }
+  if (!endpoint || !host) return null;
   try {
     const url = new URL(endpoint);
     // Operator-reviewed fixed HTTPS origin, no redirects or browser-supplied URLs.
@@ -28,7 +54,7 @@ function config() {
         !/^[a-z][a-z0-9.-]+\.[a-z]{2,}$/.test(host) ||
         /(?:^|\.)shopee\.(?:com(?:\.br)?|sg|co\.id)$/.test(host) ||
         /\.(?:local|internal|lan|test)$/.test(host)) return null;
-    return {url,apiKey};
+    return {mode:"bridge" as const,url,apiKey};
   } catch { return null; }
 }
 
@@ -58,21 +84,44 @@ export async function fetchSecondaryShopeeOffers(keyword: string, limit: 10 | 50
   const settings = config();
   if (!settings || !keyword.trim() || keyword.length > 120) return null;
   try {
-    const response = await fetch(settings.url, {
-      method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(7000),
-      headers:{"Authorization":"Bearer " + settings.apiKey,"Content-Type":"application/json","Accept":"application/json"},
-      body:JSON.stringify({keyword,page:1,limit})
-    });
+    let response: Response;
+    if (settings.mode === "lomadee") {
+      const url = new URL(settings.url);
+      url.search = new URLSearchParams({search:keyword,page:"1",limit:String(limit),organizationIds:settings.organizationId,isAvailable:"true"}).toString();
+      response = await fetch(url,{method:"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(7000),
+        headers:{"x-api-key":settings.apiKey,"Accept":"application/json"}});
+    } else {
+      response = await fetch(settings.url, {
+        method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(7000),
+        headers:{"Authorization":"Bearer " + settings.apiKey,"Content-Type":"application/json","Accept":"application/json"},
+        body:JSON.stringify({keyword,page:1,limit})
+      });
+    }
     if (!response.ok) return null;
-    const parsed = envelope.safeParse(await boundedJson(response));
-    if (!parsed.success || parsed.data.products.length > limit) return null;
+    const payload = await boundedJson(response);
+    let products: z.infer<typeof product>[];
+    if (settings.mode === "lomadee") {
+      const parsed = lomadeeEnvelope.safeParse(payload);
+      if (!parsed.success || parsed.data.data.length > limit) return null;
+      products = parsed.data.data.flatMap(item => {
+        if (!item.available || item.organizationId !== settings.organizationId) return [];
+        const id = shopeeIdentityFromUrl(item.url);
+        if (!id) return [];
+        const prices = item.options?.filter(option=>option.available).flatMap(option=>option.pricing.map(price=>price.price/100)) ?? [];
+        return [{...id,title:item.name,shopName:null,priceMin:prices.length ? Math.min(...prices) : null,priceMax:prices.length ? Math.max(...prices) : null,currency:"BRL" as const}];
+      });
+    } else {
+      const parsed = envelope.safeParse(payload);
+      if (!parsed.success || parsed.data.products.length > limit) return null;
+      products = parsed.data.products;
+    }
     const fetchedAt = new Date().toISOString();
     const seen = new Set<string>();
     const offers: NormalizedAffiliateOffer[] = [];
     const numeric = (value:number|null,field:string) => ({
       raw:value === null ? null : String(value),value,sourceField:field,observedAt:fetchedAt
     });
-    for (const p of parsed.data.products) {
+    for (const p of products) {
       const id = shopeeProductIdentitySchema.safeParse({shopId:p.shopId,itemId:p.itemId});
       if (!id.success || !isRelevantShopeeOffer(keyword,p.title,p.shopName ?? "")) continue;
       const key = p.shopId + ":" + p.itemId;
@@ -80,7 +129,7 @@ export async function fetchSecondaryShopeeOffers(keyword: string, limit: 10 | 50
       seen.add(key);
       offers.push({
         marketplaceId:"shopee",hub:"affiliate",fetchedAt,
-        source:{channel:"approved_partner_api",api:"affiliate",operation:"catalogSearch"},
+        source:{channel:"approved_partner_api",api:"affiliate",operation:settings.mode === "lomadee" ? "lomadeeProductSearch" : "catalogSearch"},
         product:{externalId:p.itemId,title:p.title,productUrl:canonicalShopeeProductUrl(id.data),imageUrl:null},
         shop:{externalId:p.shopId,name:p.shopName,type:null},
         pricing:{min:numeric(p.priceMin,"catalogSearch.priceMin"),max:numeric(p.priceMax,"catalogSearch.priceMax"),discountRate:numeric(null,"unavailable"),currencyCode:"BRL"},

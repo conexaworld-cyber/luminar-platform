@@ -42,6 +42,19 @@ describe("secondary catalog contract",()=>{
     expect(offers?.[0]).toMatchObject({source:{channel:"approved_partner_api"},product:{productUrl:"https://shopee.com.br/product/23/456"},commission:{rate:{value:null}},attribution:{affiliateUrl:null},performance:{reportedSales:{value:null}}});
     expect(fetch).toHaveBeenCalledWith(new URL("https://catalog.example.com/search"),expect.objectContaining({redirect:"error",body:JSON.stringify({keyword:"teclado",page:1,limit:50}),headers:expect.objectContaining({Authorization:"Bearer partner-test-key"})}));
   });
+  it("uses the documented Lomadee endpoint, approved brand, availability and direct Shopee identities",async()=>{
+    configure();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_PROVIDER","lomadee");
+    const org="f2000000-0000-4000-8000-000000000001";
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_ORGANIZATION_ID",org);
+    const item={organizationId:org,available:true,name:"Teclado mecânico",url:"https://shopee.com.br/Teclado-i.23.456?tracking=ignore",options:[{available:true,pricing:[{price:8099},{price:10000}]}]};
+    const fetch=vi.fn(async()=>new Response(JSON.stringify({data:[item,{...item,organizationId:"other"},{...item,url:"https://s.shopee.com.br/test"},{...item,available:false}]})));
+    vi.stubGlobal("fetch",fetch);
+    const result=await fetchSecondaryShopeeOffers("teclado",50);
+    expect(result).toHaveLength(1);
+    expect(result?.[0]).toMatchObject({source:{operation:"lomadeeProductSearch"},product:{productUrl:"https://shopee.com.br/product/23/456"},pricing:{min:{value:80.99},max:{value:100}},attribution:{affiliateUrl:null}});
+    expect(fetch).toHaveBeenCalledWith(new URL("https://api.lomadee.com.br/affiliate/products?search=teclado&page=1&limit=50&organizationIds="+org+"&isAvailable=true"),expect.objectContaining({method:"GET",redirect:"error",headers:{"x-api-key":"partner-test-key",Accept:"application/json"}}));
+  });
   it("rejects malformed or over-limit payloads",async()=>{
     configure();
     vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({page:1,products:[{...item,commission:10}]}))));
