@@ -26,6 +26,9 @@ When working through Open Design, check which official skills are actually avail
 
 Do not claim a skill was used unless the active agent runtime confirms it. If a skill is unavailable, follow `docs/OPEN_DESIGN_MOTION_PLAYBOOK.md` directly. Do not silently assume a library or plugin is installed.
 
+
+- OpenDesign CLI: use the pinned official-source smoke workflow `.github/workflows/opendesign-cli.yml` when the active environment cannot install the CLI. This validates the CLI in a temporary GitHub runner only, not a persistent ChatGPT environment or live MCP integration. Never disable TLS verification or mistake the system `od` utility for OpenDesign. Use the locally available design skills when CLI is blocked.
+
 ## Visual quality bar
 
 - Establish an intentional art direction before selecting components.
