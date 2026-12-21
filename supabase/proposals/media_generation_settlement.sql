@@ -9,7 +9,7 @@ create table luminar_media_internal.outcomes (
   source_revision integer not null check (source_revision in (2,3)),
   outcome text not null check (outcome in ('verified_output_stored','verified_no_output','verified_provider_cancelled')),
   receipt_digest text not null unique check (receipt_digest ~ '^[a-f0-9]{64}$'),
-  asset_id uuid unique,
+  asset_id uuid unique references luminar_media_internal.assets(asset_id) on delete restrict,
   recorded_at timestamptz not null default pg_catalog.now(),
   check ((outcome='verified_output_stored' and asset_id is not null) or
     (outcome in ('verified_no_output','verified_provider_cancelled') and asset_id is null))
@@ -50,6 +50,16 @@ begin
   end if;
   if j.status not in ('dispatching','reconciliation_required') or j.revision<>p_revision then
     raise exception using errcode='22023',message='Media outcome revision or state mismatch'; end if;
+  -- A claim alone is not proof of provider acceptance. Require a durable
+  -- dispatch association and an exact registered asset for capture.
+  perform 1 from luminar_media_internal.dispatches where job_key=p_key and request_id is not null;
+  if not found then raise exception using errcode='22023',message='Media request not bound'; end if;
+  if p_outcome='verified_output_stored' then
+    perform 1 from luminar_media_internal.assets where job_key=p_key and asset_id=p_asset;
+    if not found then raise exception using errcode='22023',message='Media asset not registered for job'; end if;
+  elsif exists(select 1 from luminar_media_internal.assets where job_key=p_key) then
+    raise exception using errcode='22023',message='Media absence conflicts with registered asset';
+  end if;
   -- Verify actual reservation binding before accepting proof. A timeout alone
   -- never qualifies as no output. A reconciled job requires its current revision.
   perform 1 from public.workspace_hub_credit_reservations r where r.id=j.reservation_id and r.workspace_id=j.workspace_id

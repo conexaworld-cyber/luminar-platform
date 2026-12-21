@@ -16,7 +16,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
 
 const user="ca100000-0000-4000-8000-000000000001";
 const workspace="ca200000-0000-4000-8000-000000000001";
@@ -123,6 +123,12 @@ assert.equal(payload.jobKey,key);
 assert.equal(payload.revision,2);
 assert.match(payload.claimToken,/^[a-f0-9-]{36}$/);
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${key}'`),"dispatching");
+const intent=`select public.begin_shopee_media_dispatch('${key}','${payload.claimToken}','synthetic')`;
+const intentRace=await barrierRace(intent,intent,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
+assert.ok(intentRace.every(x=>x.ok));
+assert.deepEqual(intentRace.map(x=>x.value).sort(),["f","t"]);
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1");
+console.log("Media dispatch: two simultaneous intent calls, exactly one permission to submit.");
 const early=await call(`select public.expire_shopee_media_claim('${key}',2)`,"luminar-media-ci-early");
 assert.deepEqual(early,{ok:true,value:"f"});
 fixture(`update luminar_media_internal.jobs set claim_expires_at=clock_timestamp()-interval '1 second' where job_key='${key}'`);
@@ -139,6 +145,14 @@ assert.deepEqual(list,{ok:true,value:"1"});
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
 console.log("Media queue: 2 concurrent claims, one granted; expiry holds credits, gate closure blocks dispatch.");
 
+const bind=await call(`select public.bind_shopee_media_dispatch('${key}',3,'${payload.claimToken}','synthetic','ci-result-1')`,"luminar-media-ci-bind");
+assert.deepEqual(bind,{ok:true,value:"t"});
+const register=`select public.register_shopee_media_asset('${key}',3,'${payload.claimToken}','ca500000-0000-4000-8000-000000000001','out-1',repeat('d',64),20,'image/png')`;
+const assets=await barrierRace(register,register,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
+assert.ok(assets.every(x=>x.ok));
+assert.equal(assets[0].value,assets[1].value);
+assert.equal(read("select count(*) from luminar_media_internal.assets"),"1");
+console.log("Media assets: simultaneous identical registration, one immutable row.");
 const proof=await call(`select public.record_verified_shopee_media_outcome('${key}',3,'${payload.claimToken}','ca400000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'ca500000-0000-4000-8000-000000000001')`,"luminar-media-ci-proof");
 assert.deepEqual(proof,{ok:true,value:"capture_pending"});
 const finalize=`select public.settle_shopee_media_job('${key}',4)`;
