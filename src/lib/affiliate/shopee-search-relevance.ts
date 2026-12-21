@@ -24,11 +24,12 @@ export function isRelevantShopeeOffer(keyword: string, productName: string, shop
   if (!query.length || !query.every(word => tokens.some(candidate => equivalent(word,candidate)))) return false;
 
   if (query.length === 1 && equivalent(query[0], "teclado")) {
-    if (/\b(livros?|cordel|casamento|poesia|romance|contos?)\b/.test(name) ||
+    if (/\b(livros?|cordel|casamento|poesia|romance|contos?|chaveiros?|clicker|brinquedo)\b/.test(name) ||
+        /^(?:\d+\s+)?(?:tablet|notebook|laptop|computador)\b/.test(name) ||
         /\b(livros?|livraria|sebo)\b/.test(shop)) return false;
   }
   if (query.length === 1 && equivalent(query[0], "ventilador")) {
-    if (/\b(motor|radiador|automotivo|automotiva|resistencia|helice|chicote|rele|compressor|cilios|lash|lashes)\b/.test(name) ||
+    if (/\b(motor|radiador|automotivo|automotiva|veiculo|veiculos|carro|caminhao|caminhoes|van|resistencia|helice|chicote|rele|compressor|cilios|lash|lashes)\b/.test(name) ||
         /\b(auto pecas|autopecas|acessorios automotivos)\b/.test(shop)) return false;
   }
   if (query.length === 2 && query[0] === "caixa" && query[1] === "som") {

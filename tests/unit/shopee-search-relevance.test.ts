@@ -4,6 +4,12 @@ describe("Shopee search relevance",()=>{
   it.each([
     ["teclado","O Casamento de Zé Teclado com Maria Escola","c.a livros",false],
     ["teclado","Teclado mecânico USB RGB","Loja",true],
+    ["teclado","Tablet 10.1 HD + Teclado Bluetooth Capa","Loja",false],
+    ["teclado","Chaveiro Teclado Clicker LED","Loja",false],
+    ["teclado","Teclado e mouse para tablet","Loja",true],
+    ["tablet teclado","Tablet HD + Teclado Bluetooth","Loja",true],
+    ["ventilador","Ventilador de carro 12V24V Van","Loja",false],
+    ["ventilador carro","Ventilador de carro 12V24V","Loja",true],
     ["teclados","Teclado para computador","Loja",true],
     ["ventilador","Motor Ventilador Ar Interno Ka Se 2015 a 2018","Auto Peças Painel",false],
     ["ventilador","Ventilador de mesa 40 cm","Loja",true],

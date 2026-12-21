@@ -619,6 +619,27 @@ describe("single-owner hosted Shopee pilot", () => {
       expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
     } finally { vi.mocked(Date.now).mockRestore(); }
   });
+  it("allows one separately authorized secondary lookup only after transient initial search failure", async()=>{
+    setup();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","true");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED_HOST","catalog.example.com");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_URL","https://catalog.example.com/search");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","secondary-key");
+    const fetch=vi.fn(async()=>new Response(JSON.stringify({page:1,products:[{shopId:"777",itemId:"501",title:"Caixa de som Bluetooth",shopName:"Loja",priceMin:100,priceMax:100,currency:"BRL"}]})));
+    vi.stubGlobal("fetch",fetch);
+    try {
+      mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
+      const result=await searchShopeeGarimpo({keyword:"caixa de som"});
+      expect(result).toMatchObject({status:"success",page:1,hasNextPage:false,products:[{offerLink:"",normalizedOffer:{source:{channel:"approved_partner_api"}}}]});
+      expect(result).not.toHaveProperty("linkWorkspaceId");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(mocks.rpc).toHaveBeenCalledTimes(4);
+      expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50})).toMatchObject({status:"error"});
+      mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10030,"graphql"));
+      expect(await searchShopeeGarimpo({keyword:"caixa de som"})).toMatchObject({status:"error"});
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("loads a full featured page with quota, no keyword or global referral link", async()=>{
     setup();
     const nodes = Array.from({length:50},(_,i)=>({itemId:String(i+1),shopId:"777",productName:"Oferta " + i,productLink:"",offerLink:"https://s.shopee.com.br/test123",imageUrl:"",shopName:"Loja",priceMin:"30",priceMax:"30",sales:20}));

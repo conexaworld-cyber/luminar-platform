@@ -1,5 +1,12 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+### 2026-12-21 — Garimpo: relevância e conector secundário em preparação
+
+- Teste real no Preview: teclado retornou 7 de até 10 ofertas, incluindo tablets e chaveiro clicker; ventilador retornou 50, incluindo 2 modelos automotivos; caixa de som falhou, sem cache elegível. Filtros genéricos refinados para os desvios observados; consultas específicas permanecem permitidas. Versão da chave do cache alterada para não reaproveitar páginas com o filtro anterior.
+- Conector independente para **catálogo parceiro com autorização comprovada**, fechado por padrão, apenas Preview do titular. Cache oficial tem prioridade; o parceiro só pode ser chamado em primeira página de busca por termo após falhas transitórias da oficial, com quota independente. Não usa credenciais Shopee, não contorna autorização/limites, não mistura páginas de fontes distintas, não persiste dados do parceiro nem gera links, comissões, avaliações ou vendas. Fonte identificada na UI. Contrato HTTP POST: `{keyword,page:1,limit}` → `{page:1,products:[{shopId,itemId,title,shopName,priceMin,priceMax,currency:"BRL"}]}`; credencial e host aprovados são exclusivamente server-side.
+- Nenhum parceiro real ainda conectado. As condições atuais da Shopee restringem extração automatizada sem consentimento; antes de habilitar, confirmar direito de uso dos dados e custos, selecionar fornecedor e validar contrato real. Não usar endpoints reversamente descobertos, proxies anti-bloqueio ou scraping; não contratar serviços. A API oficial e a geração individual de links permanecem intactas.
+- Validar CI e Preview. Sem migração, alteração de credenciais, produção ou merge.
+
 ### 2026-12-21 — Garimpo: cache persistente ativo no piloto Preview
 
 - PR #23, base funcional `7a8c201880ef8e612bc37e7c1c3da5637f2ba988`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50836381641) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50836381635) aprovados. [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50836381865): pgTAP do catálogo aprovado, Seller/favoritos aprovado; falha independente em `media-private-storage.test.ts` (10/11). Não considerar CI integralmente verde.

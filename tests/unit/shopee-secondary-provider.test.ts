@@ -1,0 +1,52 @@
+import {afterEach,describe,expect,it,vi} from "vitest";
+import {fetchSecondaryShopeeOffers,isShopeeSecondaryConfigured} from "@/lib/affiliate/shopee-secondary-provider";
+
+function configure() {
+  vi.stubEnv("VERCEL_ENV","preview");
+  vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","true");
+  vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED_HOST","catalog.example.com");
+  vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_URL","https://catalog.example.com/search");
+  vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","partner-test-key");
+  vi.stubEnv("SHOPEE_AFFILIATE_APP_SECRET","official-test-key");
+}
+const item={shopId:"23",itemId:"456",title:"Teclado mecânico USB",shopName:"Loja",priceMin:80,priceMax:100,currency:"BRL"};
+afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
+describe("secondary catalog contract",()=>{
+  it("does not request anything until explicitly approved in preview",async()=>{
+    configure();
+    const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","false");
+    expect(await fetchSecondaryShopeeOffers("teclado",50)).toBeNull();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","true");
+    vi.stubEnv("VERCEL_ENV","production");
+    expect(await fetchSecondaryShopeeOffers("teclado",50)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("rejects reused credentials, mismatched hosts, and Shopee private endpoints",()=>{
+    configure();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","official-test-key");
+    expect(isShopeeSecondaryConfigured()).toBe(false);
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","partner-test-key");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_URL","https://other.example.com/search");
+    expect(isShopeeSecondaryConfigured()).toBe(false);
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED_HOST","shopee.com.br");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_URL","https://shopee.com.br/api/v4/search");
+    expect(isShopeeSecondaryConfigured()).toBe(false);
+  });
+  it("labels verified partner records and never invents affiliate data",async()=>{
+    configure();
+    const fetch=vi.fn(async()=>new Response(JSON.stringify({page:1,products:[item,item,{...item,itemId:"789",title:"Chaveiro Teclado Clicker"}]})));
+    vi.stubGlobal("fetch",fetch);
+    const offers=await fetchSecondaryShopeeOffers("teclado",50);
+    expect(offers).toHaveLength(1);
+    expect(offers?.[0]).toMatchObject({source:{channel:"approved_partner_api"},product:{productUrl:"https://shopee.com.br/product/23/456"},commission:{rate:{value:null}},attribution:{affiliateUrl:null},performance:{reportedSales:{value:null}}});
+    expect(fetch).toHaveBeenCalledWith(new URL("https://catalog.example.com/search"),expect.objectContaining({redirect:"error",body:JSON.stringify({keyword:"teclado",page:1,limit:50}),headers:expect.objectContaining({Authorization:"Bearer partner-test-key"})}));
+  });
+  it("rejects malformed or over-limit payloads",async()=>{
+    configure();
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({page:1,products:[{...item,commission:10}]}))));
+    expect(await fetchSecondaryShopeeOffers("teclado",50)).toBeNull();
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({page:1,products:Array(11).fill(item)}))));
+    expect(await fetchSecondaryShopeeOffers("teclado",10)).toBeNull();
+  });
+});

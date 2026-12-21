@@ -352,7 +352,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
             <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} {submitted ? "ofertas para “" + submitted + "”" : "produtos em destaque"}</span></h3>
             <span className="text-xs text-neutral-500">Página {page} · Até {preview ? previewPageSize : pageSize} ofertas</span>
           </div>
-          <p className="mb-3 text-xs text-neutral-500">Última atualização: {new Date(products[0].normalizedOffer.fetchedAt).toLocaleString("pt-BR")} · {cacheStatus === "stale" ? "Ofertas salvas; Shopee temporariamente indisponível. Confira preço e disponibilidade." : cacheStatus === "saved" ? "Ofertas salvas" : "Dados da Shopee"} · Valores em reais (API brasileira)</p>
+          <p className="mb-3 text-xs text-neutral-500">Última atualização: {new Date(products[0].normalizedOffer.fetchedAt).toLocaleString("pt-BR")} · {products[0].normalizedOffer.source.channel === "approved_partner_api" ? "Catálogo parceiro; comissão, vendas e links não disponíveis nesta consulta" : cacheStatus === "stale" ? "Ofertas salvas; Shopee temporariamente indisponível. Confira preço e disponibilidade." : cacheStatus === "saved" ? "Ofertas salvas" : "Dados da Shopee"} · Valores em reais (API brasileira)</p>
           <details className="mb-4 rounded-xl border border-neutral-200">
             <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-violet-600">Filtros da página</summary>
             <div className="flex items-center justify-end gap-3 px-4">
@@ -444,7 +444,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
                       Origem e limitações dos dados
                     </summary>
                     <div className="mt-2 space-y-1 leading-5">
-                      <p>Fonte: Shopee Affiliate Open API · {product.normalizedOffer.source.operation}</p>
+                      <p>Fonte: {product.normalizedOffer.source.channel === "approved_partner_api" ? "Catálogo parceiro" : "Shopee Affiliate Open API"} · {product.normalizedOffer.source.operation}</p>
                       <p>Consulta realizada: {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>
                       {product.normalizedOffer.commission.rate.value !== null && <p>Taxa máxima de comissão: {decimal.format(product.normalizedOffer.commission.rate.value)}%</p>}
                       {product.normalizedOffer.offerPeriod.startAt && <p>Início da oferta: {new Date(product.normalizedOffer.offerPeriod.startAt).toLocaleString("pt-BR")}</p>}

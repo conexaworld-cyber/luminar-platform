@@ -13,6 +13,7 @@ import {
   type ShopeeOpportunityScore
 } from "@/lib/affiliate/opportunity-score";
 import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
+import { fetchSecondaryShopeeOffers, isShopeeSecondaryConfigured } from "@/lib/affiliate/shopee-secondary-provider";
 import { isRelevantShopeeOffer } from "@/lib/affiliate/shopee-search-relevance";
 import { getGarimpoPage, putGarimpoPage } from "@/lib/affiliate/garimpo-page-cache";
 import { GARIMPO_FRESH_MS, readPersistentGarimpoPage, writePersistentGarimpoPage, type PersistentGarimpoPage } from "@/lib/affiliate/garimpo-persistent-cache";
@@ -190,7 +191,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const fresh = page === 1 && parsed.data.pageSize === undefined &&
     (!("searchSort" in parsed.data) || parsed.data.searchSort === undefined);
   const cacheKey = (size: 50 | 10, sort: 1 | 2, initial: boolean) => JSON.stringify([
-    access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
+    "relevance-v2", access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
     keyword, page, size, sort, initial
   ]);
   const initialKey = cacheKey(pageSize, searchSort, fresh);
@@ -243,8 +244,18 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       console.warn("Shopee Garimpo query failed", {stage:error.stage,code: /^\d{3,6}$/.test(String(error.code)) ? String(error.code) : undefined, pageSize, searchSort, page});
       if (error.stage === "configuration") return {status:"error",message:"A conexão oficial da Shopee ainda não está configurada no servidor."};
       if (String(error.code) === "10030" || error.code === 429) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
-      if (saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000 && (isInternalError(error) || error.stage === "timeout" || error.stage === "network" ||
-        (error.stage === "http" && [502,503,504].includes(Number(error.code))))) return savedResult(saved,true);
+      const transient = isInternalError(error) || error.stage === "timeout" || error.stage === "network" ||
+        (error.stage === "http" && [502,503,504].includes(Number(error.code)));
+      if (transient && saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000) return savedResult(saved,true);
+      // Do not mix pagination across providers or use the alternative to bypass
+      // permissions, malformed requests, rate limits, or official credentials.
+      // Partner offers are read-only, not persisted, and cannot generate links.
+      if (transient && ownerPilot && keyword !== null && fresh && isShopeeSecondaryConfigured()) {
+        const fallbackQuotaError = await consumeSearchQuota();
+        if (fallbackQuotaError) return {status:"error",message:fallbackQuotaError};
+        const offers = await fetchSecondaryShopeeOffers(keyword,50);
+        if (offers?.length) return {status:"success",products:formatNormalizedProducts(offers),page:1,pageSize:50,hasNextPage:false};
+      }
       if (isInternalError(error)) return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes.",...(pageSize === 50 && page > 1 ? { retrySmallerPage: true as const } : {})};
     }
     return { status: "error", message: "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes." };
@@ -304,7 +315,7 @@ function formatNormalizedProducts(offers: NormalizedAffiliateOffer[]): ProductRe
   const products = offers.map(normalizedOffer => {
     const sales = normalizedOffer.performance.reportedSales.value;
     const ratingStar = normalizedOffer.performance.rating.value;
-    const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
+    const opportunity = scoringReleased && normalizedOffer.source.channel === "official_api" ? scoreShopeeAffiliateOpportunity({
       sales,
       ratingStar,
       commissionRate: normalizedOffer.commission.rate.value,
