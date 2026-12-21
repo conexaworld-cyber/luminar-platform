@@ -101,11 +101,11 @@ test("Affiliate content studio organizes a local brief without invoking generati
   await page.getByLabel("Benefício que merece destaque").fill("Aproveita melhor o espaço e deixa os utensílios acessíveis.");
   await page.getByRole("button", { name: /Organizar briefing/ }).click();
   await expect(page.getByRole("heading", { name: "Organizador de cozinha" })).toBeVisible();
-  await expect(page.getByText("Vídeo vertical · roteiro sugerido de 8 segundos · 9:16")).toBeVisible();
+  await expect(page.getByText("Vídeo vertical · roteiro sugerido de 8 segundos · 9:16", { exact: true })).toBeVisible();
   await expect(page.getByText("0–2s", { exact: true })).toBeVisible();
   await expect(page.getByText("2–6s", { exact: true })).toBeVisible();
   await expect(page.getByText("6–8s", { exact: true })).toBeVisible();
-  await expect(page.getByText("Estrutura editorial, sem geração por IA nem arquivo de mídia final.")).toBeVisible();
+  await expect(page.getByText("Estrutura editorial, sem geração por IA nem arquivo de mídia final.", { exact: true })).toBeVisible();
 });
 
 test("Affiliate content studio remains usable on mobile without horizontal overflow", async ({ page }) => {
