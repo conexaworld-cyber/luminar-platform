@@ -1,6 +1,6 @@
 "use client";
 
-import { blankCriteria, matchesOffer, parseCriteria, simulate, type Criteria } from "@/lib/affiliate/garimpo-analysis";
+import { blankCriteria, formatGarimpoCurrency, matchesOffer, parseCriteria, simulate, type Criteria } from "@/lib/affiliate/garimpo-analysis";
 import { FormEvent, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { COMPARE_LIMIT, FAVORITE_LIMIT, hasOffer, offerKey, studioHref, studioProductName, toggleOffer } from "@/lib/affiliate/garimpo-selection";
@@ -18,13 +18,7 @@ const confidenceLabels: Record<Product["opportunityScoreConfidence"], string> = 
   insufficient: "insuficiente"
 };
 
-const amount = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 });
-
-function displayValue(raw: string, money = false) {
-  if (!/^-?\d+(\.\d+)?$/.test(raw) || !Number.isFinite(Number(raw))) return raw;
-  return (money ? amount : decimal).format(Number(raw));
-}
 
 const labels: Record<keyof Criteria, string> = {
   minimum: "Preço mínimo", maximum: "Preço máximo", sales: "Vendas mínimas",
@@ -268,8 +262,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
               <tbody>
                 {([
                   ["Loja", (p: Product) => p.normalizedOffer.shop.name || "Não informado"],
-                  ["Preço", (p: Product) => p.priceMin ? displayValue(p.priceMin, true) + (p.priceMax && p.priceMax !== p.priceMin ? " – " + displayValue(p.priceMax, true) : "") : "Não informado"],
-                  ["Comissão estimada", (p: Product) => p.commission ? displayValue(p.commission, true) : "Não informada"],
+                  ["Preço", (p: Product) => p.priceMin ? formatGarimpoCurrency(p.priceMin) + (p.priceMax && p.priceMax !== p.priceMin ? " – " + formatGarimpoCurrency(p.priceMax) : "") : "Não informado"],
+                  ["Comissão estimada", (p: Product) => p.commission ? formatGarimpoCurrency(p.commission) : "Não informada"],
                   ["Vendas reportadas", (p: Product) => p.sales === null ? "Não informado" : p.sales.toLocaleString("pt-BR")],
                   ["Avaliação", (p: Product) => p.ratingStar === null ? "Não informada" : decimal.format(p.ratingStar)],
                   ["Consulta", (p: Product) => new Date(p.normalizedOffer.fetchedAt).toLocaleString("pt-BR")]
@@ -315,7 +309,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
             <div className="grid grid-cols-2 gap-3 p-4 pt-2 lg:grid-cols-4">
               {field("minimum")}{field("maximum")}{field("sales")}{field("commission")}
             </div>
-            <p className="px-4 pb-4 text-xs text-neutral-500">A faixa usa o preço inicial de cada oferta. Filtros ativos excluem ofertas sem o dado solicitado.</p>
+            <p className="px-4 pb-4 text-xs text-neutral-500">A faixa usa o preço inicial de cada oferta. Filtros ativos excluem ofertas sem o dado solicitado. Filtros e ordenação usam os valores originais, antes do arredondamento.</p>
             <details className="rounded-b-xl border-t border-violet-100 bg-violet-50/60">
               <summary className="cursor-pointer p-4 text-sm font-semibold text-violet-800">Simular rentabilidade</summary>
               <div className="px-4 pb-4">
@@ -359,8 +353,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, accountFavorite
                   <p className="mb-1 text-xs font-medium text-violet-700">{product.normalizedOffer.shop.name}</p>
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900 [overflow-wrap:anywhere]">{product.productName}</h4>
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2 text-xs text-neutral-600 tabular-nums">
-                    {product.priceMin && <span>Preço <strong className="block text-base text-neutral-900">{displayValue(product.priceMin, true)}{product.priceMax && product.priceMax !== product.priceMin ? " – " + displayValue(product.priceMax, true) : ""}</strong></span>}
-                    {product.commission && <span>Comissão máxima estimada <strong className="block text-base text-emerald-700">{displayValue(product.commission, true)}</strong></span>}
+                    {product.priceMin && <span>Preço <strong className="block text-base text-neutral-900">{formatGarimpoCurrency(product.priceMin)}{product.priceMax && product.priceMax !== product.priceMin ? " – " + formatGarimpoCurrency(product.priceMax) : ""}</strong></span>}
+                    {product.commission && <span>Comissão máxima estimada <strong className="block text-base text-emerald-700">{formatGarimpoCurrency(product.commission)}</strong></span>}
                     {product.sales !== null && <span>Vendas reportadas <strong className="block text-base text-neutral-900">{product.sales.toLocaleString("pt-BR")}</strong></span>}
                     {product.ratingStar !== null && <span>Avaliação <strong className="block text-base text-neutral-900">{decimal.format(product.ratingStar)}</strong></span>}
                   </div>
@@ -442,8 +436,8 @@ function Projection({value}: {value: ReturnType<typeof simulate>}) {
         {value.meetsGoal && <span className="rounded-full bg-emerald-100 px-2 py-1 font-semibold text-emerald-900">Meta atingida</span>}
       </div>
       <dl className="mt-2 grid grid-cols-2 gap-3 tabular-nums xl:grid-cols-4 [&_dd]:break-words [&_dd]:font-semibold">
-        <div><dt>Comissão total</dt><dd>{amount.format(value.revenue)}</dd></div>
-        <div><dt>Resultado</dt><dd className={value.net < 0 ? "text-rose-700" : "text-neutral-900"}>{amount.format(value.net)}</dd></div>
+        <div><dt>Comissão total</dt><dd>{formatGarimpoCurrency(value.revenue)}</dd></div>
+        <div><dt>Resultado</dt><dd className={value.net < 0 ? "text-rose-700" : "text-neutral-900"}>{formatGarimpoCurrency(value.net)}</dd></div>
         <div><dt>Retorno (ROI)</dt><dd>{value.roi === null ? "Sem custo" : decimal.format(value.roi) + "%"}</dd></div>
         <div><dt>Vendas para cobrir custos</dt><dd>{value.breakEven === null ? "Inviável" : decimal.format(value.breakEven)}</dd></div>
       </dl>

@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { blankCriteria, matchesOffer, parseCriteria, simulate } from "@/lib/affiliate/garimpo-analysis";
+import { blankCriteria, formatGarimpoCurrency, matchesOffer, parseCriteria, simulate } from "@/lib/affiliate/garimpo-analysis";
 
 describe("Garimpo local analysis", () => {
+  it("formats BRL in cents without rounding source values for filters or campaign calculations", () => {
+    const commission = 14.5167;
+    expect(formatGarimpoCurrency(String(commission))).toBe("R$\u00a014,52");
+    expect(formatGarimpoCurrency(0)).toBe("R$\u00a00,00");
+    expect(formatGarimpoCurrency(-1.235)).toBe("-R$\u00a01,24");
+    expect(formatGarimpoCurrency("invalid")).toBe("Não informado");
+    expect(formatGarimpoCurrency(Infinity)).toBe("Não informado");
+    expect(matchesOffer(43.99,0,commission,{minimum:null,maximum:null,sales:null,commission:14.52})).toBe(false);
+    expect(simulate(commission,{spend:0,conversions:3,target:0})?.revenue).toBe(43.5501);
+  });
   it("handles Brazilian decimals, ranges and partial campaigns", () => {
     expect(parseCriteria({...blankCriteria, minimum:"1,25", spend:"0"})).toMatchObject({
       values:{minimum:1.25}, scenario:null, incomplete:true

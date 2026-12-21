@@ -98,6 +98,24 @@ describe("individual Shopee affiliate links",()=>{
     expect(fetcher).not.toHaveBeenCalled();
     expect((await createPersonalShopeeLink({...input,workspaceId:otherId},async()=>f.access)).status).toBe("error");
   });
+  it("rejects a different authenticated user after the first authorization",async()=>{
+    const f=fixture();
+    const fetcher=vi.fn();
+    vi.stubGlobal("fetch",fetcher);
+    vault.mockResolvedValue(credential);
+    f.authorize.mockResolvedValueOnce(f.access).mockResolvedValueOnce({...f.access,userId:otherId});
+    expect((await createPersonalShopeeLink(input,f.authorize)).status).toBe("error");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("rejects a revoked affiliate capability before calling Shopee",async()=>{
+    const grants=[connectionId];
+    const f=fixture({grants});
+    const fetcher=vi.fn();
+    vi.stubGlobal("fetch",fetcher);
+    vault.mockImplementation(async()=>{grants.length=0;return credential;});
+    expect((await createPersonalShopeeLink(input,f.authorize)).status).toBe("error");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it("rejects arbitrary URLs and caller-supplied account identifiers before authorization",async()=>{
     const f=fixture();
     expect((await createPersonalShopeeLink({...input,shopId:"https://example.com"},f.authorize)).status).toBe("error");

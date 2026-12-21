@@ -53,3 +53,11 @@ export function simulate(commission: number | null, scenario: {
     meetsGoal: net > 0 && net >= target
   };
 }
+
+// Presentation only: filters, sorting and simulation keep the unrounded API values.
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function formatGarimpoCurrency(raw: string | number): string {
+  if (typeof raw === "string" && !/^-?\d+(\.\d+)?$/.test(raw)) return "Não informado";
+  const value = Number(raw);
+  return Number.isFinite(value) ? brl.format(value) : "Não informado";
+}
