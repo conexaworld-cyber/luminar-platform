@@ -1,5 +1,11 @@
 # Luminar Platform
 
+### 2026-12-21 — Garimpo: recuperação de paginação oficial (PR #23)
+
+- Base `38c6775613451c9dbb45df4dd6b55143afd0d38c`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50926447137) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50926447089) aprovados. Preview READY; busca Smart TV AOC 43: 10 ofertas oficiais, fallback de ordenação/limite. [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50926447155) falhou no teste de Storage privado de mídia (criação da conta local, linha 139); sem alteração do banco nesta etapa.
+- Recuperação de páginas posteriores: uma nova tentativa no mesmo offset, limite e ordenação após erro interno 10000 ou falha de transporte elegível, com quota própria. Cache persistente da página exata (até 24h) tem prioridade após erro transitório. Não mudar limite ou ordem no meio da navegação; reinício menor explícito permanece. Não repetir se quota negada, Retry-After (incluindo HTTP 200 com erro GraphQL), erro de permissão ou limite. Desativado retry oculto de gateway do cliente nas buscas autenticadas; diagnóstico conserva comportamento anterior. Sem créditos, migrações ou produção. 
+- Secundária mantém escopo privado: catálogo Shopee vazio, campanhas vigentes como complemento quando catálogo vazio, sem importar planilhas antigas. Não declarar catálogo amplo até existir feed autorizado vigente. CI e teste real do novo head pendentes.
+
 ### 2026-12-21 — Garimpo: campanhas Lomadee (PR #23)
 
 - Documentação oficial: https://docs.lomadee.com.br/api-reference/affiliate/campaigns/all. Teste autenticado confirmou marca Shopee ativa, catálogo vazio e campanhas vigentes com ao menos um link direto de produto (Smart TV AOC). Planilhas encontradas no teste estavam vencidas.

@@ -210,7 +210,7 @@ async function request<T>(query: string, dataSchema: z.ZodType<T>, credentials: 
   if (graphqlError) {
     throw new ShopeeAffiliateApiError(
       graphqlError.message,
-      graphqlError.code, "graphql"
+      graphqlError.code, "graphql", [], response.headers.has("retry-after")
     );
   }
 
@@ -238,7 +238,7 @@ export async function searchShopeeAffiliateProducts(input: {
   page?: number;
   limit?: number;
   sortType?: number;
-}): Promise<ShopeeAffiliateProductSearchResponse> {
+}, retryGateway = true): Promise<ShopeeAffiliateProductSearchResponse> {
   // The official keyword query is incompatible with listType/matchId.
   // Do not silently accept a legacy caller combining the two modes.
   if (Object.hasOwn(input, "listType") || Object.hasOwn(input, "matchId")) {
@@ -265,11 +265,11 @@ export async function searchShopeeAffiliateProducts(input: {
     throw new ShopeeAffiliateApiError("Ordenação de busca inválida.");
   }
 
-  return requestProductOffers(["    keyword: " + JSON.stringify(keyword) + ",", "    sortType: " + sortType + ","], page, limit);
+  return requestProductOffers(["    keyword: " + JSON.stringify(keyword) + ",", "    sortType: " + sortType + ","], page, limit, retryGateway);
 }
 
 /** Official TOP_PERFORMING list. Keyword and sortType cannot be combined with listType. */
-export async function listFeaturedShopeeAffiliateProducts(input: {page?:number; limit?:number} = {}): Promise<ShopeeAffiliateProductSearchResponse> {
+export async function listFeaturedShopeeAffiliateProducts(input: {page?:number; limit?:number} = {}, retryGateway = true): Promise<ShopeeAffiliateProductSearchResponse> {
   const page = input.page ?? 1;
   const limit = input.limit ?? 50;
   if (Object.keys(input).some(key => key !== "page" && key !== "limit") ||
@@ -277,10 +277,10 @@ export async function listFeaturedShopeeAffiliateProducts(input: {page?:number; 
       !Number.isInteger(limit) || limit < 1 || limit > 50) {
     throw new ShopeeAffiliateApiError("Consulta de destaques inválida.");
   }
-  return requestProductOffers(["    listType: 2,"], page, limit);
+  return requestProductOffers(["    listType: 2,"], page, limit, retryGateway);
 }
 
-async function requestProductOffers(filters: string[], page: number, limit: number): Promise<ShopeeAffiliateProductSearchResponse> {
+async function requestProductOffers(filters: string[], page: number, limit: number, retryGateway: boolean): Promise<ShopeeAffiliateProductSearchResponse> {
   const query = [
     "{",
     "  productOfferV2(",
@@ -313,7 +313,10 @@ async function requestProductOffers(filters: string[], page: number, limit: numb
     "}"
   ].join("\n");
 
-  // One retry for temporary gateway errors on reads only. Do not replay mutations.
+  // Diagnostic callers may retry a gateway error once. Authenticated Garimpo
+  // disables this so every attempted request is accounted for by its quota.
+  if (!retryGateway) return request(query, productSearchResponseSchema, getCredentials());
+  // Do not replay mutations.
   const started = Date.now();
   try {
     return await request(query, productSearchResponseSchema, getCredentials());

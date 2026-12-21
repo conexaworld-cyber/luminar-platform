@@ -224,8 +224,8 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   if (saved && Date.now() - Date.parse(saved.observedAt) < GARIMPO_FRESH_MS) return supplement(savedResult(saved,false));
 
   const query = () => keyword === null
-    ? listFeaturedShopeeAffiliateProducts({page,limit:pageSize})
-    : searchShopeeAffiliateProducts({keyword,page,limit:pageSize,...(searchSort === 2 ? {sortType: 2} : {})});
+    ? listFeaturedShopeeAffiliateProducts({page,limit:pageSize}, false)
+    : searchShopeeAffiliateProducts({keyword,page,limit:pageSize,...(searchSort === 2 ? {sortType: 2} : {})}, false);
   const isInternalError = (error: unknown) => error instanceof ShopeeAffiliateApiError &&
     error.stage === "graphql" && String(error.code) === "10000";
   let response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>;
@@ -233,24 +233,28 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     try {
       response = await query();
     } catch (error) {
-      // Initial page: retry a transient transport failure once, or try sales
-      // ordering before reducing page size on internal GraphQL errors.
-      // Never retry permission, throttling, or malformed requests.
-      if (!fresh) throw error;
+      // Each attempt must consume its own quota. The authenticated client has
+      // no hidden gateway retry. Never change offset or sort mid-session.
       const recoverableTransport = error instanceof ShopeeAffiliateApiError &&
         !error.retryAfterPresent && (error.stage === "network" ||
           (error.stage === "http" && [502,503,504].includes(Number(error.code))));
-      if (!isInternalError(error) && !recoverableTransport) throw error;
+      const recoverableInternal = isInternalError(error) &&
+        error instanceof ShopeeAffiliateApiError && !error.retryAfterPresent;
+      if (!recoverableInternal && !recoverableTransport) throw error;
+      // If the exact page was already saved, prefer it to repeated calls.
+      if (saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000) throw error;
       const retryQuotaError = await consumeSearchQuota();
       if (retryQuotaError) return {status:"error",message:retryQuotaError};
-      if (recoverableTransport) {
+      if (recoverableTransport || !fresh) {
+        // One same-page retry, including page 2+. A refusal on the retry is
+        // terminal; a different page size must begin a new navigation.
         response = await query();
       } else if (keyword !== null) {
         searchSort = 2;
         try {
           response = await query();
         } catch (alternateError) {
-          if (!isInternalError(alternateError)) throw alternateError;
+          if (!isInternalError(alternateError) || !(alternateError instanceof ShopeeAffiliateApiError) || alternateError.retryAfterPresent) throw alternateError;
           const smallerQuotaError = await consumeSearchQuota();
           if (smallerQuotaError) return {status:"error",message:smallerQuotaError};
           pageSize = 10;
@@ -266,7 +270,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       // Allowlisted metadata only. Never log provider messages, query or secret.
       console.warn("Shopee Garimpo query failed", {stage:error.stage,code: /^\d{3,6}$/.test(String(error.code)) ? String(error.code) : undefined, pageSize, searchSort, page});
       if (error.stage === "configuration") return {status:"error",message:"A conexão oficial da Shopee ainda não está configurada no servidor."};
-      if (String(error.code) === "10030" || error.code === 429) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
+      if (String(error.code) === "10030" || error.code === 429 || error.retryAfterPresent) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
       const transient = !error.retryAfterPresent && (isInternalError(error) || error.stage === "timeout" || error.stage === "network" ||
         (error.stage === "http" && [502,503,504].includes(Number(error.code))));
       if (transient && saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000) return supplement(savedResult(saved,true));
@@ -404,7 +408,7 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
       // pages would cause skipped/duplicate products. Never retry auth/limits.
       if (page !== 1 || parsed.data.pageSize !== undefined ||
           !(error instanceof ShopeeAffiliateApiError) ||
-          error.stage !== "graphql" || String(error.code) !== "10000") throw error;
+          error.stage !== "graphql" || String(error.code) !== "10000" || error.retryAfterPresent) throw error;
       pageSize = 1;
       nextPreviewRequest = Date.now() + 2000;
       await new Promise(resolve => setTimeout(resolve, 1000));

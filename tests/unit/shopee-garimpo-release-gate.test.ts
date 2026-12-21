@@ -566,7 +566,7 @@ describe("single-owner hosted Shopee pilot", () => {
     setup();
     expect(await previewShopeeOffers({keyword:"fone"})).toMatchObject({status:"error"});
     expect(await searchShopeeGarimpo({keyword:"fone"})).toMatchObject({status:"success",linkWorkspaceId:ws});
-    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({keyword:"fone",page:1,limit:50});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({keyword:"fone",page:1,limit:50},false);
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("consume_hub_action_rate_limit",expect.objectContaining({p_action_key:"affiliate.shopee.garimpo.search",p_workspace_id:ws}));
   });
   it("reuses an authorized fresh page without a second provider query or bypassing quota",async()=>{
@@ -618,6 +618,33 @@ describe("single-owner hosted Shopee pilot", () => {
       mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
       expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
     } finally { vi.mocked(Date.now).mockRestore(); }
+  });
+  it("prefers the exact stale page on transient failure but not on provider refusal",async()=>{
+    setup();
+    const pages=new Map<string,unknown>();
+    mocks.adminRpc.mockImplementation(async (name:string,args:{p_key:string,p_page?:unknown})=>{
+      if(name==="luminar_put_garimpo_cache"){pages.set(args.p_key,args.p_page);return {data:true,error:null};}
+      return {data:pages.get(args.p_key)??null,error:null};
+    });
+    mocks.searchShopeeAffiliateProducts.mockResolvedValueOnce({productOfferV2:{
+      nodes:[{itemId:"501",shopId:"777",productName:"Teclado Gamer",productLink:"",imageUrl:"https://cf.shopee.com.br/file/image",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20}],
+      pageInfo:{page:2,limit:50,hasNextPage:true}
+    }});
+    const input={keyword:"teclado",page:2,pageSize:50,searchSort:2};
+    const first=await searchShopeeGarimpo(input);
+    expect(first).toMatchObject({status:"success",page:2,searchSort:2});
+    clearGarimpoPages();
+    const now=Date.now();
+    vi.spyOn(Date,"now").mockReturnValue(now+6*60_000);
+    try{
+      mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+        .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10030,"graphql"));
+      expect(await searchShopeeGarimpo(input)).toEqual({...first,cacheStatus:"stale"});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+      expect(mocks.rpc).toHaveBeenCalledTimes(2);
+      expect(await searchShopeeGarimpo(input)).toMatchObject({status:"error"});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(3);
+    } finally {vi.mocked(Date.now).mockRestore();}
   });
   it("allows one separately authorized secondary lookup only after transient initial search failure", async()=>{
     setup();
@@ -713,7 +740,7 @@ describe("single-owner hosted Shopee pilot", () => {
     if(result.status!=="success") throw new Error("Expected page");
     expect(result.products).toHaveLength(50);
     expect(result.products.every(x=>x.offerLink==="")).toBe(true);
-    expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({page:1,limit:50});
+    expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({page:1,limit:50},false);
     expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
@@ -732,7 +759,7 @@ describe("single-owner hosted Shopee pilot", () => {
     expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"success",pageSize:10,searchSort:2,hasNextPage:true});
     expect(await searchShopeeGarimpo({keyword:"ventilador",page:2,pageSize:10,searchSort:2})).toMatchObject({status:"success",page:2,pageSize:10});
     expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual([
-      [{keyword:"ventilador",page:1,limit:50}], [{keyword:"ventilador",page:1,limit:50,sortType:2}], [{keyword:"ventilador",page:1,limit:10,sortType:2}], [{keyword:"ventilador",page:2,limit:10,sortType:2}]
+      [{keyword:"ventilador",page:1,limit:50},false], [{keyword:"ventilador",page:1,limit:50,sortType:2},false], [{keyword:"ventilador",page:1,limit:10,sortType:2},false], [{keyword:"ventilador",page:2,limit:10,sortType:2},false]
     ]);
     expect(mocks.rpc).toHaveBeenCalledTimes(4);
   });
@@ -744,7 +771,7 @@ describe("single-owner hosted Shopee pilot", () => {
     expect(await searchShopeeGarimpo({keyword:"caixa de som"})).toMatchObject({status:"success",pageSize:50,searchSort:2});
     expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50,searchSort:2})).toMatchObject({status:"success",page:2,searchSort:2});
     expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual([
-      [{keyword:"caixa de som",page:1,limit:50}], [{keyword:"caixa de som",page:1,limit:50,sortType:2}], [{keyword:"caixa de som",page:2,limit:50,sortType:2}]
+      [{keyword:"caixa de som",page:1,limit:50},false], [{keyword:"caixa de som",page:1,limit:50,sortType:2},false], [{keyword:"caixa de som",page:2,limit:50,sortType:2},false]
     ]);
     expect(mocks.rpc).toHaveBeenCalledTimes(3);
   });
@@ -756,14 +783,42 @@ describe("single-owner hosted Shopee pilot", () => {
     }});
     expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"success",products:[],hasNextPage:true});
   });
-  it("does not retry later pages or provider refusals",async()=>{
+  it("retries an internal error on page 2 once with identical parameters and independent quota",async()=>{
     setup();
     mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:2,limit:50,hasNextPage:true}}});
+    expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50,searchSort:2})).toMatchObject({status:"success",page:2,pageSize:50,searchSort:2});
+    expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual(Array(2).fill([{keyword:"caixa de som",page:2,limit:50,sortType:2},false]));
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+  it("retries a featured page gateway error once without changing offsets",async()=>{
+    setup();
+    mocks.listFeaturedShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",503,"http"))
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:3,limit:50,hasNextPage:true}}});
+    expect(await searchShopeeGarimpo({featured:true,page:3,pageSize:50})).toMatchObject({status:"success",page:3,pageSize:50});
+    expect(mocks.listFeaturedShopeeAffiliateProducts.mock.calls).toEqual(Array(2).fill([{page:3,limit:50},false]));
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+  it("offers a smaller restart only after two internal failures and never retries refusals",async()=>{
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
       .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10030,"graphql"));
     expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50})).toMatchObject({status:"error",retrySmallerPage:true});
     expect(await searchShopeeGarimpo({keyword:"caixa de som"})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(3);
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  });
+  it("does not retry after quota denial or a GraphQL Retry-After",async()=>{
+    setup();
+    mocks.rpc.mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:false,error:null});
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql",[],true));
+    expect(await searchShopeeGarimpo({keyword:"teclado",page:2,pageSize:50})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+    expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
     expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
-    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
   });
   it.each(["admin","member"])("denies role %s before calling the provider",async role=>{
     setup(role);

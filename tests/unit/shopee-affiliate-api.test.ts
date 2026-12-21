@@ -156,6 +156,17 @@ describe("Shopee Affiliate API client", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("leaves quota-controlled retry to the caller and preserves GraphQL Retry-After",async()=>{
+    configureCredentials();
+    const fetcher=vi.fn().mockResolvedValueOnce(new Response(null,{status:502}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({errors:[{message:"private",extensions:{code:10000}}]}),{headers:{"Retry-After":"60"}}));
+    vi.stubGlobal("fetch",fetcher);
+    await expect(searchShopeeAffiliateProducts({keyword:"fone"},false)).rejects.toMatchObject({code:502});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(listFeaturedShopeeAffiliateProducts({page:2,limit:50},false)).rejects.toMatchObject({code:10000,retryAfterPresent:true});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it.each([401,403,429,503])("does not replay refusals or Retry-After (%s)", async status => {
     configureCredentials();
     const fetcher = vi.fn().mockResolvedValue(new Response(null, {
