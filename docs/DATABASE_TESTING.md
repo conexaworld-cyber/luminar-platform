@@ -1,5 +1,7 @@
 # Testes de banco de dados
 
+**Jobs de mídia e reserva atômica • 21/12/2026 · PR #23:** proposta SQL `supabase/proposals/media_generation_jobs.sql` + 35 assertions pgTAP em transação revertida, sem migração. Tabela privada, gate desligado, entrada trusted-only com sessão/titular/membership gravável, entitlement/aceites atuais, preço e quota ativos. Lock do entitlement serializa criação por workspace; identidade e fingerprint iguais ao contrato TypeScript. Job, reserva, ledger e quota confirmados ou revertidos juntos; replay não cobra novamente, conflito não adota reserva órfã. A proposta revoga reserva solta autenticada apenas dentro do teste. Não há UI, worker, captura/estorno vinculados ao job, armazenamento de mídia ou acesso hospedado. Próximo: testar simultaneidade real e completar outbox/claim e liquidação; revisar retenção e gerar migração via CLI fixada somente depois. Links Shopee seguem pausados.
+
 **Proposta de onboarding Shopee:** a CI monta `supabase/proposals/shopee_affiliate_enrollment.sql` e seu teste em uma transação pgTAP revertida, nunca em migrations. 32 assertions novas abrangem acesso trusted-only, sessão/titularidade, atomicidade de vínculo e Vault, contas isoladas e quota sintética independente de créditos. Nenhum acesso ao Supabase hospedado.
 
 ## Objetivo

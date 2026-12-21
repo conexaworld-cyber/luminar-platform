@@ -1,0 +1,101 @@
+-- Concatenated only in the CI rollback transaction.
+create extension if not exists pgtap with schema extensions;
+select extensions.no_plan();
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.jobs'::regclass) and
+ (select relrowsecurity from pg_class where oid='luminar_media_internal.release_gates'::regclass),'private records have RLS');
+select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE') and not has_schema_privilege('anon','luminar_media_internal','USAGE')
+ and not has_table_privilege('service_role','luminar_media_internal.jobs','SELECT')
+ and not has_table_privilege('service_role','luminar_media_internal.jobs','INSERT'),'no direct job access');
+select extensions.ok(has_function_privilege('service_role','public.create_shopee_affiliate_media_job(uuid,uuid,uuid,text,text,text,text,text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.create_shopee_affiliate_media_job(uuid,uuid,uuid,text,text,text,text,text,text)','EXECUTE')
+ and not has_function_privilege('anon','public.create_shopee_affiliate_media_job(uuid,uuid,uuid,text,text,text,text,text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.reserve_hub_action_credits(uuid,text,text,text)','EXECUTE'),'only trusted job entry, no naked reservation');
+select extensions.ok(not exists(select 1 from luminar_media_internal.release_gates where enabled),'disabled by default');
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
+values ('f1000000-0000-4000-8000-000000000001','authenticated','authenticated','media-a@example.invalid','',now(),'{}','{}',now(),now(),false,false),
+ ('f1000000-0000-4000-8000-000000000002','authenticated','authenticated','media-b@example.invalid','',now(),'{}','{}',now(),now(),false,false);
+insert into auth.sessions(id,user_id,created_at,updated_at) values ('f3000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001',now(),now()),('f3000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002',now(),now());
+insert into public.workspaces(id,created_by,name) values ('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','Media A'),('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','Media B');
+insert into public.workspace_members(workspace_id,user_id,role,status) values ('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','owner','active'),('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','owner','active');
+insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_code) values ('f2000000-0000-4000-8000-000000000001','affiliate','active','test-plan'),('f2000000-0000-4000-8000-000000000002','affiliate','active','test-plan');
+insert into public.workspace_hub_credit_accounts(workspace_id,hub_key,balance_credits) values ('f2000000-0000-4000-8000-000000000001','affiliate',100),('f2000000-0000-4000-8000-000000000002','affiliate',100);
+update public.legal_document_versions set status='published',is_current=true,published_at=now() where document_type in ('terms_of_use','privacy_notice');
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+select 'f1000000-0000-4000-8000-000000000001',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+from public.legal_document_versions d where d.status='published' and d.is_current;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501',null,'browser cannot create paid job');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media generation is disabled','default gate denies');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000002','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media access denied','foreign session denied');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media access denied','cross workspace denied');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','f3000000-0000-4000-8000-000000000002','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media access denied','missing legal consent denied');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','caption',null)$q$,'22023','Invalid media request','caption cannot be billed');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','video','unknown')$q$,'22023','Invalid media request','unknown model denied');
+reset role;
+update luminar_media_internal.release_gates set enabled=true where action_key='affiliate.shopee.image.generate';
+set local role service_role;
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media price is not active','inactive pricing fails closed');
+reset role;
+insert into public.workspace_hub_action_prices(hub_key,action_key,version,credits_per_use,is_active)
+ values ('affiliate','affiliate.shopee.image.generate',2,30,true);
+set local role service_role;
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media rate policy is not active','no active quota denies');
+reset role;
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
+ values ('affiliate','affiliate.shopee.image.generate',1,1,60,true);
+set local role service_role;
+select extensions.is(public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null),'7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9','same key as TypeScript contract');
+select extensions.is(public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null),'7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9','identical retry returns original without reserve or quota');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Changed','TikTok','image',null)$q$,'22023','Media request conflicts with existing job','changed payload cannot share reservation');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-002','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media rate limit exceeded','quota limits new job');
+reset role;
+select extensions.is((select fingerprint from luminar_media_internal.jobs where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'8b166529d881d39f529e87a4f1219d8873680227f4930ae94d98730637426373','fingerprint agrees with Node-compatible serialization');
+select extensions.is((select count(*)::integer from luminar_media_internal.jobs),1,'only original job exists');
+select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),30::bigint,'reserved exactly once');
+select extensions.is((select balance_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),100::bigint,'no capture at creation');
+select extensions.is((select request_count from public.workspace_hub_action_rate_buckets where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),1,'one quota slot');
+select extensions.ok(exists(select 1 from luminar_media_internal.jobs j join public.workspace_hub_credit_reservations r on r.id=j.reservation_id
+ join public.workspace_hub_credit_ledger l on l.reservation_id=r.id
+ where j.job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and j.status='reserved' and j.revision=1 and j.price_version=2 and j.price_credits=30
+ and r.workspace_id=j.workspace_id and r.created_by=j.user_id and r.hub_key='affiliate' and r.amount_credits=j.price_credits
+ and r.idempotency_key='media:'||j.job_key and r.status='reserved' and l.entry_type='reserve' and l.amount_credits=30),'job reservation and ledger match');
+
+update public.workspace_hub_action_rate_policies set max_requests=8 where action_key='affiliate.shopee.image.generate';
+update public.workspace_hub_action_prices set credits_per_use=90 where action_key='affiliate.shopee.image.generate' and version=2;
+set local role service_role;
+select extensions.is(public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null),'7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9','same request replays original after price change');
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-003','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'P0001','Insufficient hub credits','insufficient balance rolls back');
+reset role;
+select extensions.is((select request_count from public.workspace_hub_action_rate_buckets where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),1,'failed credit reservation rolls quota back');
+select extensions.is((select count(*)::integer from public.workspace_hub_credit_reservations where workspace_id='f2000000-0000-4000-8000-000000000001'),1,'no orphan reservation after failure');
+select extensions.is((select count(*)::integer from luminar_media_internal.jobs),1,'no phantom job after failure');
+update public.workspace_hub_action_prices set credits_per_use=30 where action_key='affiliate.shopee.image.generate' and version=2;
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+select 'f1000000-0000-4000-8000-000000000002',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+from public.legal_document_versions d where d.status='published' and d.is_current;
+set local role service_role;
+select extensions.ok(public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','f3000000-0000-4000-8000-000000000002','media-test-001','Fone Bluetooth','Conexão sem fio','TikTok','image',null)<>'7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9','same request key in other workspace isolated');
+reset role;
+select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000002' and hub_key='affiliate'),30::bigint,'second tenant owns its own reserve');
+-- Force a legacy key collision after the wallet/rate writes, then verify rollback.
+insert into public.workspace_hub_credit_reservations(workspace_id,hub_key,amount_credits,idempotency_key,created_by)
+values('f2000000-0000-4000-8000-000000000001','affiliate',30,'media:'||
+ pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.array_to_json(array['luminar-media-v1','f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','affiliate','shopee','media-collision'])::text,'UTF8')),'hex'),
+ 'f1000000-0000-4000-8000-000000000001');
+set local role service_role;
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-collision','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'23505',null,'legacy bare reservation collision aborts');
+reset role;
+select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001'),30::bigint,'wallet update rolled back after collision');
+select extensions.is((select request_count from public.workspace_hub_action_rate_buckets where workspace_id='f2000000-0000-4000-8000-000000000001'),1,'rate update rolled back after collision');
+select extensions.is((select count(*)::integer from luminar_media_internal.jobs),2,'legacy collision does not create job');
+update public.workspace_members set role='analyst' where workspace_id='f2000000-0000-4000-8000-000000000002' and user_id='f1000000-0000-4000-8000-000000000002';
+set local role service_role;
+select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','f3000000-0000-4000-8000-000000000002','media-test-004','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media access denied','analyst cannot create job');
+reset role;
+select * from extensions.finish();
+rollback;

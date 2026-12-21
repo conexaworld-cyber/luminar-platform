@@ -1,5 +1,7 @@
 # Contrato interno de jobs de mídia — Shopee Afiliado
 
+**Jobs de mídia e reserva atômica • 21/12/2026 · PR #23:** proposta SQL `supabase/proposals/media_generation_jobs.sql` + 35 assertions pgTAP em transação revertida, sem migração. Tabela privada, gate desligado, entrada trusted-only com sessão/titular/membership gravável, entitlement/aceites atuais, preço e quota ativos. Lock do entitlement serializa criação por workspace; identidade e fingerprint iguais ao contrato TypeScript. Job, reserva, ledger e quota confirmados ou revertidos juntos; replay não cobra novamente, conflito não adota reserva órfã. A proposta revoga reserva solta autenticada apenas dentro do teste. Não há UI, worker, captura/estorno vinculados ao job, armazenamento de mídia ou acesso hospedado. Próximo: testar simultaneidade real e completar outbox/claim e liquidação; revisar retenção e gerar migração via CLI fixada somente depois. Links Shopee seguem pausados.
+
 Status: implementação pura e testes; nenhum endpoint, tabela, job real, modelo ou cobrança habilitado.
 
 ## Entrada e isolamento
@@ -21,3 +23,8 @@ pending_reservation → reserved → dispatching → processing → capture_pend
 2. Outbox/claim duráveis, reconciliação com comprovantes verificáveis, locks/lease explícitos; não repetir envio externo quando resultado é desconhecido. Revalidar elegibilidade antes do despacho; se desabilitada, cancelar antes de chamar.
 3. Captura/estorno via papel privilegiado com vinculacão a job, reserva, workspace e ativo; idempotência e reconciliação de interrupções entre ledger e status. Testes concorrentes e de isolamento RLS em banco descartável.
 4. Upload e armazenamento privado com validação de escopo, conteúdo, tamanho, direitos, retenção e moderação; eventos verificados e deduplicados. Definir dimensões, limites, modelos e custo somente com evidência real. Sem lançamento, preço ativo ou chamadas externas antes de autorização.
+
+
+## ADR — persistência e reserva (proposta de teste)
+- Schema `luminar_media_internal` não exposto, RLS e revogação de grants diretos; somente wrapper invoker público service_role para coordenador autenticado, protegido por ACL e verificação do papel JWT. Definer privado revalida ator e sessão em Auth, membership, entitlement e consentimentos; sem impersonação mediante GUC. A conexão Shopee não é usada na geração local, nenhum acesso externo.
+- O SQL reutiliza tabelas de ledger e quota, não o RPC legado que depende de auth.uid() do browser; todas as escritas usam o ator verificado. Preço e gate fechados por padrão. O SQL persiste apenas estado reserved/revisão 1, pois criação+reserva são atômicas; falha não deixa job. Captura/estorno e despacho devem ser integrados em incremento separado. A revogação do RPC de reserva solta é test-only; nenhuma permissão hospedada foi alterada. A combinação de lock do entitlement e unicidade protege concorrência por workspace; falta teste paralelo real. Schema ainda exige decisão de retenção, revisão de segurança/advisors e migração gerada pela CLI local antes de eventual promoção.
