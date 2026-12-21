@@ -85,9 +85,19 @@ export async function createPersonalShopeeLink(
     if (!checked || checked.id !== connection.id || checked.external_account_ref !== connection.external_account_ref ||
         checked.last_validated_at !== connection.last_validated_at) return noConnection;
 
+    // A credential may be revoked or rotated while authorization is rechecked.
+    // Never sign with the first snapshot if Vault has changed in the meantime.
+    const latest = credentialSchema.safeParse(await readMarketplaceCredential({
+      workspaceId:current.workspaceId,connectionId:checked.id
+    }));
+    if (!latest.success || latest.data.ownerUserId !== stored.data.ownerUserId ||
+        latest.data.externalAccountRef !== stored.data.externalAccountRef ||
+        latest.data.providerVerifiedAt !== stored.data.providerVerifiedAt ||
+        latest.data.appId !== stored.data.appId || latest.data.secret !== stored.data.secret) return noConnection;
+
     const result = await generateShopeeAffiliateShortLink({
       shopId:parsed.data.shopId,itemId:parsed.data.itemId
-    },{appId:stored.data.appId,secret:stored.data.secret});
+    },{appId:latest.data.appId,secret:latest.data.secret});
     return {status:"success",url:result.generateShortLink.shortLink};
   } catch {
     // Never return provider diagnostics, signing material, credential metadata
