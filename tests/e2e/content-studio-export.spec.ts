@@ -25,7 +25,7 @@ test("Studio exports a local text briefing, invalidates old output, and fits mob
   await expect(page.getByRole("link", {name:"Baixar texto"})).toHaveCount(0);
   await page.getByLabel("Produto ou oferta").fill("   ");
   await page.getByRole("button", {name:"Organizar briefing"}).click();
-  await expect(page.getByRole("alert")).toContainText("nome de produto válido");
+  await expect(page.getByRole("alert").filter({hasText:"nome de produto válido"})).toContainText("nome de produto válido");
   await expect(page.getByRole("link", {name:"Baixar texto"})).toHaveCount(0);
 });
 
