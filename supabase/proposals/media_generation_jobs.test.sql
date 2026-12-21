@@ -1,6 +1,8 @@
 -- Concatenated only in the CI rollback transaction.
 create extension if not exists pgtap with schema extensions;
 select extensions.no_plan();
+select extensions.ok(exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='luminar_private_media_objects_server_only' and permissive='RESTRICTIVE' and cmd='ALL'),'private media object policy restrictive');
+select extensions.ok(exists(select 1 from pg_policies where schemaname='storage' and tablename='buckets' and policyname='luminar_private_media_bucket_server_only' and permissive='RESTRICTIVE' and cmd='ALL'),'private media bucket policy restrictive');
 select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.jobs'::regclass) and
  (select relrowsecurity from pg_class where oid='luminar_media_internal.release_gates'::regclass),'private records have RLS');
 select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE') and not has_schema_privilege('anon','luminar_media_internal','USAGE')

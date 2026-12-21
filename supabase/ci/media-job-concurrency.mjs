@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 
 assert.equal(process.env.GITHUB_ACTIONS,"true");
@@ -16,7 +17,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
 
 const user="ca100000-0000-4000-8000-000000000001";
 const workspace="ca200000-0000-4000-8000-000000000001";
@@ -147,14 +148,22 @@ console.log("Media queue: 2 concurrent claims, one granted; expiry holds credits
 
 const bind=await call(`select public.bind_shopee_media_dispatch('${key}',3,'${payload.claimToken}','synthetic','ci-result-1')`,"luminar-media-ci-bind");
 assert.deepEqual(bind,{ok:true,value:"t"});
-const register=`select public.register_shopee_media_asset('${key}',3,'${payload.claimToken}','ca500000-0000-4000-8000-000000000001','out-1',repeat('d',64),20,'image/png')`;
+// Real Storage/Auth/REST integration uses the already-bound synthetic job.
+// Keep all credentials local to the child test; no production parameters.
+fixture("notify pgrst, 'reload schema'");
+execFileSync("npm",["test","--","tests/unit/media-private-storage.test.ts"],{
+  env:{...process.env,LUMINAR_STORAGE_CI:"yes",LUMINAR_STORAGE_JOB:key,LUMINAR_STORAGE_CLAIM:payload.claimToken},
+  stdio:"inherit",timeout:90000
+});
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${key}'`),"capture_pending");
+const image=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=","base64");
+const digest=createHash("sha256").update(image).digest("hex");
+const register=`select public.register_shopee_media_asset('${key}',3,'${payload.claimToken}','ca500000-0000-4000-8000-000000000001','out-1','${digest}',${image.length},'image/png')`;
 const assets=await barrierRace(register,register,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
 assert.ok(assets.every(x=>x.ok));
 assert.equal(assets[0].value,assets[1].value);
 assert.equal(read("select count(*) from luminar_media_internal.assets"),"1");
 console.log("Media assets: simultaneous identical registration, one immutable row.");
-const proof=await call(`select public.record_verified_shopee_media_outcome('${key}',3,'${payload.claimToken}','ca400000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'ca500000-0000-4000-8000-000000000001')`,"luminar-media-ci-proof");
-assert.deepEqual(proof,{ok:true,value:"capture_pending"});
 const finalize=`select public.settle_shopee_media_job('${key}',4)`;
 // Settlement serializes on the job row, rather than the entitlement.
 const settlements=await barrierRace(finalize,finalize,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
