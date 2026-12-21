@@ -96,6 +96,23 @@ describe("Supabase recovery confirmation route", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("rejects a recovered session for an uninvited preview account", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "integration/shopee-workspaces");
+    vi.stubEnv("VERCEL_BRANCH_URL", "luminar-platform-app.vercel.app");
+    vi.stubEnv("LUMINAR_AUTH_PILOT_EMAIL", "invited@example.test");
+    mocks.authEnabled.mockReturnValue(true);
+    mocks.verifyOtp.mockResolvedValue({
+      data: {
+        session: { access_token: "synthetic" },
+        user: { id: "other-user", email: "other@example.test", email_confirmed_at: "2026-12-18T00:00:00.000Z" }
+      }, error: null
+    });
+    const response = await POST(request());
+    expect(response.headers.get("location")).toBe(`${siteUrl}/forgot-password?status=expired`);
+    expect(mocks.signOut).toHaveBeenCalled();
+  });
+
   it("fails closed for invalid types and token hashes", async () => {
     mocks.authEnabled.mockReturnValue(true);
 

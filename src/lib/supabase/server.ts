@@ -1,14 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
-import { getSupabasePublicConfig } from "@/lib/supabase/config";
+import { cookies, headers } from "next/headers";
+import { getSupabasePublicConfig, isAuthEmailAllowed, isAuthFeatureEnabled, isHostedAuthPilot } from "@/lib/supabase/config";
 
 export async function createSupabaseServerClient() {
   const config = getSupabasePublicConfig();
   if (!config) return null;
 
+  const pilot = isHostedAuthPilot() && isAuthFeatureEnabled();
+  // PKCE cookies must be created and consumed on the same stable preview host.
+  if (pilot && (await headers()).get("host") !== new URL(config.siteUrl).host) return null;
   const cookieStore = await cookies();
 
-  return createServerClient(config.url, config.publishableKey, {
+  const client = createServerClient(config.url, config.publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -25,4 +28,15 @@ export async function createSupabaseServerClient() {
       }
     }
   });
+
+  if (pilot) {
+    // All server actions and workspace reads use this client. Refuse an existing
+    // non-pilot session even if it belongs to another app on the shared project.
+    try {
+      const { data, error } = await client.auth.getUser();
+      if (error && error.name !== "AuthSessionMissingError") return null;
+      if (data.user && !isAuthEmailAllowed(data.user.email)) return null;
+    } catch { return null; }
+  }
+  return client;
 }

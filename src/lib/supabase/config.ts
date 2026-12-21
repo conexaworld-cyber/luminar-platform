@@ -54,6 +54,32 @@ export function getSupabasePublicConfig(): SupabasePublicConfig | null {
   }
 }
 
+/** A hosted preview can use exactly one invited email, on its stable branch URL.
+ * The address is server-only configuration, not a secret or authentication proof.
+ * Never use a wildcard or infer identity from user metadata.
+ */
+export function isHostedAuthPilot(): boolean {
+  return process.env.VERCEL_ENV === "preview";
+}
+
+function configuredPilotEmail(): string | null {
+  const email = process.env.LUMINAR_AUTH_PILOT_EMAIL?.trim().toLowerCase();
+  const branchUrl = process.env.VERCEL_BRANCH_URL;
+  if (
+    process.env.VERCEL_GIT_COMMIT_REF !== "integration/shopee-workspaces" ||
+    !branchUrl || !/^[a-z0-9-]+\.vercel\.app$/.test(branchUrl) ||
+    getSupabasePublicConfig()?.siteUrl !== `https://${branchUrl}` ||
+    !email || email.length > 254 || !/^[^\s@,;*]+@[^\s@,;*]+\.[^\s@,;*]+$/.test(email)
+  ) return null;
+  return email;
+}
+
+export function isAuthEmailAllowed(email: string | null | undefined): boolean {
+  if (!isHostedAuthPilot()) return true;
+  const allowed = configuredPilotEmail();
+  return !!allowed && typeof email === "string" && email.trim().toLowerCase() === allowed;
+}
+
 /**
  * Real Auth stays disabled until legal documents are published, SMTP and exact
  * redirects are configured, and server-only signing/admin keys are present.
@@ -64,6 +90,7 @@ export function isAuthFeatureEnabled(): boolean {
 
   return (
     process.env.LUMINAR_AUTH_ENABLED === "true" &&
+    (!isHostedAuthPilot() || configuredPilotEmail() !== null) &&
     process.env.LUMINAR_LEGAL_CONSENT_READY === "true" &&
     typeof signingSecret === "string" &&
     signingSecret.length >= 32 &&

@@ -1,5 +1,10 @@
 # Estado do desenvolvimento
 
+### 2026-12-21 — Preparação do piloto de cadastro restrito
+
+- Autorizado pelo responsável um piloto para um único e-mail. Configuração exclusivamente server-side, sem endereço pessoal no repositório. Preview exige branch de integração, URL estável exata, e-mail individual válido e todos os gates Auth/legal originais. Cadastro, login, recuperação, callback e cliente SSR recusam conta fora da lista; recuperação não revela existência. A origem estável preserva cookie PKCE. Produção e CI local não alterados.
+- As flags Auth/legal continuam desligadas: os dois projetos hospedados ainda têm apenas versões legais `draft`, não vigentes. Não publicar minutas como se aprovadas, nem alterar configuração global do Supabase compartilhado. O piloto requer aprovação do texto limitado de teste, validação de versões/hash/registro, confirmação do redirect exato e templates compatíveis, seguida de ativação limitada à branch e teste pelo titular. Nenhuma conta ou e-mail criado nesta etapa. Nenhuma migração, cobrança, geração de link, merge ou liberação pública.
+
 ### 2026-12-21 — Shopee: validação do titular e links individuais
 
 - Portal oficial: acesso à Open API confirmado na conta titular e geração manual de um short link real concluída.

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { verifyLegalAcceptanceToken } from "@/lib/legal/consent-token";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
 import { recordLegalAcceptancesForUser } from "@/lib/legal/record-acceptances";
-import { getSafeInternalPath, isAuthFeatureEnabled } from "@/lib/supabase/config";
+import { getSafeInternalPath, isAuthEmailAllowed, isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function redirectTo(request: NextRequest, path: string) {
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
   const { data, error: userError } = await supabase.auth.getUser();
   const user = data.user;
 
-  if (userError || !user?.email_confirmed_at || !user.email) {
+  if (userError || !user?.email_confirmed_at || !user.email || !isAuthEmailAllowed(user.email)) {
     await supabase.auth.signOut();
     return redirectTo(request, "/email-confirmation?status=expired");
   }

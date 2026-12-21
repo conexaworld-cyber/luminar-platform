@@ -4,7 +4,7 @@ import { z } from "zod";
 import { createLegalAcceptanceToken } from "@/lib/legal/consent-token";
 import { getCurrentLegalDocuments, hasCurrentLegalAcceptances } from "@/lib/legal/legal-documents";
 import { recordLegalAcceptancesForUser } from "@/lib/legal/record-acceptances";
-import { getAuthCallbackUrl, isAuthFeatureEnabled } from "@/lib/supabase/config";
+import { getAuthCallbackUrl, isAuthEmailAllowed, isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type AuthActionResult = {
@@ -69,6 +69,10 @@ export async function registerAccount(input: {
 
   if (!isAuthFeatureEnabled()) {
     return previewResult("Prévia validada. Nenhuma conta foi criada e nenhum e-mail foi enviado.");
+  }
+
+  if (!isAuthEmailAllowed(parsed.data.email)) {
+    return { status: "error", message: "A autenticação deste ambiente é restrita a participantes autorizados." };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -146,6 +150,10 @@ export async function loginAccount(input: {
     return previewResult("Prévia validada. Nenhuma sessão foi iniciada; o login ainda não está conectado.");
   }
 
+  if (!isAuthEmailAllowed(parsed.data.email)) {
+    return { status: "error", message: "A autenticação deste ambiente é restrita a participantes autorizados." };
+  }
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) return authUnavailableResult();
 
@@ -158,7 +166,7 @@ export async function loginAccount(input: {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     const user = userData.user;
 
-    if (userError || !user || !user.email_confirmed_at) {
+    if (userError || !user || !user.email_confirmed_at || !isAuthEmailAllowed(user.email)) {
       await supabase.auth.signOut();
       return { status: "error", message: "Confirme seu endereço de e-mail antes de entrar." };
     }
@@ -205,6 +213,10 @@ export async function requestPasswordRecovery(input: {
     return previewResult("Prévia: Nenhum e-mail foi enviado. Quando conectado, enviaremos instruções sem revelar se o endereço está cadastrado.");
   }
 
+  if (!isAuthEmailAllowed(parsed.data.email)) {
+    return { status: "success", message: "Se existir uma conta associada a esse endereço, enviaremos instruções para recuperar o acesso." };
+  }
+
   const supabase = await createSupabaseServerClient();
   const redirectTo = getAuthCallbackUrl("/update-password");
 
@@ -242,7 +254,7 @@ export async function acceptCurrentLegalDocuments(input: {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     const user = userData.user;
 
-    if (userError || !user || !user.email_confirmed_at) {
+    if (userError || !user || !user.email_confirmed_at || !isAuthEmailAllowed(user.email)) {
       return { status: "error", message: "Entre com uma conta confirmada para continuar." };
     }
 
@@ -293,7 +305,7 @@ export async function completeOnboarding(input: {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     const user = userData.user;
 
-    if (userError || !user || !user.email_confirmed_at) {
+    if (userError || !user || !user.email_confirmed_at || !isAuthEmailAllowed(user.email)) {
       return { status: "error", message: "Confirme seu e-mail e entre novamente para continuar." };
     }
 
@@ -345,7 +357,7 @@ export async function updateAccountPassword(input: {
 
   try {
     const { data, error: userError } = await supabase.auth.getUser();
-    if (userError || !data.user?.email_confirmed_at) {
+    if (userError || !data.user?.email_confirmed_at || !isAuthEmailAllowed(data.user.email)) {
       return { status: "error", message: "O link de recuperação expirou. Solicite um novo." };
     }
 

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSafeSupabaseAuthRecoveryTokenHash, } from "@/lib/supabase/email-links";
-import { isAuthFeatureEnabled } from "@/lib/supabase/config";
+import { isAuthEmailAllowed, isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function redirectTo(request: NextRequest, path: string) {
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     type: "recovery"
   });
 
-  if (error || !data.session || !data.user?.email_confirmed_at) {
+  if (error || !data.session || !data.user?.email_confirmed_at || !isAuthEmailAllowed(data.user.email)) {
     if (data.session) await supabase.auth.signOut();
     return redirectTo(request, "/forgot-password?status=expired");
   }
