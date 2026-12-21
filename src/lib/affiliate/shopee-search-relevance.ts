@@ -1,0 +1,38 @@
+// The official relevance order is primary. Conservative text guards remove
+// mismatches for common broad queries; they are not an AI classifier or a
+// replacement for the provider's category taxonomy. Explicit niche queries
+// (e.g. "motor ventilador", "livro teclado") are intentionally not excluded.
+function normalize(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+const stop = new Set(["a","o","as","os","de","do","da","dos","das","e","em","com","para"]);
+function words(value: string): string[] { return normalize(value).split(" ").filter(word => word && !stop.has(word)); }
+function equivalent(word: string, candidate: string): boolean {
+  return word === candidate || (word.length > 3 && candidate === word + "s") ||
+    (candidate.length > 3 && word === candidate + "s") ||
+    (word.endsWith("or") && candidate === word + "es") ||
+    (candidate.endsWith("or") && word === candidate + "es");
+}
+
+export function isRelevantShopeeOffer(keyword: string, productName: string, shopName: string): boolean {
+  const query = words(keyword);
+  const name = normalize(productName);
+  const shop = normalize(shopName);
+  const tokens = words(productName);
+  if (!query.length || !query.every(word => tokens.some(candidate => equivalent(word,candidate)))) return false;
+
+  if (query.length === 1 && equivalent(query[0], "teclado")) {
+    if (/\b(livros?|cordel|casamento|poesia|romance|contos?)\b/.test(name) ||
+        /\b(livros?|livraria|sebo)\b/.test(shop)) return false;
+  }
+  if (query.length === 1 && equivalent(query[0], "ventilador")) {
+    if (/\b(motor|radiador|automotivo|automotiva|resistencia|helice|chicote|rele|compressor)\b/.test(name) ||
+        /\b(auto pecas|autopecas|acessorios automotivos)\b/.test(shop)) return false;
+  }
+  if (query.length === 2 && query[0] === "caixa" && query[1] === "som") {
+    if (/\b(cabo|suporte|capa|case|reparo|peca|placa)\b/.test(name) && !/\b(bluetooth|portatil|amplificada|ativa)\b/.test(name)) return false;
+  }
+  return true;
+}

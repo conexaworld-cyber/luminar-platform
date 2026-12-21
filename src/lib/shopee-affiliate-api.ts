@@ -31,7 +31,7 @@ const affiliateProductSchema = z.object({
   itemId: providerIdSchema,
   productName: z.string().trim().min(1),
   productLink: z.string(),
-  offerLink: z.string(),
+  offerLink: z.string().optional().default(""),
   imageUrl: z.string(),
   priceMin: scalarStringSchema,
   priceMax: scalarStringSchema,
@@ -51,7 +51,19 @@ const affiliateProductSchema = z.object({
 
 const productSearchResponseSchema = z.object({
   productOfferV2: z.object({
-    nodes: z.array(affiliateProductSchema),
+    nodes: z.array(z.unknown()).transform((rows, ctx) => {
+      const parsed = rows.map(row => affiliateProductSchema.safeParse(row));
+      const valid = parsed.flatMap(row => row.success ? [row.data] : []);
+      // Keep valid offers even if another item is malformed. An entirely invalid
+      // page is an error, not an empty search. Never round unsafe IDs.
+      if (rows.length && !valid.length) {
+        parsed.forEach((row, index) => {
+          if (!row.success) row.error.issues.forEach(issue => ctx.addIssue({code:"custom",path:[index,...issue.path],message:"Oferta inválida"}));
+        });
+        return z.NEVER;
+      }
+      return valid;
+    }),
     pageInfo: z.object({
       page: scalarNumberSchema,
       limit: scalarNumberSchema,
@@ -241,7 +253,7 @@ export async function searchShopeeAffiliateProducts(input: {
 
   const page = input.page ?? 1;
   const limit = input.limit ?? 20;
-  const sortType = input.sortType ?? 5;
+  const sortType = input.sortType ?? 1;
 
   if (!Number.isInteger(page) || page < 1 || page > 10_000) {
     throw new ShopeeAffiliateApiError("Página de busca inválida.");
@@ -253,11 +265,26 @@ export async function searchShopeeAffiliateProducts(input: {
     throw new ShopeeAffiliateApiError("Ordenação de busca inválida.");
   }
 
+  return requestProductOffers(["    keyword: " + JSON.stringify(keyword) + ",", "    sortType: " + sortType + ","], page, limit);
+}
+
+/** Official TOP_PERFORMING list. Keyword and sortType cannot be combined with listType. */
+export async function listFeaturedShopeeAffiliateProducts(input: {page?:number; limit?:number} = {}): Promise<ShopeeAffiliateProductSearchResponse> {
+  const page = input.page ?? 1;
+  const limit = input.limit ?? 50;
+  if (Object.keys(input).some(key => key !== "page" && key !== "limit") ||
+      !Number.isInteger(page) || page < 1 || page > 10_000 ||
+      !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new ShopeeAffiliateApiError("Consulta de destaques inválida.");
+  }
+  return requestProductOffers(["    listType: 2,"], page, limit);
+}
+
+async function requestProductOffers(filters: string[], page: number, limit: number): Promise<ShopeeAffiliateProductSearchResponse> {
   const query = [
     "{",
     "  productOfferV2(",
-    "    keyword: " + JSON.stringify(keyword) + ",",
-    "    sortType: " + sortType + ",",
+    ...filters,
     "    page: " + page + ",",
     "    limit: " + limit,
     "  ) {",
@@ -265,7 +292,6 @@ export async function searchShopeeAffiliateProducts(input: {
     "      itemId",
     "      productName",
     "      productLink",
-    "      offerLink",
     "      imageUrl",
     "      priceMin",
     "      priceMax",

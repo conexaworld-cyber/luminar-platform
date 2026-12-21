@@ -1,0 +1,19 @@
+import {describe,expect,it} from "vitest";
+import {isRelevantShopeeOffer} from "@/lib/affiliate/shopee-search-relevance";
+describe("Shopee search relevance",()=>{
+  it.each([
+    ["teclado","O Casamento de Zé Teclado com Maria Escola","c.a livros",false],
+    ["teclado","Teclado mecânico USB RGB","Loja",true],
+    ["teclados","Teclado para computador","Loja",true],
+    ["ventilador","Motor Ventilador Ar Interno Ka Se 2015 a 2018","Auto Peças Painel",false],
+    ["ventilador","Ventilador de mesa 40 cm","Loja",true],
+    ["ventilador","Ventiladores de coluna","Loja",true],
+    ["motor ventilador","Motor ventilador 40cm","Loja",true],
+    ["caixa de som","Caixa de som bluetooth","Loja",true],
+    ["caixa de som","Caixa organizadora","Loja",false],
+    ["cadeira de escritorio","Cadeira de Escritório ergonômica","Loja",true],
+    ["teclado","Mouse gamer","Loja",false]
+  ] as const)("checks %s / %s", (keyword,name,shop,expected)=>{
+    expect(isRelevantShopeeOffer(keyword,name,shop)).toBe(expected);
+  });
+});

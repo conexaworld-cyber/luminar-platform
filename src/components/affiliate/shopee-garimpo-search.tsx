@@ -1,7 +1,7 @@
 "use client";
 
 import { blankCriteria, formatGarimpoCurrency, matchesOffer, parseCriteria, simulate, type Criteria } from "@/lib/affiliate/garimpo-analysis";
-import { FormEvent, useRef, useState, useTransition } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { COMPARE_LIMIT, FAVORITE_LIMIT, hasOffer, offerKey, studioHref, studioProductName, toggleOffer } from "@/lib/affiliate/garimpo-selection";
 import { Bookmark, Columns3, PenLine, Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
@@ -35,6 +35,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
   const [previewPageSize, setPreviewPageSize] = useState<1 | 12>(12);
+  const [pageSize, setPageSize] = useState<50 | 10>(50);
+  const initialLoaded = useRef(false);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
@@ -117,28 +119,36 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
     </div>;
   }
 
-  function runSearch(nextPage: number, event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    const normalized = event ? keyword.trim() : submitted;
-    if (!normalized) {
-      setError("Digite o nome de um produto para começar.");
-      return;
-    }
-
+  const loadPage = useCallback((nextPage: number, normalized: string, fresh: boolean,
+    previousSize?: 50 | 10, previousPreviewSize?: 1 | 12) => {
+    initialLoaded.current = true;
     setError("");
-    setLinkWorkspaceId(null);
+    if (fresh) {
+      // Clear the old query immediately. A failed new search must never show the
+      // previous product under the new input (or offer a stale affiliate link).
+      setSubmitted(normalized);
+      setProducts([]);
+      setPage(1);
+      setHasNextPage(false);
+      setLinkWorkspaceId(null);
+      setPageSize(50);
+      setSearched(false);
+      pages.current.clear();
+    }
     startTransition(async () => {
       let result: ShopeeGarimpoSearchResult;
       try {
-        const cached = preview && !event ? pages.current.get(nextPage) : undefined;
+        const cached = preview && !fresh ? pages.current.get(nextPage) : undefined;
         if (cached && Date.now() - cached.at < 60000) {
           result = cached.result;
         } else {
           result = preview
-            ? await previewShopeeOffers({ keyword: normalized, page: nextPage, ...(!event ? {pageSize: previewPageSize} : {}) })
-            : await searchShopeeGarimpo({ keyword: normalized, page: nextPage });
+            ? await previewShopeeOffers({keyword:normalized,page:nextPage,...(!fresh ? {pageSize:previousPreviewSize} : {})})
+            : await searchShopeeGarimpo({
+                ...(normalized ? {keyword:normalized} : {featured:true}),
+                page:nextPage, ...(!fresh ? {pageSize:previousSize} : {})
+              });
           if (preview && result.status === "success") {
-            if (event) pages.current.clear();
             if (pages.current.size >= 5) {
               const oldest = pages.current.keys().next().value;
               if (oldest !== undefined) pages.current.delete(oldest);
@@ -150,25 +160,47 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
         setError("Falha de conexão. Confira a internet e tente novamente.");
         return;
       }
-      setSearched(true);
       if (result.status === "error") {
-
-        setError(result.message);
+        setError(fresh ? result.message : "Não foi possível carregar a página " + nextPage + ". " + result.message);
         return;
       }
-      if (!result.products.length && nextPage > 1 && normalized === submitted) {
-        setHasNextPage(false);
-        setError("A Shopee não retornou mais ofertas. Mantivemos a página anterior.");
-        return;
-      }
-      if (!event) requestAnimationFrame(() => results.current?.scrollIntoView({ block: "start" }));
+      setSearched(true);
       setSubmitted(normalized);
       setProducts(result.products);
       setLinkWorkspaceId(result.linkWorkspaceId ?? null);
       setPage(result.page);
       if (result.previewPageSize !== undefined) setPreviewPageSize(result.previewPageSize);
+      if (result.pageSize !== undefined) setPageSize(result.pageSize);
       setHasNextPage(result.hasNextPage);
+      if (!fresh) requestAnimationFrame(() => results.current?.scrollIntoView({ block: "start", behavior: "auto" }));
     });
+  }, [preview]);
+
+  useEffect(() => {
+    // Client mount only: prefetching or server rendering a link must not consume
+    // the user's quota. The deferred call is cancelled on a StrictMode remount.
+    if (!released || preview || initialLoaded.current) return;
+    const timer = window.setTimeout(() => {
+      if (!initialLoaded.current) loadPage(1, "", true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [released, preview, loadPage]);
+
+  function runSearch(nextPage: number, event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (isPending) return;
+    const normalized = event ? keyword.trim() : submitted;
+    if (preview && !normalized) {
+      setError("Digite o nome de um produto para começar.");
+      return;
+    }
+    loadPage(nextPage, normalized, !!event, pageSize, previewPageSize);
+  }
+
+  function showFeatured() {
+    if (isPending || preview) return;
+    setKeyword("");
+    loadPage(1, "", true);
   }
 
   if (!released) {
@@ -197,32 +229,41 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   }
 
   return (
-    <section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="garimpo-search-title">
+    <section className="mt-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="garimpo-search-title">
       <div className="mb-4">
-        <p className="text-[10px] font-bold tracking-[0.15em] text-violet-700">BUSCA DE OFERTAS</p>
-        <h2 id="garimpo-search-title" className="mt-1 text-lg font-semibold tracking-tight text-neutral-900">Encontre produtos na Shopee</h2>
-        <p className="mt-1 text-sm leading-6 text-neutral-500">{pilot ? "Piloto gratuito: uma oferta por página devido à instabilidade da Shopee. Pesquisar e gerar links não consome créditos." : preview ? "Consulta interna à API oficial, sem consumo de créditos. Até 12 ofertas por página." : "Pesquisar e mudar de página não consome créditos. Os limites de consultas do workspace continuam valendo."}</p>
+        <h2 id="garimpo-search-title" className="text-lg font-semibold tracking-tight text-neutral-900">Encontre produtos na Shopee</h2>
+        <p className="mt-1 text-sm leading-6 text-neutral-500">{pilot ? "Pesquisar e gerar links não consome créditos. Até 50 ofertas por página." : preview ? "Consulta interna à API oficial, sem consumo de créditos. Até 12 ofertas por página." : "Pesquisar e mudar de página não consome créditos. Os limites de consultas do workspace continuam valendo."}</p>
         <p className="mt-1 text-xs leading-5 text-neutral-600">Links de afiliado exigem uma conta Shopee individual validada. Os links de produto não incluem atribuição compartilhada.</p>
       </div>
       <form onSubmit={(event) => runSearch(1, event)} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="shopee-garimpo-keyword">Nome do produto</label>
         <input
           id="shopee-garimpo-keyword"
+          name="keyword"
+          type="search"
+          autoComplete="off"
           disabled={isPending}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
           maxLength={120}
-          placeholder="Ex.: fone bluetooth, cadeira de escritório..."
+          placeholder="Ex.: teclado, ventilador, caixa de som…"
           className="min-h-11 min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 text-sm text-neutral-900 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
         />
         <button type="submit" disabled={isPending} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-60">
-          {isPending ? <LoaderCircle size={17} className="animate-spin" /> : <Search size={17} />}
+          {isPending ? <LoaderCircle size={17} className="motion-safe:animate-spin" /> : <Search size={17} />}
           {isPending ? "Buscando..." : "Buscar produtos"}
         </button>
       </form>
 
-      <section className="mt-5 rounded-xl border border-neutral-200 bg-neutral-50 p-4" aria-labelledby="shortlist-title">
-        <h3 id="shortlist-title" className="text-sm font-semibold text-neutral-900">Minha seleção</h3>
+      {!preview && <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" disabled={isPending} onClick={showFeatured}
+          className={"min-h-10 rounded-lg border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 disabled:opacity-50 " + (!submitted ? "border-violet-300 bg-violet-50 text-violet-800" : "border-neutral-200 text-neutral-700 hover:border-violet-300")}>
+          Produtos em destaque
+        </button>
+        {submitted && <span className="text-xs text-neutral-600">Busca por relevância · {submitted}</span>}
+      </div>}
+      <details className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+        <summary className="cursor-pointer rounded-md text-sm font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-violet-600">Minha seleção <span className="ml-2 font-normal text-violet-800" aria-live="polite">Favoritos: {favorites.length}/{FAVORITE_LIMIT} · Comparação: {comparison.length}/{COMPARE_LIMIT}</span></summary>
         <p className="mt-1 text-xs leading-5 text-neutral-600">Guarde até {FAVORITE_LIMIT} ofertas e compare até {COMPARE_LIMIT} de buscas diferentes. A seleção permanece nesta tela e é descartada ao sair ou atualizar. Valores registrados na consulta, sem atualização automática.</p>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span role="status" className="font-medium text-violet-800">Favoritos: {favorites.length}/{FAVORITE_LIMIT} · Comparação: {comparison.length}/{COMPARE_LIMIT}</span>
@@ -282,26 +323,29 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
           </div>
           <p className="mt-2 text-xs leading-5 text-neutral-500">Valores em reais; período de vendas não confirmado. A comparação não representa previsão de ganhos.</p>
         </section>}
-      </section>
+      </details>
 
+      {!preview && searched && pageSize === 10 && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A Shopee recusou a consulta com 50 ofertas. Esta navegação usa até 10 por página até você iniciar uma nova busca.</p>}
       {preview && searched && previewPageSize === 1 && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">A Shopee apresentou instabilidade na consulta maior. Esta busca usa uma oferta por página, mantendo a mesma paginação. Você pode continuar selecionando e comparando ofertas de outras páginas.</p>}
       {accountFavorites && accountMessage && <p role="status" className="mt-3 text-sm text-neutral-700">{accountMessage}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
-      {searched && !error && !isPending && products.length === 0 && (
-        <p className="mt-5 rounded-xl bg-neutral-50 px-4 py-5 text-sm text-neutral-600">Nenhuma oferta foi retornada para essa busca.</p>
+      {!searched && !error && !preview && <div role="status" className="mt-5 rounded-xl bg-neutral-50 p-5 text-sm text-neutral-600">Carregando produtos {submitted ? "da busca" : "em destaque"}…</div>}
+      {error && !searched && <button type="button" disabled={isPending} onClick={() => loadPage(1, submitted, true)} className="mt-3 min-h-11 rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-700">Tentar novamente</button>}
+      {searched && !isPending && products.length === 0 && (
+        <p className="mt-5 rounded-xl bg-neutral-50 px-4 py-5 text-sm text-neutral-600">{submitted ? "Nenhuma oferta relevante nesta página. " : "Nenhum destaque nesta página. "}{hasNextPage ? "Avance para a próxima página ou refine a pesquisa." : "Tente outro termo de pesquisa."}</p>
       )}
 
       {products.length > 0 && (
         <div ref={results} className="mt-6 scroll-mt-24" aria-busy={isPending}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 break-words">
-            <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} ofertas para “{submitted}”</span></h3>
-            <span className="text-xs text-neutral-500">Página {page}</span>
+            <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} {submitted ? "ofertas para “" + submitted + "”" : "produtos em destaque"}</span></h3>
+            <span className="text-xs text-neutral-500">Página {page} · Até {preview ? previewPageSize : pageSize} ofertas</span>
           </div>
           <p className="mb-3 text-xs text-neutral-500">Dados da Shopee às {new Date(products[0].normalizedOffer.fetchedAt).toLocaleTimeString("pt-BR")} · Valores em reais (API brasileira)</p>
-          <div className="mb-4 rounded-xl border border-neutral-200">
-            <div className="flex items-center justify-between gap-3 px-4 pt-3">
-              <h4 className="text-sm font-semibold text-neutral-900">Filtros da página</h4>
+          <details className="mb-4 rounded-xl border border-neutral-200">
+            <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-violet-600">Filtros da página</summary>
+            <div className="flex items-center justify-end gap-3 px-4">
               <button type="button" className="min-h-9 text-xs font-semibold text-violet-700 hover:underline" onClick={() => {
                 setCriteria(blankCriteria); setOnlyGoals(false); setRated(false); setOrder("source");
               }}>Limpar tudo</button>
@@ -325,13 +369,13 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
                 </label>}
               </div>
             </details>
-          </div>
+          </details>
           {analysis.error && <p role="alert" className="mb-3 text-sm text-rose-700">{analysis.error}</p>}
           {scenario && <p role="status" className="mb-4 text-sm text-violet-800">{goals.length} de {filtered.length} ofertas com resultado positivo dentro da meta · Simulação por oferta</p>}
           <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-neutral-700">
             <label className="flex flex-wrap items-center gap-2">Ordenar nesta página
               <select className="max-w-full rounded-lg border border-neutral-200 bg-white p-2" value={order} onChange={e => setOrder(e.target.value)}>
-                <option value="source">Ordem original</option>
+                <option value="source">{submitted ? "Relevância da busca" : "Destaques da Shopee"}</option>
                 <option value="sales">Mais vendidos</option>
                 <option value="price">Menor preço</option>
                 <option value="commission">Maior comissão por venda</option>
@@ -412,16 +456,17 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
               </article>
             ))}
           </div>
-          <div className="mt-4 flex items-center justify-between">
+        </div>
+      )}
+      {searched && <nav aria-label="Paginação do Garimpo" className="mt-4 flex items-center justify-between gap-3">
             <button type="button" disabled={isPending || page <= 1} onClick={() => runSearch(page - 1)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-40">
               <ChevronLeft size={15} /> Anterior
             </button>
+            <span className="text-sm font-semibold text-neutral-700">Página {page}</span>
             <button type="button" disabled={isPending || !hasNextPage} onClick={() => runSearch(page + 1)} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-40">
               Próxima <ChevronRight size={15} />
             </button>
-          </div>
-        </div>
-      )}
+          </nav>}
       <p className="mt-4 text-[11px] leading-5 text-neutral-400">Valores em reais; a janela de vendas não foi confirmada. Comissões são estimativas.</p>
     </section>
   );

@@ -7,12 +7,13 @@ import { cookies } from "next/headers";
 import { isAuthFeatureEnabled, isAffiliateFavoritesLocalEnabled, isAffiliateLinksLocalEnabled } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentLegalDocuments } from "@/lib/legal/legal-documents";
-import { generateShopeeAffiliateShortLink, searchShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
+import { generateShopeeAffiliateShortLink, searchShopeeAffiliateProducts, listFeaturedShopeeAffiliateProducts, ShopeeAffiliateApiError } from "@/lib/shopee-affiliate-api";
 import {
   scoreShopeeAffiliateOpportunity,
   type ShopeeOpportunityScore
 } from "@/lib/affiliate/opportunity-score";
 import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
+import { isRelevantShopeeOffer } from "@/lib/affiliate/shopee-search-relevance";
 import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
@@ -24,6 +25,12 @@ const searchSchema = z.object({
   keyword: z.string().trim().min(1).max(120),
   page: z.number().int().min(1).max(10_000).optional()
 }).strict();
+
+const pageSizeSchema = z.union([z.literal(50), z.literal(10)]);
+const browseSchema = z.union([
+  searchSchema.extend({ pageSize: pageSizeSchema.optional() }),
+  z.object({featured: z.literal(true), page: z.number().int().min(1).max(10_000).optional(), pageSize: pageSizeSchema.optional()}).strict()
+]);
 
 const previewSearchSchema = searchSchema.extend({
   pageSize: z.union([z.literal(1), z.literal(12)]).optional()
@@ -52,7 +59,7 @@ type ProductResult = {
 };
 
 export type ShopeeGarimpoSearchResult =
-  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; linkWorkspaceId?: string }
+  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; pageSize?: 50 | 10; linkWorkspaceId?: string }
   | { status: "error"; message: string };
 
 async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
@@ -138,7 +145,7 @@ async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
 }
 
 export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpoSearchResult> {
-  const parsed = searchSchema.safeParse(input);
+  const parsed = browseSchema.safeParse(input);
   if (!parsed.success) return { status: "error", message: "Informe um termo de busca válido." };
 
   // External calls remain disabled until release approval and the provider contract are verified.
@@ -155,49 +162,74 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const access = await authorizeAffiliateWorkspace(ownerPilot);
   if (access.status !== "ready") return access;
 
-  // Search is rate-limited independently of any wallet or credit price.
-  const requestId = randomUUID();
-  const { data: rateAllowed, error: rateLimitError } = await access.client.rpc(
-    "consume_hub_action_rate_limit",
-    {
-      p_workspace_id: access.workspaceId,
-      p_hub_key: "affiliate",
-      p_action_key: "affiliate.shopee.garimpo.search",
-      p_request_id: requestId
-    }
-  );
-  if (rateLimitError || rateAllowed !== true) {
-    return {
-      status: "error",
-      message: rateLimitError
-        ? "A busca ainda não está liberada para este workspace. Os controles de uso precisam estar configurados."
-        : "Limite de buscas atingido. Aguarde antes de tentar novamente."
-    };
+  // Each explicitly attempted page-size request gets its own quota. There is
+  // no credit/wallet access and no unbounded fan-out to fill a failed page.
+  async function consumeSearchQuota(): Promise<string | null> {
+    if (access.status !== "ready") return "Acesso indisponível.";
+    const { data: rateAllowed, error: rateLimitError } = await access.client.rpc(
+      "consume_hub_action_rate_limit",
+      {
+        p_workspace_id: access.workspaceId, p_hub_key: "affiliate",
+        p_action_key: "affiliate.shopee.garimpo.search", p_request_id: randomUUID()
+      }
+    );
+    return rateLimitError
+      ? "A busca ainda não está liberada para este workspace. Os controles de uso precisam estar configurados."
+      : rateAllowed !== true ? "Limite de buscas atingido. Aguarde antes de tentar novamente." : null;
   }
 
+  const quotaError = await consumeSearchQuota();
+  if (quotaError) return {status:"error",message:quotaError};
+
+  const page = parsed.data.page ?? 1;
+  const keyword = "keyword" in parsed.data ? parsed.data.keyword : null;
+  let pageSize: 50 | 10 = parsed.data.pageSize ?? 50;
+  const query = () => keyword === null
+    ? listFeaturedShopeeAffiliateProducts({page,limit:pageSize})
+    : searchShopeeAffiliateProducts({keyword,page,limit:pageSize});
   let response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>;
   try {
-    response = await searchShopeeAffiliateProducts({
-      keyword: parsed.data.keyword,
-      page: parsed.data.page ?? 1,
-      limit: ownerPilot ? 1 : 20
-    });
+    try {
+      response = await query();
+    } catch (error) {
+      // Never switch sizes on later pages: offsets must remain stable. A single
+      // negotiated smaller page is allowed only for the known provider error.
+      if (page !== 1 || parsed.data.pageSize !== undefined ||
+          !(error instanceof ShopeeAffiliateApiError) || error.stage !== "graphql" ||
+          String(error.code) !== "10000") throw error;
+      const retryQuotaError = await consumeSearchQuota();
+      if (retryQuotaError) return {status:"error",message:retryQuotaError};
+      pageSize = 10;
+      response = await query();
+    }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    return {
-      status: "error",
-      message: message.includes("não está configurada")
-        ? "A conexão oficial da Shopee ainda não está configurada no servidor."
-        : "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes."
-    };
+    if (error instanceof ShopeeAffiliateApiError) {
+      // Bounded diagnostics, never log an API signature, keyword, or raw body.
+      console.warn("Shopee Garimpo query failed", {stage:error.stage,code: /^\\d{3,6}$/.test(String(error.code)) ? String(error.code) : undefined, pageSize});
+      if (error.stage === "configuration") return {status:"error",message:"A conexão oficial da Shopee ainda não está configurada no servidor."};
+      if (String(error.code) === "10030" || error.code === 429) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
+      if (error.stage === "graphql" && String(error.code) === "10000") return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes."};
+    }
+    return { status: "error", message: "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes." };
   }
 
-  if (ownerPilot && (response.productOfferV2.pageInfo.page !== (parsed.data.page ?? 1) ||
-      response.productOfferV2.pageInfo.limit !== 1 || response.productOfferV2.nodes.length > 1)) {
+  if (response.productOfferV2.pageInfo.page !== page ||
+      response.productOfferV2.pageInfo.limit !== pageSize ||
+      response.productOfferV2.nodes.length > pageSize) {
     return { status: "error", message: "A Shopee retornou uma página inesperada. Reinicie a busca." };
   }
-  const result = formatResults(response);
+  // Deduplicate within the page, preserve provider order, and don't pad with
+  // unrelated offers. Keep pagination even when a page has no relevant matches.
+  const seen = new Set<string>();
+  const nodes = response.productOfferV2.nodes.filter(offer => {
+    const identity = offer.shopId + ":" + offer.itemId;
+    if (seen.has(identity) || (keyword !== null && !isRelevantShopeeOffer(keyword, offer.productName, offer.shopName ?? ""))) return false;
+    seen.add(identity);
+    return true;
+  });
+  const result = formatResults({...response,productOfferV2:{...response.productOfferV2,nodes}});
   if (result.status === "success") {
+    result.pageSize = pageSize;
     if (ownerPilot) result.hasNextPage = result.hasNextPage && result.page < 50;
     if (ownerPilot || isAffiliateLinksLocalEnabled()) result.linkWorkspaceId = access.workspaceId;
   }

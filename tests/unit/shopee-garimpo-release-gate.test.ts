@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   searchShopeeAffiliateProducts: vi.fn(),
+  listFeaturedShopeeAffiliateProducts: vi.fn(),
   generateShopeeAffiliateShortLink: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/shopee-affiliate-api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/shopee-affiliate-api")>(),
   searchShopeeAffiliateProducts: mocks.searchShopeeAffiliateProducts,
+  listFeaturedShopeeAffiliateProducts: mocks.listFeaturedShopeeAffiliateProducts,
   generateShopeeAffiliateShortLink: mocks.generateShopeeAffiliateShortLink
 }));
 
@@ -250,7 +252,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
       productOfferV2: {
         nodes: [{
           itemId: 123,
-          productName: "Produto teste",
+          productName: "Fone Bluetooth teste",
           productLink: "https://shopee.com.br/product.i.1.2",
           offerLink: "https://shopee.com.br/product.i.1.2",
           imageUrl: "https://cf.shopee.com.br/file/image",
@@ -269,7 +271,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
           periodStartTime: null,
           periodEndTime: null
         }],
-        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+        pageInfo: { page: 1, limit: 50, hasNextPage: false }
       }
     });
 
@@ -308,19 +310,19 @@ describe("Shopee Garimpo release gate and authorization", () => {
       productOfferV2: {
         nodes: [
           {
-            itemId: 1, productName: "Primeiro", productLink: "", offerLink: "",
+            itemId: 1, productName: "Fone Bluetooth Primeiro", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "10", priceMax: "10", priceDiscountRate: "5",
             sales: 10, ratingStar: 3, commissionRate: "0.02", commission: "0.20",
             periodStartTime: null, periodEndTime: null
           },
           {
-            itemId: 2, productName: "Segundo", productLink: "", offerLink: "",
+            itemId: 2, productName: "Fone Bluetooth Segundo", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "20", priceMax: "20", priceDiscountRate: "40",
             sales: 900, ratingStar: 5, commissionRate: "0.15", commission: "3.00",
             periodStartTime: null, periodEndTime: null
           }
         ],
-        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+        pageInfo: { page: 1, limit: 50, hasNextPage: false }
       }
     });
 
@@ -328,7 +330,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("Expected successful search");
-    expect(result.products.map((product) => product.productName)).toEqual(["Primeiro", "Segundo"]);
+    expect(result.products.map((product) => product.productName)).toEqual(["Fone Bluetooth Primeiro", "Fone Bluetooth Segundo"]);
     expect(result.products.every((product) => product.opportunityScore === null)).toBe(true);
   });
 
@@ -344,19 +346,19 @@ describe("Shopee Garimpo release gate and authorization", () => {
       productOfferV2: {
         nodes: [
           {
-            itemId: 1, productName: "Oportunidade menor", productLink: "", offerLink: "",
+            itemId: 1, productName: "Fone Bluetooth oportunidade menor", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "10", priceMax: "10", priceDiscountRate: "5",
             sales: 10, ratingStar: 3, commissionRate: "0.02", commission: "0.20",
             periodStartTime: null, periodEndTime: null
           },
           {
-            itemId: 2, productName: "Oportunidade maior", productLink: "", offerLink: "",
+            itemId: 2, productName: "Fone Bluetooth oportunidade maior", productLink: "", offerLink: "",
             imageUrl: "", priceMin: "20", priceMax: "20", priceDiscountRate: "40",
             sales: 900, ratingStar: 5, commissionRate: "0.15", commission: "3.00",
             periodStartTime: null, periodEndTime: null
           }
         ],
-        pageInfo: { page: 1, limit: 20, hasNextPage: false }
+        pageInfo: { page: 1, limit: 50, hasNextPage: false }
       }
     });
 
@@ -364,7 +366,7 @@ describe("Shopee Garimpo release gate and authorization", () => {
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("Expected successful search");
-    expect(result.products[0].productName).toBe("Oportunidade maior");
+    expect(result.products[0].productName).toBe("Fone Bluetooth oportunidade maior");
     expect(result.products[0].opportunityScore).toBeGreaterThan(
       result.products[1].opportunityScore ?? -1
     );
@@ -554,15 +556,64 @@ describe("single-owner hosted Shopee pilot", () => {
     });
     mocks.rpc.mockResolvedValue({data:true,error:null});
     mocks.generateShopeeAffiliateShortLink.mockResolvedValue({generateShortLink:{shortLink:"https://s.shopee.com.br/test123"}});
-    mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[],pageInfo:{page:1,limit:1,hasNextPage:true}}});
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[],pageInfo:{page:1,limit:50,hasNextPage:true}}});
+    mocks.listFeaturedShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[],pageInfo:{page:1,limit:50,hasNextPage:true}}});
   }
   afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
   it("uses authenticated quota and never the former unauthenticated preview path", async()=>{
     setup();
     expect(await previewShopeeOffers({keyword:"fone"})).toMatchObject({status:"error"});
     expect(await searchShopeeGarimpo({keyword:"fone"})).toMatchObject({status:"success",linkWorkspaceId:ws});
-    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({keyword:"fone",page:1,limit:1});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({keyword:"fone",page:1,limit:50});
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("consume_hub_action_rate_limit",expect.objectContaining({p_action_key:"affiliate.shopee.garimpo.search",p_workspace_id:ws}));
+  });
+  it("loads a full featured page with quota, no keyword or global referral link", async()=>{
+    setup();
+    const nodes = Array.from({length:50},(_,i)=>({itemId:String(i+1),shopId:"777",productName:"Oferta " + i,productLink:"",offerLink:"https://s.shopee.com.br/test123",imageUrl:"",shopName:"Loja",priceMin:"30",priceMax:"30",sales:20}));
+    mocks.listFeaturedShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes,pageInfo:{page:1,limit:50,hasNextPage:true}}});
+    const result = await searchShopeeGarimpo({featured:true,page:1});
+    expect(result).toMatchObject({status:"success",page:1,pageSize:50,hasNextPage:true,linkWorkspaceId:ws});
+    if(result.status!=="success") throw new Error("Expected page");
+    expect(result.products).toHaveLength(50);
+    expect(result.products.every(x=>x.offerLink==="")).toBe(true);
+    expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledExactlyOnceWith({page:1,limit:50});
+    expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+  it("keeps featured feed closed to other roles",async()=>{
+    setup("member");
+    expect(await searchShopeeGarimpo({featured:true})).toMatchObject({status:"error"});
+    expect(mocks.listFeaturedShopeeAffiliateProducts).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("negotiates 10 only on an initial 10000 and preserves page size with independent quotas",async()=>{
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:1,limit:10,hasNextPage:true}}})
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:2,limit:10,hasNextPage:true}}});
+    expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"success",pageSize:10,hasNextPage:true});
+    expect(await searchShopeeGarimpo({keyword:"ventilador",page:2,pageSize:10})).toMatchObject({status:"success",page:2,pageSize:10});
+    expect(mocks.searchShopeeAffiliateProducts.mock.calls).toEqual([
+      [{keyword:"ventilador",page:1,limit:50}], [{keyword:"ventilador",page:1,limit:10}], [{keyword:"ventilador",page:2,limit:10}]
+    ]);
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  });
+  it("does not substitute unrelated products or disable next page after filtering",async()=>{
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{
+      nodes:[{itemId:"1",shopId:"2",productName:"Motor Ventilador Ar Interno Ka",shopName:"Auto Peças Painel"}],
+      pageInfo:{page:1,limit:50,hasNextPage:true}
+    }});
+    expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"success",products:[],hasNextPage:true});
+  });
+  it("does not retry later pages or provider refusals",async()=>{
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10030,"graphql"));
+    expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50})).toMatchObject({status:"error"});
+    expect(await searchShopeeGarimpo({keyword:"caixa de som"})).toMatchObject({status:"error"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
   it.each(["admin","member"])("denies role %s before calling the provider",async role=>{
     setup(role);

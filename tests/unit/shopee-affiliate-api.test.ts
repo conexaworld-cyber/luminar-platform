@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   generateShopeeAffiliateShortLink,
+  listFeaturedShopeeAffiliateProducts,
   searchShopeeAffiliateProducts,
   ShopeeAffiliateApiError
 } from "@/lib/shopee-affiliate-api";
@@ -278,4 +279,35 @@ it("preserves multiple numeric shop types and rejects invalid entries", async ()
   await expect(searchShopeeAffiliateProducts({keyword:"fone"})).rejects.toMatchObject({
     stage:"schema", invalidFields:["shopType"]
   });
+});
+
+it("uses relevance by default and the official top-performing list without incompatible parameters", async()=>{
+  configureCredentials();
+  const fetcher=vi.fn<typeof fetch>().mockImplementation(()=>Promise.resolve(successfulResponse()));
+  vi.stubGlobal("fetch",fetcher);
+  await searchShopeeAffiliateProducts({keyword:"teclado",page:2,limit:50});
+  await listFeaturedShopeeAffiliateProducts({page:2,limit:50});
+  const [search,featured]=fetcher.mock.calls.map((call)=>JSON.parse(String(call[1]?.body)).query);
+  expect(search).toContain('keyword: "teclado"');
+  expect(search).toContain("sortType: 1");
+  expect(search).not.toContain("listType:");
+  expect(featured).toContain("listType: 2");
+  expect(featured).toContain("limit: 50");
+  expect(featured).toContain("page: 2");
+  expect(featured).not.toContain("keyword:");
+  expect(featured).not.toContain("sortType:");
+  expect(featured).not.toContain("matchId:");
+  expect(search).not.toContain("offerLink");
+  expect(featured).not.toContain("offerLink");
+});
+
+it("keeps valid offers on a mixed page and never rounds invalid identifiers",async()=>{
+  configureCredentials();
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{productOfferV2:{
+    nodes:[{...validProduct,itemId:9007199254740992},validProduct,{...validProduct,itemId:456,sales:"invalid"}],
+    pageInfo:{page:1,limit:50,hasNextPage:true}
+  }}}),{status:200})));
+  const result=await searchShopeeAffiliateProducts({keyword:"fone",limit:50});
+  expect(result.productOfferV2.nodes.map(x=>x.itemId)).toEqual(["123"]);
+  expect(result.productOfferV2.pageInfo.hasNextPage).toBe(true);
 });

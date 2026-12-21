@@ -44,6 +44,7 @@ export async function ShopeeGarimpoPage() {
             </div>
             <span className={styles.connectionState}>Aguardando configuração</span>
           </section>}
+          <ShopeeGarimpoSearch released={live} preview={preview} pilot={pilot} accountFavorites={accountFavorites?.status === "success" ? accountFavorites : undefined} />
           <details className="mt-6 rounded-xl border border-neutral-200 bg-white px-4 py-3 sm:px-5">
             <summary className="cursor-pointer rounded-md text-sm font-semibold text-neutral-800 focus-visible:outline-2 focus-visible:outline-violet-600">
               Preparar conta de afiliado Shopee
@@ -63,7 +64,6 @@ export async function ShopeeGarimpoPage() {
               <p className="text-xs text-neutral-600">{pilot ? "Neste piloto, somente o titular autorizado pode gerar links, sem créditos. Se a API não corresponder à conta validada, a geração será bloqueada." : "A conexão e a geração de links individuais ainda não estão disponíveis neste ambiente."}</p>
             </div>
           </details>
-          <ShopeeGarimpoSearch released={live} preview={preview} pilot={pilot} accountFavorites={accountFavorites?.status === "success" ? accountFavorites : undefined} />
           {accountFavorites && <ShopeeAccountFavorites result={accountFavorites} />}
           {!live && <section className={styles.signalsSection} aria-labelledby="signals-title">
             <div className={styles.sectionHeading}>
