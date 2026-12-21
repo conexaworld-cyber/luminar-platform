@@ -1,5 +1,12 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+### 2026-12-21 — Garimpo: cache persistente ativo no piloto Preview
+
+- PR #23, base funcional `7a8c201880ef8e612bc37e7c1c3da5637f2ba988`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50836381641) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50836381635) aprovados. [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50836381865): pgTAP do catálogo aprovado, Seller/favoritos aprovado; falha independente em `media-private-storage.test.ts` (10/11). Não considerar CI integralmente verde.
+- Migração explicitamente autorizada no projeto compartilhado conexa.IA, versão `20261221154220_luminar_garimpo_catalog_cache_pilot`: SQL de `supabase/proposals/garimpo_catalog_cache.sql` seguido de `supabase/proposals/garimpo_catalog_cache.cron.sql`. RLS ativo, funções exclusivamente service_role, acesso direto à tabela bloqueado; nenhuma alteração em tabelas existentes, créditos, outras aplicações ou credenciais. Agendamento privado a cada cinco minutos, purga a partir de 23h55 e leitura bloqueada após 24h.
+- [Preview READY](https://luminar-platform-app-git-integration-shopee-wo-bca88a-conexa-ia.vercel.app/affiliate/shopee/garimpo): 50 ofertas reais consultadas às 12:42:43 (Brasília); 2 chaves de cache para a mesma página de 50, inicial e resolvida. Recarregamento exibiu os mesmos 50 destacados, "Ofertas salvas" e a hora original, sem regravar. Fallback por falha transitória validado por teste unitário; falha real do provedor e execução periódica da purga ainda não observadas. Piloto Preview somente; sem merge/produção. Retenção e escopo contratual da API devem ser confirmados antes de liberar ao público.
+- Próximo: verificar primeira execução da limpeza e realizar testes de busca/paginação reais (teclado, ventilador, caixa de som), sem consultar em massa; investigar em etapa separada a falha pré-existente de mídia.
+
 ### 2026-12-21 — Evidência real e recuperação de paginação
 
 - Head `7d1073b17bcadb961fd0c3f7ebf69fe23e2cedc8`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50833817587) aprovado; [preview READY](https://vercel.com/conexa-ia/luminar-platform-app/ERitdNp4b7x5CymgzyybiqikZQj3). Teste autenticado: 50 destaques, ventilador retornou 10 por vendas (uma oferta de cílios indevida), caixa de som retornou 47 em página de até 50 por vendas (um adaptador indevido). Página 2 de caixa de som falhou; log Vercel confirmou GraphQL código 10000, sort 2, página 2, limite 50. A API continua instável; não declarar validação integral.
@@ -243,4 +250,3 @@ Não confundir os testes pgTAP atuais com E2E autenticado HTTP. pgTAP configura 
 - Não fazer merge, deploy, upgrade de plano ou alteração remota sem pedido explícito.
 
 
-- Garimpo Preview: proposta de catálogo persistente com atualização visível e fallback de até 24 horas; ativação hospedada pendente de testes e purga periódica. Ver `docs/DEVELOPMENT_STATUS.md`.
