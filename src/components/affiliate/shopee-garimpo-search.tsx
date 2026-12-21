@@ -32,6 +32,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   const [accountMessage, setAccountMessage] = useState("");
   const [keyword, setKeyword] = useState("");
   const [linkWorkspaceId, setLinkWorkspaceId] = useState<string | null>(null);
+  const [cacheStatus, setCacheStatus] = useState<"saved" | "stale" | undefined>();
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
   const [previewPageSize, setPreviewPageSize] = useState<1 | 12>(12);
@@ -171,6 +172,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       }
       setSearched(true);
       setSubmitted(normalized);
+      setCacheStatus(result.cacheStatus);
       setProducts(result.products);
       setLinkWorkspaceId(result.linkWorkspaceId ?? null);
       setPage(result.page);
@@ -350,7 +352,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
             <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} {submitted ? "ofertas para “" + submitted + "”" : "produtos em destaque"}</span></h3>
             <span className="text-xs text-neutral-500">Página {page} · Até {preview ? previewPageSize : pageSize} ofertas</span>
           </div>
-          <p className="mb-3 text-xs text-neutral-500">Dados da Shopee às {new Date(products[0].normalizedOffer.fetchedAt).toLocaleTimeString("pt-BR")} · Valores em reais (API brasileira)</p>
+          <p className="mb-3 text-xs text-neutral-500">Última atualização: {new Date(products[0].normalizedOffer.fetchedAt).toLocaleString("pt-BR")} · {cacheStatus === "stale" ? "Ofertas salvas; Shopee temporariamente indisponível. Confira preço e disponibilidade." : cacheStatus === "saved" ? "Ofertas salvas" : "Dados da Shopee"} · Valores em reais (API brasileira)</p>
           <details className="mb-4 rounded-xl border border-neutral-200">
             <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-violet-600">Filtros da página</summary>
             <div className="flex items-center justify-end gap-3 px-4">

@@ -15,6 +15,7 @@ import {
 import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
 import { isRelevantShopeeOffer } from "@/lib/affiliate/shopee-search-relevance";
 import { getGarimpoPage, putGarimpoPage } from "@/lib/affiliate/garimpo-page-cache";
+import { GARIMPO_FRESH_MS, readPersistentGarimpoPage, writePersistentGarimpoPage, type PersistentGarimpoPage } from "@/lib/affiliate/garimpo-persistent-cache";
 import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
@@ -60,7 +61,7 @@ type ProductResult = {
 };
 
 export type ShopeeGarimpoSearchResult =
-  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; pageSize?: 50 | 10; searchSort?: 1 | 2; linkWorkspaceId?: string }
+  | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; pageSize?: 50 | 10; searchSort?: 1 | 2; linkWorkspaceId?: string; cacheStatus?: "saved" | "stale" }
   | { status: "error"; message: string; retrySmallerPage?: true };
 
 async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
@@ -194,7 +195,15 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   ]);
   const initialKey = cacheKey(pageSize, searchSort, fresh);
   const cached = getGarimpoPage(initialKey);
-  if (cached) return { ...cached, linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined };
+  if (cached) return { ...cached, cacheStatus:"saved", linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined };
+
+  const saved = ownerPilot ? await readPersistentGarimpoPage(initialKey) : null;
+  function savedResult(value: PersistentGarimpoPage, stale: boolean): ShopeeGarimpoSearchResult {
+    return {status:"success", products:formatNormalizedProducts(value.offers), page:value.page,
+      pageSize:value.pageSize, searchSort:value.searchSort, hasNextPage:value.hasNextPage,
+      cacheStatus:stale ? "stale" : "saved", linkWorkspaceId:access.status === "ready" ? access.workspaceId : undefined};
+  }
+  if (saved && Date.now() - Date.parse(saved.observedAt) < GARIMPO_FRESH_MS) return savedResult(saved,false);
 
   const query = () => keyword === null
     ? listFeaturedShopeeAffiliateProducts({page,limit:pageSize})
@@ -234,6 +243,8 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       console.warn("Shopee Garimpo query failed", {stage:error.stage,code: /^\d{3,6}$/.test(String(error.code)) ? String(error.code) : undefined, pageSize, searchSort, page});
       if (error.stage === "configuration") return {status:"error",message:"A conexão oficial da Shopee ainda não está configurada no servidor."};
       if (String(error.code) === "10030" || error.code === 429) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
+      if (saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000 && (isInternalError(error) || error.stage === "timeout" || error.stage === "network" ||
+        (error.stage === "http" && [502,503,504].includes(Number(error.code))))) return savedResult(saved,true);
       if (isInternalError(error)) return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes.",...(pageSize === 50 && page > 1 ? { retrySmallerPage: true as const } : {})};
     }
     return { status: "error", message: "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes." };
@@ -261,7 +272,13 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     // Only normalized, attribution-free successful results. Never cache errors or empty pages.
     if (result.products.length) {
       putGarimpoPage(initialKey, result);
-      putGarimpoPage(cacheKey(pageSize, searchSort, false), result);
+      const resolvedKey = cacheKey(pageSize, searchSort, false);
+      putGarimpoPage(resolvedKey, result);
+      if (ownerPilot) {
+        const value = {page:result.page,pageSize,searchSort:result.searchSort,hasNextPage:result.hasNextPage,
+          observedAt:result.products[0].normalizedOffer.fetchedAt,offers:result.products.map(p => p.normalizedOffer)};
+        await Promise.all([...new Set([initialKey,resolvedKey])].map(key => writePersistentGarimpoPage(key,value)));
+      }
     }
     if (ownerPilot || isAffiliateLinksLocalEnabled()) result.linkWorkspaceId = access.workspaceId;
   }
@@ -269,14 +286,22 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
 }
 
 function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliateProducts>>): ShopeeGarimpoSearchResult {
-  const scoringReleased = process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true";
   const fetchedAt = new Date().toISOString();
-  const products = response.productOfferV2.nodes.map((product) => {
+  const offers = response.productOfferV2.nodes.map((product) => {
     const normalizedOffer = normalizeShopeeAffiliateOffer(product, fetchedAt);
     // The global API credential is read-only; never distribute its referral links.
     normalizedOffer.attribution.affiliateUrl = null;
     const identity = shopeeProductIdentitySchema.safeParse({shopId: normalizedOffer.shop.externalId, itemId: normalizedOffer.product.externalId});
     normalizedOffer.product.productUrl = identity.success ? canonicalShopeeProductUrl(identity.data) : null;
+    return normalizedOffer;
+  });
+  return {status:"success",products:formatNormalizedProducts(offers),
+    page:response.productOfferV2.pageInfo.page,hasNextPage:response.productOfferV2.pageInfo.hasNextPage};
+}
+
+function formatNormalizedProducts(offers: NormalizedAffiliateOffer[]): ProductResult[] {
+  const scoringReleased = process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true";
+  const products = offers.map(normalizedOffer => {
     const sales = normalizedOffer.performance.reportedSales.value;
     const ratingStar = normalizedOffer.performance.rating.value;
     const opportunity = scoringReleased ? scoreShopeeAffiliateOpportunity({
@@ -316,12 +341,7 @@ function formatResults(response: Awaited<ReturnType<typeof searchShopeeAffiliate
     );
   }
 
-  return {
-    status: "success",
-    products,
-    page: response.productOfferV2.pageInfo.page,
-    hasNextPage: response.productOfferV2.pageInfo.hasNextPage
-  };
+  return products;
 }
 
 let nextPreviewRequest = 0;

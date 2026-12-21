@@ -358,3 +358,8 @@ Atualizado em 2026-12-18.
 - Corrigida a expressão SQL de preço/moeda que estava sem a aspa final do padrão regex.
 - Configuração e workflow estão versionadas no branch. O primeiro resultado da execução automatizada ainda precisa ser observado; não afirmar que migrações/pgTAP passaram até a workflow concluir.
 - Nada foi aplicado ao Supabase live; Auth continua desabilitado; sem merge ou deploy.
+
+
+### Garimpo — catálogo persistente (piloto Preview)
+- Proposta de cache privado por consulta/página, identificador SHA-256 segregado por usuário/workspace/App ID/ambiente, apenas ofertas normalizadas sem atribuição compartilhada. Reuso por 5 minutos; fallback em falhas transitórias por no máximo 24 horas desde a consulta original. UI exibe data e hora originais.
+- A proposta SQL é testada no banco isolado; não representa aplicação hospedada. Antes de habilitar no banco compartilhado, validar pgTAP e configurar purga periódica das linhas expiradas (leitura já bloqueia após 24h); confirmar condições de retenção do provedor. Sem mudanças de créditos, produção ou credenciais.

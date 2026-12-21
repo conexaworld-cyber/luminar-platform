@@ -241,3 +241,6 @@ Não confundir os testes pgTAP atuais com E2E autenticado HTTP. pgTAP configura 
 - Atualizar task.md, README.md e docs/DEVELOPMENT_STATUS.md a cada entrega substancial.
 - Documentar SHA, workflows e resultado real; nunca dizer “verde” com job ainda em execução.
 - Não fazer merge, deploy, upgrade de plano ou alteração remota sem pedido explícito.
+
+
+- Garimpo Preview: proposta de catálogo persistente com atualização visível e fallback de até 24 horas; ativação hospedada pendente de testes e purga periódica. Ver `docs/DEVELOPMENT_STATUS.md`.

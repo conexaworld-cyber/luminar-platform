@@ -576,12 +576,48 @@ describe("single-owner hosted Shopee pilot", () => {
     const first = await searchShopeeGarimpo({keyword:"teclado"});
     const repeat = await searchShopeeGarimpo({keyword:"teclado"});
     expect(first).toMatchObject({status:"success",products:[{offerLink:""}]});
-    expect(repeat).toEqual(first);
+    expect(repeat).toEqual({...first,cacheStatus:"saved"});
     expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
     mocks.rpc.mockResolvedValueOnce({data:false,error:null});
     expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
     expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+  });
+  it("reuses durable pages across instances and serves stale data only during transient failures", async()=>{
+    setup();
+    const pages = new Map<string, unknown>();
+    mocks.adminRpc.mockImplementation(async (name:string, args:{p_key:string,p_page?:unknown})=>{
+      if(name==="luminar_put_garimpo_cache") { pages.set(args.p_key,args.p_page); return {data:true,error:null}; }
+      return {data:pages.get(args.p_key) ?? null,error:null};
+    });
+    mocks.searchShopeeAffiliateProducts.mockResolvedValueOnce({productOfferV2:{
+      nodes:[{itemId:"501",shopId:"777",productName:"Teclado Gamer",productLink:"",offerLink:"https://s.shopee.com.br/test123",
+        imageUrl:"https://cf.shopee.com.br/file/image",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20}],
+      pageInfo:{page:1,limit:50,hasNextPage:true}
+    }});
+    const first = await searchShopeeGarimpo({keyword:"teclado"});
+    expect(first.status).toBe("success");
+    expect(pages.size).toBe(2);
+    expect([...pages.keys()].every(key=>/^[a-f0-9]{64}$/.test(key))).toBe(true);
+    expect(JSON.stringify([...pages.values()])).not.toContain("test123");
+    expect(JSON.stringify([...pages.values()])).not.toContain("linkWorkspaceId");
+    clearGarimpoPages();
+    expect(await searchShopeeGarimpo({keyword:"teclado"})).toEqual({...first,cacheStatus:"saved"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+    const now = Date.now();
+    vi.spyOn(Date,"now").mockReturnValue(now + 6*60_000);
+    try {
+      mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toEqual({...first,cacheStatus:"stale"});
+      expect(await searchShopeeGarimpo({keyword:"ventilador"})).toMatchObject({status:"error"});
+      mocks.rpc.mockResolvedValueOnce({data:false,error:null});
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
+      mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10030,"graphql"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
+      vi.mocked(Date.now).mockReturnValue(now+24*60*60_000);
+      mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error"});
+    } finally { vi.mocked(Date.now).mockRestore(); }
   });
   it("loads a full featured page with quota, no keyword or global referral link", async()=>{
     setup();

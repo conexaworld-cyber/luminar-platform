@@ -204,3 +204,6 @@ Consulte [task.md](task.md) para o backlog ordenado e [docs/DEVELOPMENT_STATUS.m
 ## Regra de entrega
 
 Toda mudança deve ter escopo, testes e evidências explícitos. Não declarar sucesso sem resultado observado. Não fazer merge, deploy, alteração remota, ativação de Auth, publicação legal ou liberação comercial sem autorização expressa do usuário.
+
+
+- Garimpo Preview: proposta de catálogo persistente com atualização visível e fallback de até 24 horas; ativação hospedada pendente de testes e purga periódica. Ver `docs/DEVELOPMENT_STATUS.md`.
