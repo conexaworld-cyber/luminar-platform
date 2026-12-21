@@ -1,52 +1,52 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Clapperboard, Image, MessageSquareText, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Copy, Download, Image, MessageSquareText, ShieldCheck, Sparkles } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import styles from "./content-studio.module.css";
 
-type ContentFormat = "video" | "image" | "caption";
+import { channels, formatLabels, makeContentBriefing, staticSteps, videoSteps, type ContentChannel, type ContentFormat } from "@/lib/affiliate/content-briefing";
 
 const formatOptions: { id: ContentFormat; title: string; detail: string; icon: typeof Clapperboard }[] = [
-  { id: "video", title: "Vídeo curto", detail: "8s · vertical 9:16", icon: Clapperboard },
+  { id: "video", title: "Vídeo curto", detail: "Roteiro de 8s · 9:16", icon: Clapperboard },
   { id: "image", title: "Imagem", detail: "Peça estática", icon: Image },
   { id: "caption", title: "Legenda", detail: "Texto de divulgação", icon: MessageSquareText }
-];
-
-const videoSteps = [
-  { time: "0–2s", title: "Gancho", description: "Abra com uma necessidade, pergunta ou curiosidade que faça sentido para o produto." },
-  { time: "2–6s", title: "Demonstração", description: "Mostre o produto em uso e destaque seu principal benefício." },
-  { time: "6–8s", title: "Chamada para ação", description: "Convide a pessoa a conferir os detalhes pelo seu link de afiliado." }
 ];
 
 export function AffiliateContentStudio({ initialProductName = "" }: { initialProductName?: string }) {
   const [productName, setProductName] = useState(initialProductName);
   const [benefit, setBenefit] = useState("");
   const [format, setFormat] = useState<ContentFormat>("video");
-  const [channel, setChannel] = useState("TikTok");
+  const [channel, setChannel] = useState<ContentChannel>("TikTok");
   const [briefingReady, setBriefingReady] = useState(false);
+  const [briefingError, setBriefingError] = useState("");
+  const draft = makeContentBriefing({productName, benefit, format, channel});
 
   function updateProductName(value: string) {
     setProductName(value);
     setBriefingReady(false);
+    setBriefingError("");
   }
 
   function updateBenefit(value: string) {
     setBenefit(value);
     setBriefingReady(false);
+    setBriefingError("");
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!draft) {
+      setBriefingError("Informe um nome de produto válido antes de organizar o briefing.");
+      setBriefingReady(false);
+      return;
+    }
+    setBriefingError("");
     setBriefingReady(true);
   }
 
-  const formatLabel = format === "video"
-    ? "Vídeo vertical · 8 segundos · 9:16"
-    : format === "image"
-      ? "Imagem estática"
-      : "Legenda de divulgação";
+  const formatLabel = formatLabels[format];
 
   return (
     <WorkspaceShell hub="affiliate" activeItem="content">
@@ -81,10 +81,10 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
             <form className={styles.formPanel} onSubmit={handleSubmit}>
               <div className={styles.panelHeading}>
                 <div>
-                  <p className={styles.stepLabel}>ETAPA 01</p>
+                  
                   <h2>Defina o conteúdo</h2>
                 </div>
-                <span className={styles.stepNumber}>01 / 02</span>
+                
               </div>
 
               <label className={styles.field}>
@@ -119,7 +119,7 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
                       key={id}
                       type="button"
                       aria-pressed={format === id}
-                      onClick={() => { setFormat(id); setBriefingReady(false); }}
+                      onClick={() => { setFormat(id); setBriefingReady(false); setBriefingError(""); }}
                     >
                       <Icon size={18} aria-hidden="true" />
                       <strong>{title}</strong>
@@ -131,16 +131,14 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
 
               <label className={styles.field}>
                 <span>Canal de divulgação</span>
-                <select value={channel} onChange={(event) => { setChannel(event.target.value); setBriefingReady(false); }}>
-                  <option>TikTok</option>
-                  <option>Instagram Reels</option>
-                  <option>Kwai</option>
-                  <option>YouTube Shorts</option>
+                <select value={channel} onChange={(event) => { setChannel(event.target.value as ContentChannel); setBriefingReady(false); setBriefingError(""); }}>
+                  {channels.map(option => <option key={option}>{option}</option>)}
                 </select>
               </label>
 
+              {briefingError && <p className={styles.briefingError} role="alert">{briefingError}</p>}
               <div className={styles.formFooter}>
-                <span>O briefing fica apenas nesta sessão.</span>
+                <span>Sem créditos. Você pode baixar o texto após organizar.</span>
                 <button className={styles.submitButton} type="submit">
                   Organizar briefing <Sparkles size={15} aria-hidden="true" />
                 </button>
@@ -150,13 +148,13 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
             <aside className={styles.previewPanel} aria-labelledby="preview-title">
               <div className={styles.previewTop}>
                 <div>
-                  <p className={styles.stepLabel}>ETAPA 02</p>
+                  
                   <h2 id="preview-title">Estrutura do conteúdo</h2>
                 </div>
                 <span className={styles.previewState}>{briefingReady ? <><Check size={12} /> Organizado</> : "Aguardando briefing"}</span>
               </div>
 
-              {briefingReady ? (
+              {briefingReady && draft ? (
                 <div className={styles.briefingResult} aria-live="polite">
                   <div className={styles.briefingMeta}>
                     <span>{channel}</span>
@@ -178,11 +176,12 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
                     </div>
                   ) : (
                     <div className={styles.staticOutline}>
-                      <div><span>01</span><strong>{format === "image" ? "Produto em destaque" : "Abertura"}</strong><p>Apresente o produto com uma mensagem simples e direta.</p></div>
-                      <div><span>02</span><strong>{format === "image" ? "Benefício principal" : "Argumento"}</strong><p>{benefit.trim() || "Explique por que este produto pode ser útil."}</p></div>
-                      <div><span>03</span><strong>Chamada para ação</strong><p>Oriente a pessoa a conferir os detalhes pelo seu link.</p></div>
+                      {staticSteps(format, draft.benefit).map(step => (
+                        <div key={step.title}><strong>{step.title}</strong><p>{step.description}</p></div>
+                      ))}
                     </div>
                   )}
+                  <BriefingExport key={draft.text} text={draft.text} />
                 </div>
               ) : (
                 <div className={styles.emptyPreview}>
@@ -194,7 +193,7 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
 
               <div className={styles.outputFootnote}>
                 <ShieldCheck size={14} aria-hidden="true" />
-                <span>Estrutura editorial, não é uma geração por IA nem um arquivo final.</span>
+                <span>Estrutura editorial, sem geração por IA nem arquivo de mídia final.</span>
               </div>
             </aside>
           </div>
@@ -206,5 +205,32 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
         </div>
       </main>
     </WorkspaceShell>
+  );
+}
+
+function BriefingExport({text}: {text: string}) {
+  const [message, setMessage] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage("Briefing copiado.");
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setMessage("Selecione e copie o texto manualmente.");
+    }
+  }
+  return (
+    <section className={styles.exportPanel} aria-label="Exportação do briefing">
+      <label className={styles.exportLabel} htmlFor="briefing-text">Briefing completo</label>
+      <textarea id="briefing-text" ref={field} readOnly value={text} rows={5} className={styles.exportText} />
+      <div className={styles.exportActions}>
+        <button type="button" onClick={copy} className={styles.exportButton}><Copy size={16} aria-hidden="true" /> Copiar briefing</button>
+        <a download="luminar-briefing.txt" href={"data:text/plain;charset=utf-8," + encodeURIComponent(text.replace(/[\uD800-\uDFFF]/gu, "\uFFFD"))} className={styles.exportButton}><Download size={16} aria-hidden="true" /> Baixar texto</a>
+      </div>
+      <p role="status" className={styles.exportStatus}>{message}</p>
+      <p className={styles.exportHint}>O arquivo contém apenas o planejamento textual. Não inclui mídia nem links gerados.</p>
+    </section>
   );
 }

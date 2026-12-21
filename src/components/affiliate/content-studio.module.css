@@ -447,3 +447,16 @@
 @media (prefers-reduced-motion: reduce) {
   .breadcrumb a, .formatOption, .formatOptionSelected, .submitButton { transition: none; }
 }
+
+.briefingError { color: #a12640; font-size: 12px; margin-top: 12px; }
+.exportPanel { border-top: 1px solid #ece9f2; padding: 15px 0 10px; margin-top: 12px; min-width: 0; }
+.exportLabel { display: block; color: #302b38; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.exportText { display: block; width: 100%; min-height: 100px; border: 1px solid #e1dcec; border-radius: 9px; resize: vertical; background: #faf9fc; padding: 10px 12px; color: #45404e; font: inherit; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.exportActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.exportButton { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 7px; flex: 1 1 140px; padding: 8px 12px; border: 1px solid #dcd5f2; border-radius: 9px; color: #55429f; background: white; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; text-decoration: none; }
+.exportButton:hover { border-color: #9a8de1; background: #f8f6ff; }
+.exportText:focus-visible, .exportButton:focus-visible { outline: 2px solid #7565d2; outline-offset: 2px; }
+.exportStatus { margin: 6px 0 0; color: #415347; font-size: 12px; }
+.exportStatus:empty { display: none; }
+.exportHint { margin: 8px 0 0; color: #68616f; font-size: 11px; line-height: 1.5; }
+.benefitText, .staticOutline p { overflow-wrap: anywhere; }
