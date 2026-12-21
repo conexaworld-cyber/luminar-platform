@@ -76,7 +76,7 @@ begin
 end; $$;
 revoke all on function luminar_media_internal.record_outcome(text,integer,uuid,uuid,text,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.record_outcome(text,integer,uuid,uuid,text,text,uuid) to service_role;
-create function public.record_verified_shopee_media_outcome(text,integer,uuid,uuid,text,text,uuid)
+create function public.record_verified_shopee_media_outcome(p_key text,p_revision integer,p_claim uuid,p_event uuid,p_outcome text,p_digest text,p_asset uuid)
 returns text language sql security invoker set search_path='' as $$ select luminar_media_internal.record_outcome($1,$2,$3,$4,$5,$6,$7); $$;
 revoke all on function public.record_verified_shopee_media_outcome(text,integer,uuid,uuid,text,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.record_verified_shopee_media_outcome(text,integer,uuid,uuid,text,text,uuid) to service_role;
@@ -144,7 +144,7 @@ begin
 end; $$;
 revoke all on function luminar_media_internal.settle_job(text,integer) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.settle_job(text,integer) to service_role;
-create function public.settle_shopee_media_job(text,integer)
+create function public.settle_shopee_media_job(p_key text,p_revision integer)
 returns text language sql security invoker set search_path='' as $$ select luminar_media_internal.settle_job($1,$2); $$;
 revoke all on function public.settle_shopee_media_job(text,integer) from public,anon,authenticated,service_role;
 grant execute on function public.settle_shopee_media_job(text,integer) to service_role;

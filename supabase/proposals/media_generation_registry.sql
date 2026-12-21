@@ -118,22 +118,22 @@ begin
 end; $$;
 revoke all on function luminar_media_internal.begin_dispatch(text,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.begin_dispatch(text,uuid,text) to service_role;
-create function public.begin_shopee_media_dispatch(text,uuid,text) returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.begin_dispatch($1,$2,$3); $$;
+create function public.begin_shopee_media_dispatch(p_key text,p_claim uuid,p_provider text) returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.begin_dispatch($1,$2,$3); $$;
 revoke all on function public.begin_shopee_media_dispatch(text,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.begin_shopee_media_dispatch(text,uuid,text) to service_role;
 revoke all on function luminar_media_internal.bind_dispatch(text,integer,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.bind_dispatch(text,integer,uuid,text,text) to service_role;
-create function public.bind_shopee_media_dispatch(text,integer,uuid,text,text) returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.bind_dispatch($1,$2,$3,$4,$5); $$;
+create function public.bind_shopee_media_dispatch(p_key text,p_revision integer,p_claim uuid,p_provider text,p_request text) returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.bind_dispatch($1,$2,$3,$4,$5); $$;
 revoke all on function public.bind_shopee_media_dispatch(text,integer,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.bind_shopee_media_dispatch(text,integer,uuid,text,text) to service_role;
 revoke all on function luminar_media_internal.verification_context(text,uuid) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.verification_context(text,uuid) to service_role;
-create function public.get_shopee_media_verification_context(text,uuid) returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.verification_context($1,$2); $$;
+create function public.get_shopee_media_verification_context(p_key text,p_claim uuid) returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.verification_context($1,$2); $$;
 revoke all on function public.get_shopee_media_verification_context(text,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.get_shopee_media_verification_context(text,uuid) to service_role;
 revoke all on function luminar_media_internal.register_asset(text,integer,uuid,uuid,text,text,bigint,text) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.register_asset(text,integer,uuid,uuid,text,text,bigint,text) to service_role;
-create function public.register_shopee_media_asset(text,integer,uuid,uuid,text,text,bigint,text) returns text language sql security invoker set search_path='' as $$ select luminar_media_internal.register_asset($1,$2,$3,$4,$5,$6,$7,$8); $$;
+create function public.register_shopee_media_asset(p_key text,p_revision integer,p_claim uuid,p_asset uuid,p_output text,p_sha text,p_bytes bigint,p_mime text) returns text language sql security invoker set search_path='' as $$ select luminar_media_internal.register_asset($1,$2,$3,$4,$5,$6,$7,$8); $$;
 revoke all on function public.register_shopee_media_asset(text,integer,uuid,uuid,text,text,bigint,text) from public,anon,authenticated,service_role;
 grant execute on function public.register_shopee_media_asset(text,integer,uuid,uuid,text,text,bigint,text) to service_role;
 
@@ -152,6 +152,6 @@ begin
 end; $$;
 revoke all on function luminar_media_internal.asset_context(text,uuid) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.asset_context(text,uuid) to service_role;
-create function public.get_shopee_media_asset_context(text,uuid) returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.asset_context($1,$2); $$;
+create function public.get_shopee_media_asset_context(p_key text,p_claim uuid) returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.asset_context($1,$2); $$;
 revoke all on function public.get_shopee_media_asset_context(text,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.get_shopee_media_asset_context(text,uuid) to service_role;

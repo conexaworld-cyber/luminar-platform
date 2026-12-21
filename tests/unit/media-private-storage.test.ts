@@ -118,11 +118,11 @@ describe.skipIf(process.env.LUMINAR_STORAGE_CI !== "yes")("disposable Supabase S
       await new Promise(resolve=>setTimeout(resolve,250));
       cr=await api("/rest/v1/rpc/get_shopee_media_verification_context","POST",{p_key:key,p_claim:claim});
     }
-    expect(cr.ok).toBe(true);
+    expect(cr.ok, 'verification context HTTP '+cr.status).toBe(true);
     const c=await cr.json() as MediaVerificationContext;
     expect(c.status).toBe("reconciliation_required");
     const bucket=await api("/storage/v1/bucket","POST",{id:MEDIA_BUCKET,name:MEDIA_BUCKET,public:false,file_size_limit:52428800,allowed_mime_types:["image/png","image/jpeg","video/mp4"]});
-    expect(bucket.ok).toBe(true);
+    expect(bucket.ok, 'create bucket HTTP '+bucket.status).toBe(true);
     const storage=createPrivateMediaStore({projectUrl:base,serviceCredential:service});
     const [stored,simultaneous]=await Promise.all([storage.store(c,manifest,bytes),storage.store(c,manifest,bytes)]);
     expect(simultaneous).toEqual(stored);
@@ -168,7 +168,7 @@ describe.skipIf(process.env.LUMINAR_STORAGE_CI !== "yes")("disposable Supabase S
     expect(result.kind).toBe("verified");
     if(result.kind!=="verified") throw new Error("Storage proof not verified");
     const proof=await api("/rest/v1/rpc/record_verified_shopee_media_outcome","POST",result.proof);
-    expect(proof.ok).toBe(true);
+    expect(proof.ok, 'record proof HTTP '+proof.status).toBe(true);
     expect(await proof.json()).toBe("capture_pending");
   },60_000);
 });
