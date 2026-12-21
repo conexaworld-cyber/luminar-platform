@@ -25,15 +25,20 @@ create table luminar_media_internal.jobs (
   price_version integer not null,
   price_credits bigint not null check (price_credits > 0),
   reservation_id uuid not null unique references public.workspace_hub_credit_reservations(id) on delete restrict,
-  status text not null default 'reserved' check (status in ('reserved','dispatching','reconciliation_required','release_pending')),
-  revision integer not null default 1 check (revision between 1 and 3),
+  status text not null default 'reserved' check (status in ('reserved','dispatching','reconciliation_required','capture_pending','release_pending','succeeded','failed','cancelled')),
+  revision integer not null default 1 check (revision between 1 and 5),
   claim_token uuid unique,
   claim_expires_at timestamptz,
-  release_outcome text check (release_outcome is null or release_outcome='cancelled'),
+  release_outcome text check (release_outcome is null or release_outcome in ('failed','cancelled')),
   check ((status='reserved' and revision=1 and claim_token is null and claim_expires_at is null and release_outcome is null)
     or (status='dispatching' and revision=2 and claim_token is not null and claim_expires_at is not null and release_outcome is null)
     or (status='reconciliation_required' and revision=3 and claim_token is not null and claim_expires_at is not null and release_outcome is null)
-    or (status='release_pending' and revision=2 and claim_token is null and claim_expires_at is null and release_outcome is not null and release_outcome='cancelled')),
+    or (status='capture_pending' and revision in (3,4) and claim_token is not null and claim_expires_at is not null and release_outcome is null)
+    or (status='succeeded' and revision in (4,5) and claim_token is not null and claim_expires_at is not null and release_outcome is null)
+    or (status='release_pending' and revision=2 and claim_token is null and claim_expires_at is null and release_outcome is not null and release_outcome='cancelled')
+    or (status='release_pending' and revision in (3,4) and claim_token is not null and claim_expires_at is not null and release_outcome is not null)
+    or (status='cancelled' and revision=3 and claim_token is null and claim_expires_at is null and release_outcome is not null and release_outcome='cancelled')
+    or (status in ('failed','cancelled') and revision in (4,5) and claim_token is not null and claim_expires_at is not null and release_outcome is not null and release_outcome=status)),
   created_at timestamptz not null default pg_catalog.now(),
   unique (workspace_id,user_id,request_key),
   foreign key (workspace_id,user_id) references public.workspace_members(workspace_id,user_id) on delete restrict

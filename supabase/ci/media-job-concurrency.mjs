@@ -16,7 +16,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
 
 const user="ca100000-0000-4000-8000-000000000001";
 const workspace="ca200000-0000-4000-8000-000000000001";
@@ -52,7 +52,7 @@ async function call(query,tag){
   }
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function barrierRace(a,b){
+async function barrierRace(a,b,lockQuery=`select 1 from public.workspace_hub_entitlements where workspace_id='${workspace}' and hub_key='affiliate' for update`){
   // A separate transaction holds the entitlement lock until BOTH competitors
   // are visible waiting for a lock in pg_stat_activity. Not a timing-only race.
   const holder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
@@ -66,7 +66,7 @@ async function barrierRace(a,b){
   });
   // Attach immediately to avoid an unhandled rejection before cleanup.
   ended.catch(()=>{});
-  holder.stdin.write(`begin; set local statement_timeout='30s'; select 1 from public.workspace_hub_entitlements where workspace_id='${workspace}' and hub_key='affiliate' for update;\n\\echo barrier-ready\n`);
+  holder.stdin.write(`begin; set local statement_timeout='30s'; ${lockQuery};\n\\echo barrier-ready\n`);
   const tags=[`luminar-media-ci-${++sequence}-a`,`luminar-media-ci-${sequence}-b`];
   let pending=[];
   try{
@@ -138,4 +138,19 @@ const list=await call("select count(*) from public.list_ready_shopee_media_jobs(
 assert.deepEqual(list,{ok:true,value:"1"});
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
 console.log("Media queue: 2 concurrent claims, one granted; expiry holds credits, gate closure blocks dispatch.");
+
+const proof=await call(`select public.record_verified_shopee_media_outcome('${key}',3,'${payload.claimToken}','ca400000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'ca500000-0000-4000-8000-000000000001')`,"luminar-media-ci-proof");
+assert.deepEqual(proof,{ok:true,value:"capture_pending"});
+const finalize=`select public.settle_shopee_media_job('${key}',4)`;
+// Settlement serializes on the job row, rather than the entitlement.
+const settlements=await barrierRace(finalize,finalize,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
+assert.deepEqual(settlements,[{ok:true,value:"succeeded"},{ok:true,value:"succeeded"}]);
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"1");
+const release=`select public.settle_shopee_media_job('${other}',2)`;
+const releases=await barrierRace(release,release,`select 1 from luminar_media_internal.jobs where job_key='${other}' for update`);
+assert.deepEqual(releases,[{ok:true,value:"cancelled"},{ok:true,value:"cancelled"}]);
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"1");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
+console.log("Media settlement: two contended pairs, one capture and one release; wallet and ledger consistent.");
+
 // The workflow always discards the entire stack; no live tables, APIs or providers.

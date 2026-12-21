@@ -124,5 +124,55 @@ reset role;
 select extensions.is((select status from luminar_media_internal.jobs where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'reconciliation_required','unknown dispatch durable state');
 select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),30::bigint,'unknown result holds reservation');
 
+
+-- Synthetic proofs only; actual provider verification/storage integration is pending.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.outcomes'::regclass)
+ and not has_table_privilege('service_role','luminar_media_internal.outcomes','SELECT')
+ and not has_table_privilege('service_role','luminar_media_internal.outcomes','INSERT'),'private outcome evidence has no direct access');
+select extensions.ok(not has_function_privilege('authenticated','public.record_verified_shopee_media_outcome(text,integer,uuid,uuid,text,text,uuid)','EXECUTE')
+ and not has_function_privilege('anon','public.settle_shopee_media_job(text,integer)','EXECUTE')
+ and not has_function_privilege('authenticated','public.settle_shopee_media_job(text,integer)','EXECUTE')
+ and not has_function_privilege('service_role','public.settle_hub_action_credit_reservation(uuid,uuid,text,text)','EXECUTE')
+ and has_function_privilege('service_role','public.settle_shopee_media_job(text,integer)','EXECUTE'),'only job-bound trusted settlement');
+select set_config('luminar.test.media_claim',(select claim_token::text from luminar_media_internal.jobs where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),true);
+set local role service_role;
+select extensions.throws_ok($q$select public.settle_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3)$q$,'22023','Media outcome not ready for settlement','unknown outcome cannot settle');
+select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,'fa300000-0000-4000-8000-000000000001','fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'fa200000-0000-4000-8000-000000000001')$q$,'42501','Media claim does not match','wrong claim cannot record result');
+select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'fa200000-0000-4000-8000-000000000001')$q$,'22023','Media outcome revision or state mismatch','outdated dispatch revision rejected');
+select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),null)$q$,'22023','Invalid media outcome evidence','success requires private asset reference');
+select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_no_output',repeat('a',64),'fa200000-0000-4000-8000-000000000001')$q$,'22023','Invalid media outcome evidence','no-output cannot include asset');
+select extensions.is(public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'fa200000-0000-4000-8000-000000000001'),'capture_pending','verified output moves reconciled job to capture pending');
+select extensions.is(public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'fa200000-0000-4000-8000-000000000001'),'capture_pending','exact proof replay does not create duplicate');
+select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('b',64),'fa200000-0000-4000-8000-000000000001')$q$,'22023','Media outcome conflicts with recorded proof','changed proof is rejected');
+reset role;
+select extensions.is((select balance_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),100::bigint,'recording proof alone does not capture');
+set local role service_role;
+select extensions.is(public.settle_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',4),'succeeded','capture settles job and ledger atomically');
+select extensions.is(public.settle_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',4),'succeeded','same settlement replay is idempotent');
+select extensions.is(public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'fa200000-0000-4000-8000-000000000001'),'succeeded','same proof replay returns terminal state');
+select extensions.throws_ok($q$select public.settle_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3)$q$,'22023','Media settlement revision mismatch','wrong settlement revision rejected');
+select extensions.is(public.settle_shopee_media_job(current_setting('luminar.test.other_media_key'),2),'cancelled','pre-dispatch cancellation releases reservation');
+select extensions.is(public.settle_shopee_media_job(current_setting('luminar.test.other_media_key'),2),'cancelled','release retry idempotent');
+reset role;
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','capture debits exactly once');
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000002' and hub_key='affiliate'),'100:0','release restores available amount without debit');
+select extensions.is((select count(*)::integer from public.workspace_hub_credit_ledger l join luminar_media_internal.jobs j on j.reservation_id=l.reservation_id where j.job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and l.entry_type='capture' and l.amount_credits=-30),1,'one capture ledger receipt');
+select extensions.is((select count(*)::integer from public.workspace_hub_credit_ledger l join luminar_media_internal.jobs j on j.reservation_id=l.reservation_id where j.job_key=current_setting('luminar.test.other_media_key') and l.entry_type='release' and l.amount_credits=30),1,'one release ledger receipt');
+
+set local role service_role;
+select set_config('luminar.test.failure_key',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-failure','Fone Bluetooth','Conexão sem fio','TikTok','image',null),true);
+select set_config('luminar.test.failure_claim',(public.claim_shopee_media_job(current_setting('luminar.test.failure_key'),1)->>'claimToken'),true);
+select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome(current_setting('luminar.test.failure_key'),2,current_setting('luminar.test.failure_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_no_output',repeat('b',64),null)$q$,'23505',null,'duplicate event cannot settle another job');
+select extensions.is(public.record_verified_shopee_media_outcome(current_setting('luminar.test.failure_key'),2,current_setting('luminar.test.failure_claim')::uuid,'fa100000-0000-4000-8000-000000000002','verified_no_output',repeat('b',64),null),'release_pending','definitive no output can release');
+select extensions.is(public.settle_shopee_media_job(current_setting('luminar.test.failure_key'),3),'failed','verified failure releases only original reservation');
+select extensions.is(public.settle_shopee_media_job(current_setting('luminar.test.failure_key'),3),'failed','failure settlement replay idempotent');
+select set_config('luminar.test.cancel_key',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','media-test-cancel','Fone Bluetooth','Conexão sem fio','TikTok','image',null),true);
+select set_config('luminar.test.cancel_claim',(public.claim_shopee_media_job(current_setting('luminar.test.cancel_key'),1)->>'claimToken'),true);
+select extensions.is(public.record_verified_shopee_media_outcome(current_setting('luminar.test.cancel_key'),2,current_setting('luminar.test.cancel_claim')::uuid,'fa100000-0000-4000-8000-000000000003','verified_provider_cancelled',repeat('c',64),null),'release_pending','provider cancellation proof recorded');
+select extensions.is(public.settle_shopee_media_job(current_setting('luminar.test.cancel_key'),3),'cancelled','verified provider cancellation releases');
+reset role;
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','both no-output cases preserve balance and release credit hold');
+select extensions.is((select count(*)::integer from luminar_media_internal.outcomes),3,'one proof per claimed completed job');
+
 select * from extensions.finish();
 rollback;
