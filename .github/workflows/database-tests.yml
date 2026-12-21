@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/media_generation_jobs.sql supabase/proposals/media_generation_jobs.test.sql; } > supabase/tests/media_generation_jobs_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/media_generation_jobs.sql supabase/proposals/media_generation_queue.sql supabase/proposals/media_generation_jobs.test.sql; } > supabase/tests/media_generation_jobs_proposal.generated.test.sql
 
       - name: Run PostgreSQL tests
         run: supabase test db
@@ -88,6 +88,11 @@ jobs:
         env:
           LUMINAR_DISPOSABLE_DB: "yes"
         run: node supabase/ci/seller-session.mjs
+
+      - name: Exercise media job concurrency and durable queue on isolated stack
+        env:
+          LUMINAR_DISPOSABLE_DB: "yes"
+        run: node supabase/ci/media-job-concurrency.mjs
 
       - name: Stop local Supabase stack
         if: always()

@@ -1,0 +1,141 @@
+// CI-only independent PostgreSQL connections. Never use a hosted connection.
+import assert from "node:assert/strict";
+import { execFileSync, execFile, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { promisify } from "node:util";
+
+assert.equal(process.env.GITHUB_ACTIONS,"true");
+assert.equal(process.env.LUMINAR_DISPOSABLE_DB,"yes");
+const project="luminar-platform-ci";
+assert.equal(JSON.parse(readFileSync("supabase/config.jsonc","utf8")).project_id,project);
+const env=execFileSync("supabase",["status","-o","env"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
+const api=env.split("\n").find(line=>line.startsWith("API_URL="))?.slice(8).replace(/^"|"$/g,"");
+assert.ok(["http://127.0.0.1:54321","http://localhost:54321"].includes(api),"local API required");
+const args=["exec","-i","supabase_db_"+project,"psql","-XqAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-v","VERBOSITY=verbose"];
+function fixture(sql){
+  return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
+}
+assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\ncommit;");
+
+const user="ca100000-0000-4000-8000-000000000001";
+const workspace="ca200000-0000-4000-8000-000000000001";
+const sessionA="ca300000-0000-4000-8000-000000000001";
+const sessionB="ca300000-0000-4000-8000-000000000002";
+fixture(`
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
+values ('${user}','authenticated','authenticated','media-concurrency@example.invalid','',now(),'{}','{}',now(),now(),false,false);
+insert into auth.sessions(id,user_id,created_at,updated_at) values ('${sessionA}','${user}',now(),now()),('${sessionB}','${user}',now(),now());
+insert into public.workspaces(id,created_by,name) values ('${workspace}','${user}','Media concurrency');
+insert into public.workspace_members(workspace_id,user_id,role,status) values ('${workspace}','${user}','owner','active');
+insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_code) values ('${workspace}','affiliate','active','test-plan');
+insert into public.workspace_hub_credit_accounts(workspace_id,hub_key,balance_credits) values ('${workspace}','affiliate',90);
+update public.legal_document_versions set status='published',is_current=true,published_at=now() where document_type in ('terms_of_use','privacy_notice');
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+select '${user}',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+from public.legal_document_versions d where d.status='published' and d.is_current;
+update luminar_media_internal.release_gates set enabled=true where action_key='affiliate.shopee.image.generate';
+insert into public.workspace_hub_action_prices(hub_key,action_key,version,credits_per_use,is_active) values ('affiliate','affiliate.shopee.image.generate',2,30,true);
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active) values ('affiliate','affiliate.shopee.image.generate',1,20,86400,true);
+`);
+const run=promisify(execFile);
+let sequence=0;
+const trustedSql=(query,tag)=>`begin; set local role service_role; set local "request.jwt.claims"='{"role":"service_role"}'; set local application_name='${tag}'; ${query}; commit;`;
+async function call(query,tag){
+  try{
+    const {stdout}=await run("docker",[...args,"-c",trustedSql(query,tag)],{encoding:"utf8",timeout:45000});
+    return {ok:true,value:stdout.trim()};
+  }catch(error){
+    const code=String(error.stderr??"").match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1];
+    if(!code) throw new Error("Local PostgreSQL request failed unexpectedly",{cause:error});
+    return {ok:false,code};
+  }
+}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function barrierRace(a,b){
+  // A separate transaction holds the entitlement lock until BOTH competitors
+  // are visible waiting for a lock in pg_stat_activity. Not a timing-only race.
+  const holder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
+  let output="",err="";
+  holder.stdout.on("data",chunk=>{output+=chunk;});
+  holder.stderr.on("data",chunk=>{err+=chunk;});
+  holder.stdin.on("error",()=>{});
+  const ended=new Promise((resolve,reject)=>{
+    holder.on("error",reject);
+    holder.on("exit",code=>code===0?resolve():reject(new Error("Lock holder failed: "+err)));
+  });
+  // Attach immediately to avoid an unhandled rejection before cleanup.
+  ended.catch(()=>{});
+  holder.stdin.write(`begin; set local statement_timeout='30s'; select 1 from public.workspace_hub_entitlements where workspace_id='${workspace}' and hub_key='affiliate' for update;\n\\echo barrier-ready\n`);
+  const tags=[`luminar-media-ci-${++sequence}-a`,`luminar-media-ci-${sequence}-b`];
+  let pending=[];
+  try{
+    for(let i=0;i<100 && !output.includes("barrier-ready");i++) await sleep(100);
+    assert.ok(output.includes("barrier-ready"),"lock barrier did not start");
+    pending=[call(a,tags[0]),call(b,tags[1])];
+    const both=Promise.all(pending);
+    both.catch(()=>{});
+    let blocked=false;
+    for(let i=0;i<100;i++){
+      const n=fixture(`select count(*) from pg_stat_activity where application_name in ('${tags[0]}','${tags[1]}') and wait_event_type='Lock'`);
+      if(n==="2"){blocked=true;break;}
+      await sleep(100);
+    }
+    assert.ok(blocked,"both independent transactions must reach lock contention");
+    holder.stdin.end("commit;\n");
+    await ended;
+    return await both;
+  }finally{
+    if(!holder.stdin.destroyed && !holder.stdin.writableEnded) holder.stdin.end("rollback;\n");
+    await ended.catch(()=>{});
+    await Promise.allSettled(pending);
+  }
+}
+const create=(key,session,benefit="Conexao sem fio")=>`select public.create_shopee_affiliate_media_job('${workspace}','${user}','${session}','${key}','Fone Bluetooth','${benefit}','TikTok','image',null)`;
+const claim=key=>`select public.claim_shopee_media_job('${key}',1)`;
+const read=query=>fixture(query);
+const duplicate=await barrierRace(create("parallel-duplicate",sessionA),create("parallel-duplicate",sessionB));
+assert.ok(duplicate.every(x=>x.ok));
+assert.match(duplicate[0].value,/^[a-f0-9]{64}$/);
+assert.equal(duplicate[0].value,duplicate[1].value);
+const key=duplicate[0].value;
+assert.equal(read("select count(*) from luminar_media_internal.jobs"),"1");
+assert.equal(read(`select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30");
+const conflict=await barrierRace(create("parallel-conflict",sessionA,"Benefit A"),create("parallel-conflict",sessionB,"Benefit B"));
+assert.equal(conflict.filter(x=>x.ok).length,1);
+assert.deepEqual(conflict.filter(x=>!x.ok).map(x=>x.code),["22023"]);
+const competing=await barrierRace(create("parallel-distinct-a",sessionA),create("parallel-distinct-b",sessionB));
+assert.equal(competing.filter(x=>x.ok).length,1);
+assert.deepEqual(competing.filter(x=>!x.ok).map(x=>x.code),["P0001"]);
+assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_reservations where workspace_id='${workspace}'`),"3");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='reserve'`),"3");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
+assert.equal(read(`select sum(request_count) from public.workspace_hub_action_rate_buckets where workspace_id='${workspace}'`),"3");
+console.log("Media concurrency: 3 contended pairs passed; duplicate, conflict, and competing balance.");
+
+const claims=await barrierRace(claim(key),claim(key));
+assert.ok(claims.every(x=>x.ok));
+const granted=claims.filter(x=>x.value);
+assert.equal(granted.length,1);
+const payload=JSON.parse(granted[0].value);
+assert.equal(payload.jobKey,key);
+assert.equal(payload.revision,2);
+assert.match(payload.claimToken,/^[a-f0-9-]{36}$/);
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${key}'`),"dispatching");
+const early=await call(`select public.expire_shopee_media_claim('${key}',2)`,"luminar-media-ci-early");
+assert.deepEqual(early,{ok:true,value:"f"});
+fixture(`update luminar_media_internal.jobs set claim_expires_at=clock_timestamp()-interval '1 second' where job_key='${key}'`);
+const expired=await call(`select public.expire_shopee_media_claim('${key}',2)`,"luminar-media-ci-expiry");
+assert.deepEqual(expired,{ok:true,value:"t"});
+assert.deepEqual(await call(claim(key),"luminar-media-ci-no-retry"),{ok:true,value:""});
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${key}'`),"reconciliation_required");
+const other=conflict.find(x=>x.ok).value;
+fixture("update luminar_media_internal.release_gates set enabled=false;");
+assert.deepEqual(await call(claim(other),"luminar-media-ci-gate"),{ok:true,value:""});
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${other}'`),"release_pending");
+const list=await call("select count(*) from public.list_ready_shopee_media_jobs(10)","luminar-media-ci-list");
+assert.deepEqual(list,{ok:true,value:"1"});
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
+console.log("Media queue: 2 concurrent claims, one granted; expiry holds credits, gate closure blocks dispatch.");
+// The workflow always discards the entire stack; no live tables, APIs or providers.

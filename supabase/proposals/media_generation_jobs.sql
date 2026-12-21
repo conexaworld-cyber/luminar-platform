@@ -16,6 +16,7 @@ create table luminar_media_internal.jobs (
   fingerprint text not null check (fingerprint ~ '^[a-f0-9]{64}$'),
   workspace_id uuid not null,
   user_id uuid not null,
+  session_id uuid not null,
   request_key text not null check (request_key ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$'),
   product_name text not null check (pg_catalog.char_length(product_name) between 1 and 100),
   benefit text not null check (pg_catalog.char_length(benefit) between 1 and 240),
@@ -24,12 +25,20 @@ create table luminar_media_internal.jobs (
   price_version integer not null,
   price_credits bigint not null check (price_credits > 0),
   reservation_id uuid not null unique references public.workspace_hub_credit_reservations(id) on delete restrict,
-  status text not null default 'reserved' check (status = 'reserved'),
-  revision integer not null default 1 check (revision = 1),
+  status text not null default 'reserved' check (status in ('reserved','dispatching','reconciliation_required','release_pending')),
+  revision integer not null default 1 check (revision between 1 and 3),
+  claim_token uuid unique,
+  claim_expires_at timestamptz,
+  release_outcome text check (release_outcome is null or release_outcome='cancelled'),
+  check ((status='reserved' and revision=1 and claim_token is null and claim_expires_at is null and release_outcome is null)
+    or (status='dispatching' and revision=2 and claim_token is not null and claim_expires_at is not null and release_outcome is null)
+    or (status='reconciliation_required' and revision=3 and claim_token is not null and claim_expires_at is not null and release_outcome is null)
+    or (status='release_pending' and revision=2 and claim_token is null and claim_expires_at is null and release_outcome is not null and release_outcome='cancelled')),
   created_at timestamptz not null default pg_catalog.now(),
   unique (workspace_id,user_id,request_key),
   foreign key (workspace_id,user_id) references public.workspace_members(workspace_id,user_id) on delete restrict
 );
+create index media_jobs_ready_idx on luminar_media_internal.jobs(created_at,job_key) where status='reserved';
 alter table luminar_media_internal.release_gates enable row level security;
 alter table luminar_media_internal.jobs enable row level security;
 revoke all on all tables in schema luminar_media_internal from public, anon, authenticated, service_role;
@@ -136,8 +145,8 @@ begin
     values(p_workspace,'affiliate',v_price.credits_per_use,'media:'||v_key,p_actor) returning id into v_reservation;
   insert into public.workspace_hub_credit_ledger(workspace_id,hub_key,entry_type,amount_credits,reservation_id,idempotency_key)
     values(p_workspace,'affiliate','reserve',v_price.credits_per_use,v_reservation,'reserve:'||v_reservation::text);
-  insert into luminar_media_internal.jobs(job_key,fingerprint,workspace_id,user_id,request_key,product_name,benefit,channel,action_key,price_version,price_credits,reservation_id)
-    values(v_key,v_fingerprint,p_workspace,p_actor,p_request,p_product,p_benefit,p_channel,v_action,v_price.version,v_price.credits_per_use,v_reservation);
+  insert into luminar_media_internal.jobs(job_key,fingerprint,workspace_id,user_id,session_id,request_key,product_name,benefit,channel,action_key,price_version,price_credits,reservation_id)
+    values(v_key,v_fingerprint,p_workspace,p_actor,p_session,p_request,p_product,p_benefit,p_channel,v_action,v_price.version,v_price.credits_per_use,v_reservation);
   return v_key;
 end;
 $$;

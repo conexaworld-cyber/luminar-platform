@@ -97,5 +97,32 @@ update public.workspace_members set role='analyst' where workspace_id='f2000000-
 set local role service_role;
 select extensions.throws_ok($q$select public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','f3000000-0000-4000-8000-000000000002','media-test-004','Fone Bluetooth','Conexão sem fio','TikTok','image',null)$q$,'42501','Media access denied','analyst cannot create job');
 reset role;
+
+-- Queue is the existing reserved row. No direct worker capability for browser.
+select extensions.ok(not has_function_privilege('authenticated','public.claim_shopee_media_job(text,integer)','EXECUTE')
+ and not has_function_privilege('anon','public.list_ready_shopee_media_jobs(integer)','EXECUTE')
+ and not has_function_privilege('authenticated','public.expire_shopee_media_claim(text,integer)','EXECUTE')
+ and has_function_privilege('service_role','public.claim_shopee_media_job(text,integer)','EXECUTE'),'queue and expiry trusted only');
+select extensions.ok((select session_id='f3000000-0000-4000-8000-000000000001' from luminar_media_internal.jobs where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'original session bound to reserved job');
+select set_config('luminar.test.other_media_key',(select job_key from luminar_media_internal.jobs where workspace_id='f2000000-0000-4000-8000-000000000002'),true);
+set local role service_role;
+select extensions.throws_ok($q$select * from public.list_ready_shopee_media_jobs(101)$q$,'22023','Invalid batch size','bounded queue scan');
+select extensions.is((select count(*)::integer from public.list_ready_shopee_media_jobs(10)),2,'reserved rows discoverable by worker');
+select extensions.ok((public.claim_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',1)->>'claimToken') is not null,'first claim issues durable token');
+select extensions.ok(public.claim_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',1) is null,'same revision cannot claim twice');
+select extensions.is(public.expire_shopee_media_claim('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2),false,'fresh claims cannot expire prematurely');
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.other_media_key'),1) is null,'revoked actor cannot dispatch');
+reset role;
+select extensions.is((select status from luminar_media_internal.jobs where job_key=current_setting('luminar.test.other_media_key')),'release_pending','revoked role requires job-bound release');
+update luminar_media_internal.jobs set claim_expires_at=clock_timestamp()-interval '1 second' where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9';
+set local role service_role;
+select extensions.is(public.expire_shopee_media_claim('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2),true,'expired lease requires reconciliation');
+select extensions.is(public.expire_shopee_media_claim('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2),false,'expiry is idempotent');
+select extensions.ok(public.claim_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',1) is null,'expired claim cannot dispatch again');
+select extensions.is((select count(*)::integer from public.list_ready_shopee_media_jobs(10)),0,'uncertain and release-pending jobs absent from queue');
+reset role;
+select extensions.is((select status from luminar_media_internal.jobs where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'reconciliation_required','unknown dispatch durable state');
+select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),30::bigint,'unknown result holds reservation');
+
 select * from extensions.finish();
 rollback;
