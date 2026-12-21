@@ -640,6 +640,44 @@ describe("single-owner hosted Shopee pilot", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     } finally { vi.unstubAllGlobals(); }
   });
+  it("supplements a short official page once, preserves official metadata, and never caches partner data",async()=>{
+    setup();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","true");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED_HOST","catalog.example.com");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_URL","https://catalog.example.com/search");
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","secondary-key");
+    const official={itemId:"501",shopId:"777",productName:"Teclado oficial",productLink:"",imageUrl:"",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20};
+    const duplicate={shopId:"777",itemId:"501",title:"Teclado duplicado",shopName:"Loja",priceMin:10,priceMax:10,currency:"BRL"};
+    const extra={...duplicate,itemId:"502",title:"Teclado novo"};
+    const fetch=vi.fn(async()=>new Response(JSON.stringify({page:1,products:[duplicate,extra,extra]})));
+    vi.stubGlobal("fetch",fetch);
+    try {
+      mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[official],pageInfo:{page:1,limit:50,hasNextPage:true}}});
+      const mixed=await searchShopeeGarimpo({keyword:"teclado"});
+      expect(mixed).toMatchObject({status:"success",hasNextPage:true,products:[
+        {itemId:"501",productName:"Teclado oficial",normalizedOffer:{source:{channel:"official_api"}}},
+        {itemId:"502",productName:"Teclado novo",normalizedOffer:{source:{channel:"approved_partner_api"}}}
+      ]});
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(mocks.rpc).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(mocks.adminRpc.mock.calls)).not.toContain("Teclado novo");
+      // Reuse official cache; a failed secondary never replaces a good result.
+      fetch.mockRejectedValueOnce(new Error("partner offline"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"success",cacheStatus:"saved",products:[{itemId:"501"}]});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledOnce();
+      mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[official],pageInfo:{page:2,limit:50,hasNextPage:true}}});
+      expect(await searchShopeeGarimpo({keyword:"teclado",page:2,pageSize:50})).toMatchObject({status:"success",page:2});
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {vi.unstubAllGlobals();}
+  });
+  it("retries a temporary primary transport failure once with quota and preserves the result",async()=>{
+    setup();
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",503,"http"))
+      .mockResolvedValueOnce({productOfferV2:{nodes:[],pageInfo:{page:1,limit:50,hasNextPage:false}}});
+    expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"success"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
   it("loads a full featured page with quota, no keyword or global referral link", async()=>{
     setup();
     const nodes = Array.from({length:50},(_,i)=>({itemId:String(i+1),shopId:"777",productName:"Oferta " + i,productLink:"",offerLink:"https://s.shopee.com.br/test123",imageUrl:"",shopName:"Loja",priceMin:"30",priceMax:"30",sales:20}));

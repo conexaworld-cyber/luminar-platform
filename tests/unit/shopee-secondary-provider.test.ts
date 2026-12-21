@@ -55,6 +55,17 @@ describe("secondary catalog contract",()=>{
     expect(result?.[0]).toMatchObject({source:{operation:"lomadeeProductSearch"},product:{productUrl:"https://shopee.com.br/product/23/456"},pricing:{min:{value:80.99},max:{value:100}},attribution:{affiliateUrl:null}});
     expect(fetch).toHaveBeenCalledWith(new URL("https://api.lomadee.com.br/affiliate/products?search=teclado&page=1&limit=50&organizationIds="+org+"&isAvailable=true"),expect.objectContaining({method:"GET",redirect:"error",headers:{"x-api-key":"partner-test-key",Accept:"application/json"}}));
   });
+  it("supports unfiltered Lomadee highlights and skips malformed rows without accepting other brands",async()=>{
+    configure();
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_PROVIDER","lomadee");
+    const org="f2000000-0000-4000-8000-000000000001";
+    vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_ORGANIZATION_ID",org);
+    const valid={organizationId:org,available:true,name:"Ventilador de mesa",url:"https://shopee.com.br/product/1/2"};
+    const fetch=vi.fn(async()=>new Response(JSON.stringify({data:[null,valid,{...valid,organizationId:"other"},{...valid,url:"https://shopee.com.br.evil.example/product/1/2"}]})));
+    vi.stubGlobal("fetch",fetch);
+    expect(await fetchSecondaryShopeeOffers(null,50)).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledWith(new URL("https://api.lomadee.com.br/affiliate/products?page=1&limit=50&organizationIds="+org+"&isAvailable=true"),expect.objectContaining({method:"GET"}));
+  });
   it("rejects malformed or over-limit payloads",async()=>{
     configure();
     vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({page:1,products:[{...item,commission:10}]}))));

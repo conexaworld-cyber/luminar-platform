@@ -12,12 +12,13 @@ const product = z.object({
   priceMax:z.number().nonnegative().nullable(), currency:z.literal("BRL")
 }).strict().refine(p => p.priceMin === null || p.priceMax === null || p.priceMax >= p.priceMin);
 const envelope = z.object({page:z.literal(1), products:z.array(product).max(50)}).strict();
-const lomadeeEnvelope = z.object({data:z.array(z.object({
+const lomadeeProduct = z.object({
   organizationId:z.string(), available:z.boolean(), name:z.string().trim().min(1).max(1000),
   url:z.string().max(2048), options:z.array(z.object({
     available:z.boolean(), pricing:z.array(z.object({price:z.number().int().nonnegative()})).max(50)
   })).max(100).optional()
-})).max(50)});
+});
+const lomadeeEnvelope = z.object({data:z.array(z.unknown()).max(50)});
 
 // Extract only genuine marketplace identities from direct Shopee Brasil product URLs.
 // Never resolve affiliate shortlinks or guess shop/item identifiers from partner IDs.
@@ -63,7 +64,7 @@ export function isShopeeSecondaryConfigured(): boolean {
 }
 
 async function boundedJson(response: Response): Promise<unknown> {
-  const max = 256 * 1024;
+  const max = 1024 * 1024; // 50 offers may include detailed descriptions/options.
   if (Number(response.headers.get("content-length")) > max || !response.body) return null;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -80,14 +81,15 @@ async function boundedJson(response: Response): Promise<unknown> {
   } finally { reader.releaseLock(); }
 }
 
-export async function fetchSecondaryShopeeOffers(keyword: string, limit: 10 | 50): Promise<NormalizedAffiliateOffer[] | null> {
+export async function fetchSecondaryShopeeOffers(keyword: string | null, limit: 10 | 50): Promise<NormalizedAffiliateOffer[] | null> {
   const settings = config();
-  if (!settings || !keyword.trim() || keyword.length > 120) return null;
+  if (!settings || (keyword !== null && (!keyword.trim() || keyword.length > 120)) ||
+      (keyword === null && settings.mode !== "lomadee")) return null;
   try {
     let response: Response;
     if (settings.mode === "lomadee") {
       const url = new URL(settings.url);
-      url.search = new URLSearchParams({search:keyword,page:"1",limit:String(limit),organizationIds:settings.organizationId,isAvailable:"true"}).toString();
+      url.search = new URLSearchParams({...(keyword !== null ? {search:keyword} : {}),page:"1",limit:String(limit),organizationIds:settings.organizationId,isAvailable:"true"}).toString();
       response = await fetch(url,{method:"GET",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(7000),
         headers:{"x-api-key":settings.apiKey,"Accept":"application/json"}});
     } else {
@@ -103,7 +105,10 @@ export async function fetchSecondaryShopeeOffers(keyword: string, limit: 10 | 50
     if (settings.mode === "lomadee") {
       const parsed = lomadeeEnvelope.safeParse(payload);
       if (!parsed.success || parsed.data.data.length > limit) return null;
-      products = parsed.data.data.flatMap(item => {
+      products = parsed.data.data.flatMap(row => {
+        const parsedItem = lomadeeProduct.safeParse(row);
+        if (!parsedItem.success) return [];
+        const item = parsedItem.data;
         if (!item.available || item.organizationId !== settings.organizationId) return [];
         const id = shopeeIdentityFromUrl(item.url);
         if (!id) return [];
@@ -123,7 +128,7 @@ export async function fetchSecondaryShopeeOffers(keyword: string, limit: 10 | 50
     });
     for (const p of products) {
       const id = shopeeProductIdentitySchema.safeParse({shopId:p.shopId,itemId:p.itemId});
-      if (!id.success || !isRelevantShopeeOffer(keyword,p.title,p.shopName ?? "")) continue;
+      if (!id.success || (keyword !== null && !isRelevantShopeeOffer(keyword,p.title,p.shopName ?? ""))) continue;
       const key = p.shopId + ":" + p.itemId;
       if (seen.has(key)) continue;
       seen.add(key);

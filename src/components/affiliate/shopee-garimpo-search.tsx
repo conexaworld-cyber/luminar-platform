@@ -3,6 +3,7 @@
 import { blankCriteria, formatGarimpoCurrency, matchesOffer, parseCriteria, simulate, type Criteria } from "@/lib/affiliate/garimpo-analysis";
 import { FormEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { uniqueCatalogPage } from "@/lib/affiliate/shopee-catalog-merge";
 import { COMPARE_LIMIT, FAVORITE_LIMIT, hasOffer, offerKey, studioHref, studioProductName, toggleOffer } from "@/lib/affiliate/garimpo-selection";
 import { Bookmark, Columns3, PenLine, Search, LoaderCircle, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -46,6 +47,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   const [isPending, startTransition] = useTransition();
 
   const results = useRef<HTMLDivElement>(null);
+  const shownIdentities = useRef(new Map<number, Set<string>>());
   // Cache only internal preview pages. Workspace access is always revalidated.
   const pages = useRef(new Map<number, {
     at: number; result: Extract<ShopeeGarimpoSearchResult, {status:"success"}>;
@@ -57,6 +59,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   const [onlyGoals, setOnlyGoals] = useState(false);
   const [favorites, setFavorites] = useState<Product[]>([]);
   const [comparison, setComparison] = useState<Product[]>([]);
+  const primary = products.find(p => p.normalizedOffer.source.channel === "official_api");
+  const partnerCount = products.filter(p => p.normalizedOffer.source.channel === "approved_partner_api").length;
   const analysis = parseCriteria(criteria);
   const scenario = analysis.scenario;
   function field(key: keyof Criteria) {
@@ -85,6 +89,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
     const favorite = hasOffer(favorites, product);
     const compared = hasOffer(comparison, product);
     const identity = favoriteIdentitySchema.safeParse({shopId: product.normalizedOffer.shop.externalId, itemId: product.itemId});
+    const isOfficial = product.normalizedOffer.source.channel === "official_api";
     const saved = identity.success && accountFavorites?.rows.some(row => row.shop_id === identity.data.shopId && row.item_id === identity.data.itemId);
     const key = offerKey(product);
     const linkIdentity = shopeeProductIdentitySchema.safeParse({shopId:product.normalizedOffer.shop.externalId,itemId:product.itemId});
@@ -97,7 +102,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
         className={button + (favorite ? active : inactive)} onClick={() => setFavorites(items => toggleOffer(items, product, FAVORITE_LIMIT))}>
         <Bookmark size={15} fill={favorite ? "currentColor" : "none"} aria-hidden="true" />{favorite ? "Favoritado" : "Favoritar"}
       </button>}
-      {!compact && accountFavorites && identity.success && <button type="button" aria-pressed={!!saved}
+      {!compact && isOfficial && accountFavorites && identity.success && <button type="button" aria-pressed={!!saved}
         aria-label={(saved ? "Remover da conta " : "Salvar na conta ") + product.productName}
         disabled={savingAccount || (!saved && accountFavorites.rows.length >= FAVORITE_LIMIT)}
         className={button + (saved ? active : inactive)}
@@ -114,7 +119,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
         className={button + (compared ? active : inactive)} onClick={() => setComparison(items => toggleOffer(items, product, COMPARE_LIMIT))}>
         <Columns3 size={15} aria-hidden="true" />{compared ? "Selecionado" : "Comparar"}
       </button>
-      {!compact && !preview && linkWorkspaceId && linkIdentity.success && <ShopeeLinkButton key={linkWorkspaceId + ":" + key} workspaceId={linkWorkspaceId} {...linkIdentity.data} />}
+      {!compact && isOfficial && !preview && linkWorkspaceId && linkIdentity.success && <ShopeeLinkButton key={linkWorkspaceId + ":" + key} workspaceId={linkWorkspaceId} {...linkIdentity.data} />}
       {studioProductName(product.productName) && <Link href={studioHref(product.productName)} prefetch={false}
         className={button + " border-violet-200 bg-white text-violet-700 hover:bg-violet-50"} aria-label={"Enviar " + product.productName + " ao Estúdio"}>
         <PenLine size={15} aria-hidden="true" /> Estúdio
@@ -139,6 +144,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       setSearchSort(1);
       setSearched(false);
       pages.current.clear();
+      shownIdentities.current.clear();
+      setCacheStatus(undefined);
     }
     startTransition(async () => {
       let result: ShopeeGarimpoSearchResult;
@@ -173,7 +180,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       setSearched(true);
       setSubmitted(normalized);
       setCacheStatus(result.cacheStatus);
-      setProducts(result.products);
+      setProducts(uniqueCatalogPage(shownIdentities.current,result.page,result.products));
       setLinkWorkspaceId(result.linkWorkspaceId ?? null);
       setPage(result.page);
       if (result.previewPageSize !== undefined) setPreviewPageSize(result.previewPageSize);
@@ -352,7 +359,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
             <h3 className="min-w-0 text-sm font-semibold text-neutral-800 [overflow-wrap:anywhere]"><span aria-live="polite">{visible.length} de {products.length} {submitted ? "ofertas para “" + submitted + "”" : "produtos em destaque"}</span></h3>
             <span className="text-xs text-neutral-500">Página {page} · Até {preview ? previewPageSize : pageSize} ofertas</span>
           </div>
-          <p className="mb-3 text-xs text-neutral-500">{products[0].normalizedOffer.source.channel === "approved_partner_api" ? "Consulta ao catálogo:" : "Última atualização:"} {new Date(products[0].normalizedOffer.fetchedAt).toLocaleString("pt-BR")} · {products[0].normalizedOffer.source.channel === "approved_partner_api" ? "Catálogo parceiro; confira preço e disponibilidade. Comissão, vendas e links não disponíveis nesta consulta" : cacheStatus === "stale" ? "Ofertas salvas; Shopee temporariamente indisponível. Confira preço e disponibilidade." : cacheStatus === "saved" ? "Ofertas salvas" : "Dados da Shopee"} · Valores em reais (API brasileira)</p>
+          {primary && <p className="mb-2 text-xs text-neutral-500">Última atualização: {new Date(primary.normalizedOffer.fetchedAt).toLocaleString("pt-BR")} · {cacheStatus === "stale" ? "Ofertas salvas; Shopee temporariamente indisponível. Confira preço e disponibilidade." : cacheStatus === "saved" ? "Ofertas salvas" : "Dados da Shopee"} · Valores em reais (API brasileira)</p>}
+          {partnerCount > 0 && <p role="status" className="mb-3 text-xs text-neutral-600">{primary ? "Catálogo complementado" : "Catálogo alternativo"} · {partnerCount} {partnerCount === 1 ? "oferta parceira" : "ofertas parceiras"}. Confira preço e disponibilidade; comissão, vendas e links de afiliado não informados. A data de cada consulta aparece na oferta.</p>}
           <details className="mb-4 rounded-xl border border-neutral-200">
             <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-violet-600">Filtros da página</summary>
             <div className="flex items-center justify-end gap-3 px-4">
@@ -404,7 +412,8 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
                     className="size-24 shrink-0 rounded-xl bg-neutral-50 object-contain" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="mb-1 text-xs font-medium text-violet-700">{product.normalizedOffer.shop.name}</p>
+                  <p className="mb-1 text-xs font-medium text-violet-700">{product.normalizedOffer.shop.name || (product.normalizedOffer.source.channel === "approved_partner_api" ? "Catálogo parceiro" : "Loja não informada")}</p>
+                  {product.normalizedOffer.source.channel === "approved_partner_api" && <p className="mb-1 text-xs text-neutral-600">{product.normalizedOffer.source.operation === "lomadeeProductSearch" ? "Lomadee" : "Fonte parceira"} · {new Date(product.normalizedOffer.fetchedAt).toLocaleString("pt-BR")}</p>}
                   <h4 className="text-sm font-semibold leading-5 text-neutral-900 [overflow-wrap:anywhere]">{product.productName}</h4>
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2 text-xs text-neutral-600 tabular-nums">
                     {product.priceMin && <span>Preço <strong className="block text-base text-neutral-900">{formatGarimpoCurrency(product.priceMin)}{product.priceMax && product.priceMax !== product.priceMin ? " – " + formatGarimpoCurrency(product.priceMax) : ""}</strong></span>}
