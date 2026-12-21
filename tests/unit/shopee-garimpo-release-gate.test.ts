@@ -639,7 +639,7 @@ describe("single-owner hosted Shopee pilot", () => {
     setup();
     mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
       .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10030,"graphql"));
-    expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50})).toMatchObject({status:"error"});
+    expect(await searchShopeeGarimpo({keyword:"caixa de som",page:2,pageSize:50})).toMatchObject({status:"error",retrySmallerPage:true});
     expect(await searchShopeeGarimpo({keyword:"caixa de som"})).toMatchObject({status:"error"});
     expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
     expect(mocks.rpc).toHaveBeenCalledTimes(2);

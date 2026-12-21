@@ -28,10 +28,11 @@ export function isRelevantShopeeOffer(keyword: string, productName: string, shop
         /\b(livros?|livraria|sebo)\b/.test(shop)) return false;
   }
   if (query.length === 1 && equivalent(query[0], "ventilador")) {
-    if (/\b(motor|radiador|automotivo|automotiva|resistencia|helice|chicote|rele|compressor)\b/.test(name) ||
+    if (/\b(motor|radiador|automotivo|automotiva|resistencia|helice|chicote|rele|compressor|cilios|lash|lashes)\b/.test(name) ||
         /\b(auto pecas|autopecas|acessorios automotivos)\b/.test(shop)) return false;
   }
   if (query.length === 2 && query[0] === "caixa" && query[1] === "som") {
+    if (/^(adaptador|receptor|transmissor|cabo|suporte|capa|case|placa)\b/.test(name)) return false;
     if (/\b(cabo|suporte|capa|case|reparo|peca|placa)\b/.test(name) && !/\b(bluetooth|portatil|amplificada|ativa)\b/.test(name)) return false;
   }
   return true;

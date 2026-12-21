@@ -1,5 +1,10 @@
 # Luminar Platform
 
+### 2026-12-21 — Evidência real e recuperação de paginação
+
+- Head `7d1073b17bcadb961fd0c3f7ebf69fe23e2cedc8`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50833817587) aprovado; [preview READY](https://vercel.com/conexa-ia/luminar-platform-app/ERitdNp4b7x5CymgzyybiqikZQj3). Teste autenticado: 50 destaques, ventilador retornou 10 por vendas (uma oferta de cílios indevida), caixa de som retornou 47 em página de até 50 por vendas (um adaptador indevido). Página 2 de caixa de som falhou; log Vercel confirmou GraphQL código 10000, sort 2, página 2, limite 50. A API continua instável; não declarar validação integral.
+- Ajuste adicional: filtro exclui extensões de cílios para a busca genérica ventilador e adaptadores/receptores/transmissores de áudio para a busca genérica caixa de som, preservando buscas explícitas de acessórios. Quando página posterior de 50 falha especificamente com 10000, interface oferece reiniciar na página 1 com 10 e a mesma ordenação; nunca muda a página silenciosamente nem ignora quotas. Validar novo CI e recuperação real no preview. Sem merge, produção ou mudança de banco.
+
 ### 2026-12-21 — Garimpo: resiliência de consulta e cache
 
 - Validação real no preview do head `112addc55ae387ba8c51cc603701c05d7b95be79`: login confirmado, 50 destaques na página 1 e 50 na página 2, sem títulos idênticos entre as páginas; "teclado" retornou 50 ofertas. "ventilador" e "caixa de som" falharam com a mensagem específica de GraphQL 10000 mesmo após a tentativa com 10. Logs registraram stage graphql e pageSize 10; o regex de código estava incorreto.

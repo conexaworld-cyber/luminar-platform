@@ -7,9 +7,12 @@ describe("Shopee search relevance",()=>{
     ["teclados","Teclado para computador","Loja",true],
     ["ventilador","Motor Ventilador Ar Interno Ka Se 2015 a 2018","Auto Peças Painel",false],
     ["ventilador","Ventilador de mesa 40 cm","Loja",true],
+    ["ventilador","Cílios Fácil Ventilador Extensões Volume Pré-Fabricado","Loja",false],
     ["ventilador","Ventiladores de coluna","Loja",true],
     ["motor ventilador","Motor ventilador 40cm","Loja",true],
     ["caixa de som","Caixa de som bluetooth","Loja",true],
+    ["caixa de som","Adaptador Bluetooth USB Receptor de Áudio para Caixa de Som","Loja",false],
+    ["adaptador caixa de som","Adaptador Bluetooth USB para Caixa de Som","Loja",true],
     ["caixa de som","Caixa organizadora","Loja",false],
     ["cadeira de escritorio","Cadeira de Escritório ergonômica","Loja",true],
     ["teclado","Mouse gamer","Loja",false]

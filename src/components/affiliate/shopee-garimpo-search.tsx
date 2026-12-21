@@ -41,6 +41,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   const [hasNextPage, setHasNextPage] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
+  const [retrySmallerPage, setRetrySmallerPage] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const results = useRef<HTMLDivElement>(null);
@@ -121,9 +122,10 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
   }
 
   const loadPage = useCallback((nextPage: number, normalized: string, fresh: boolean,
-    previousSize?: 50 | 10, previousPreviewSize?: 1 | 12, previousSort?: 1 | 2) => {
+    previousSize?: 50 | 10, previousPreviewSize?: 1 | 12, previousSort?: 1 | 2, restartSmaller = false) => {
     initialLoaded.current = true;
     setError("");
+    setRetrySmallerPage(false);
     if (fresh) {
       // Clear the old query immediately. A failed new search must never show the
       // previous product under the new input (or offer a stale affiliate link).
@@ -148,7 +150,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
             ? await previewShopeeOffers({keyword:normalized,page:nextPage,...(!fresh ? {pageSize:previousPreviewSize} : {})})
             : await searchShopeeGarimpo({
                 ...(normalized ? {keyword:normalized} : {featured:true}),
-                page:nextPage, ...(!fresh ? {pageSize:previousSize, ...(normalized ? {searchSort:previousSort} : {})} : {})
+                page:nextPage, ...(!fresh || restartSmaller ? {pageSize:previousSize, ...(normalized ? {searchSort:previousSort} : {})} : {})
               });
           if (preview && result.status === "success") {
             if (pages.current.size >= 5) {
@@ -164,6 +166,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       }
       if (result.status === "error") {
         setError(fresh ? result.message : "Não foi possível carregar a página " + nextPage + ". " + result.message);
+        setRetrySmallerPage(result.retrySmallerPage === true);
         return;
       }
       setSearched(true);
@@ -335,6 +338,7 @@ export function ShopeeGarimpoSearch({ released, preview = false, pilot = false, 
       {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
       {!searched && !error && !preview && <div role="status" className="mt-5 rounded-xl bg-neutral-50 p-5 text-sm text-neutral-600">Carregando produtos {submitted ? "da busca" : "em destaque"}…</div>}
+      {!preview && error && retrySmallerPage && <button type="button" disabled={isPending} onClick={() => loadPage(1, submitted, true, 10, undefined, searchSort, true)} className="mt-3 min-h-11 rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-700">Reiniciar na página 1 com 10 ofertas</button>}
       {error && !searched && <button type="button" disabled={isPending} onClick={() => loadPage(1, submitted, true)} className="mt-3 min-h-11 rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-700">Tentar novamente</button>}
       {searched && !isPending && products.length === 0 && (
         <p className="mt-5 rounded-xl bg-neutral-50 px-4 py-5 text-sm text-neutral-600">{submitted ? "Nenhuma oferta relevante nesta página. " : "Nenhum destaque nesta página. "}{hasNextPage ? "Avance para a próxima página ou refine a pesquisa." : "Tente outro termo de pesquisa."}</p>

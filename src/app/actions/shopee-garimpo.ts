@@ -61,7 +61,7 @@ type ProductResult = {
 
 export type ShopeeGarimpoSearchResult =
   | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; pageSize?: 50 | 10; searchSort?: 1 | 2; linkWorkspaceId?: string }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; retrySmallerPage?: true };
 
 async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
   | { status: "ready"; workspaceId: string; userId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
@@ -234,7 +234,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       console.warn("Shopee Garimpo query failed", {stage:error.stage,code: /^\d{3,6}$/.test(String(error.code)) ? String(error.code) : undefined, pageSize, searchSort, page});
       if (error.stage === "configuration") return {status:"error",message:"A conexão oficial da Shopee ainda não está configurada no servidor."};
       if (String(error.code) === "10030" || error.code === 429) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
-      if (isInternalError(error)) return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes."};
+      if (isInternalError(error)) return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes.",...(pageSize === 50 && page > 1 ? { retrySmallerPage: true as const } : {})};
     }
     return { status: "error", message: "A Shopee não conseguiu concluir a busca agora. Tente novamente em instantes." };
   }
