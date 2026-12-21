@@ -26,6 +26,7 @@ export function isRelevantShopeeOffer(keyword: string, productName: string, shop
   if (query.length === 1 && equivalent(query[0], "teclado")) {
     if (/\b(livros?|cordel|casamento|poesia|romance|contos?|chaveiros?|clicker|brinquedo)\b/.test(name) ||
         /^(?:\d+\s+)?(?:tablet|notebook|laptop|computador)\b/.test(name) ||
+        /^(?:kit\s+(?:de\s+)?)?(?:escovas?|aspirador(?:es)?|adaptador(?:es)?|hub|cabo|suporte|capa|pelicula|limpador(?:es)?)\b/.test(name) ||
         /\b(livros?|livraria|sebo)\b/.test(shop)) return false;
   }
   if (query.length === 1 && equivalent(query[0], "ventilador")) {

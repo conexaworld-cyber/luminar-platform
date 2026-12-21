@@ -210,11 +210,11 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   }
   const initialKey = cacheKey(pageSize, searchSort, fresh);
   const cached = getGarimpoPage(initialKey);
-  if (cached) return supplement({ ...cached, cacheStatus:"saved", linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined });
+  if (cached) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined });
 
   const saved = ownerPilot ? await readPersistentGarimpoPage(initialKey) : null;
   function savedResult(value: PersistentGarimpoPage, stale: boolean): SuccessfulPage {
-    return {status:"success", products:formatNormalizedProducts(value.offers), page:value.page,
+    return {status:"success", products:formatNormalizedProducts(value.offers.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.product.title ?? "",p.shop.name ?? ""))), page:value.page,
       pageSize:value.pageSize, searchSort:value.searchSort, hasNextPage:value.hasNextPage,
       cacheStatus:stale ? "stale" : "saved", linkWorkspaceId:access.status === "ready" ? access.workspaceId : undefined};
   }

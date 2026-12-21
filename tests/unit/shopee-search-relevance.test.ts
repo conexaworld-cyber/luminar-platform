@@ -21,6 +21,12 @@ describe("Shopee search relevance",()=>{
     ["adaptador caixa de som","Adaptador Bluetooth USB para Caixa de Som","Loja",true],
     ["caixa de som","Caixa organizadora","Loja",false],
     ["cadeira de escritorio","Cadeira de Escritório ergonômica","Loja",true],
+    ["teclado","Kit De Escova De Limpeza De Teclado 8 Em 1","Loja",false],
+    ["teclado","Adaptador USB tipo C para mouses e teclados","Loja",false],
+    ["teclado","Aspirador de Pó Portátil para carro e teclado","Loja",false],
+    ["teclado","Hub Cabo USB 3.0 para notebook e teclado","Loja",false],
+    ["teclado","Kit Teclado Mouse Gamer RGB Hub USB","Loja",true],
+    ["escova teclado","Escova de limpeza de teclado","Loja",true],
     ["teclado","Mouse gamer","Loja",false]
   ] as const)("checks %s / %s", (keyword,name,shop,expected)=>{
     expect(isRelevantShopeeOffer(keyword,name,shop)).toBe(expected);
