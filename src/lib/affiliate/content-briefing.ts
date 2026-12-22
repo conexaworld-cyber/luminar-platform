@@ -23,6 +23,24 @@ export function staticSteps(format: "image" | "caption", benefit: string) {
   ];
 }
 
+// Editorial directions only: no provider call, generated asset or verified product claim.
+const productionDirections: Record<ContentFormat, readonly string[]> = {
+  video: [
+    "Produza um vídeo vertical 9:16 com exatamente 8 segundos.",
+    "Use enquadramento que mantenha o produto reconhecível e iluminação que preserve sua aparência.",
+    "Distribua o gancho, a demonstração e a chamada para ação pelos intervalos da estrutura acima."
+  ],
+  image: [
+    "Produza uma imagem estática com o produto como foco, composição limpa e espaço para uma mensagem curta.",
+    "Preserve a aparência do produto; confira o recorte no canal escolhido antes de publicar."
+  ],
+  caption: [
+    "Escreva uma legenda curta, natural e adequada ao canal escolhido.",
+    "Abra com o produto, destaque somente o benefício confirmado e termine com uma chamada para ação.",
+    "Identifique a divulgação como afiliado, sem criar ou simular links."
+  ]
+};
+
 export function makeContentBriefing(input: { productName: string; benefit: string; format: ContentFormat; channel: ContentChannel }) {
   const productName = input.productName.trim();
   const benefit = input.benefit.trim();
@@ -40,6 +58,12 @@ export function makeContentBriefing(input: { productName: string; benefit: strin
     "",
     "ESTRUTURA SUGERIDA",
     ...steps,
+    "",
+    "INSTRUÇÃO DE PRODUÇÃO",
+    ...productionDirections[input.format],
+    benefit ? "Use o benefício informado somente se estiver confirmado." : "Não invente benefícios; confirme o diferencial antes de produzir.",
+    "Use apenas informações verificadas. Não invente preços, descontos, avaliações, vendas, resultados ou características.",
+    "Use materiais autorizados; não invente links de afiliado nem compartilhe atribuição.",
     "",
     "ANTES DE PUBLICAR",
     "- Confira as informações do produto e use somente materiais que você tem autorização para divulgar.",
