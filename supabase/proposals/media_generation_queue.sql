@@ -186,3 +186,67 @@ create function public.claim_shopee_account_video_job(p_user uuid,p_key text,p_r
 returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.claim_account_video_job($1,$2,$3); $$;
 revoke all on function public.claim_shopee_account_video_job(uuid,text,integer) from public,anon,authenticated,service_role;
 grant execute on function public.claim_shopee_account_video_job(uuid,text,integer) to service_role;
+
+-- Durable event source: the same reserved job row committed with its wallet
+-- reservation is the outbox. No second message insert can be lost.
+-- This delivery delay is NOT a provider claim, quota, or permission to send.
+alter table luminar_media_internal.jobs
+  add column next_video_delivery_at timestamptz not null default pg_catalog.now();
+create index media_jobs_due_video_account_idx on luminar_media_internal.jobs(user_id,next_video_delivery_at,created_at,job_key)
+  where status='reserved' and action_key in ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate');
+
+-- Deliver only this account's currently due video events. The row locks
+-- vanish before the caller performs I/O; concurrent consumers skip locked
+-- jobs, never another account's queue. A lost response while still reserved
+-- becomes due again in 30s. Once claim commits, reserved is no longer true.
+create function luminar_media_internal.take_due_account_video_events(p_user uuid,p_limit integer)
+returns table("userId" uuid,"jobKey" text,revision integer)
+language plpgsql security definer set search_path='' as $$
+declare v_now timestamptz:=pg_catalog.clock_timestamp();
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if p_user is null or p_limit is null or p_limit not between 1 and 10 then
+    raise exception using errcode='22023',message='Invalid video event page';
+  end if;
+  return query
+    with due as materialized (
+      select j.job_key from luminar_media_internal.jobs j
+      where j.user_id=p_user and j.status='reserved'
+        and j.action_key in ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate')
+        and j.next_video_delivery_at<=v_now
+      order by j.next_video_delivery_at,j.created_at,j.job_key limit p_limit
+      for update of j skip locked
+    ), moved as (
+      update luminar_media_internal.jobs j set next_video_delivery_at=v_now+interval '30 seconds'
+      from due where j.job_key=due.job_key returning j.user_id,j.job_key,j.revision
+    ) select m.user_id,m.job_key,m.revision from moved m order by m.job_key;
+end; $$;
+revoke all on function luminar_media_internal.take_due_account_video_events(uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.take_due_account_video_events(uuid,integer) to service_role;
+create function public.take_due_shopee_account_video_events(p_user uuid,p_limit integer)
+returns table("userId" uuid,"jobKey" text,revision integer)
+language sql security invoker set search_path='' as $$ select * from luminar_media_internal.take_due_account_video_events($1,$2); $$;
+revoke all on function public.take_due_shopee_account_video_events(uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function public.take_due_shopee_account_video_events(uuid,integer) to service_role;
+
+-- Optional read-only repair discovery for lost wake-ups. The normal path is
+-- the trusted account wake; this page never claims jobs or holds admission.
+-- A future scheduler may fan out independent account invocations and resume
+-- by UUID keyset. It must never await every preceding account's completion.
+create function luminar_media_internal.list_due_video_accounts(p_after uuid,p_limit integer)
+returns table("userId" uuid) language plpgsql stable security definer set search_path='' as $$
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if p_limit is null or p_limit not between 1 and 100 then raise exception using errcode='22023',message='Invalid due account page'; end if;
+  return query select distinct j.user_id from luminar_media_internal.jobs j
+    where (p_after is null or j.user_id>p_after) and j.status='reserved'
+      and j.action_key in ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate')
+      and j.next_video_delivery_at<=pg_catalog.statement_timestamp()
+    order by j.user_id limit p_limit;
+end; $$;
+revoke all on function luminar_media_internal.list_due_video_accounts(uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.list_due_video_accounts(uuid,integer) to service_role;
+create function public.list_due_shopee_video_accounts(p_after uuid,p_limit integer)
+returns table("userId" uuid) language sql stable security invoker set search_path='' as $$ select * from luminar_media_internal.list_due_video_accounts($1,$2); $$;
+revoke all on function public.list_due_shopee_video_accounts(uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function public.list_due_shopee_video_accounts(uuid,integer) to service_role;

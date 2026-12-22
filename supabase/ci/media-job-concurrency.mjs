@@ -427,6 +427,44 @@ const burstRows=read("select user_id||'|'||job_key from luminar_media_internal.j
 });
 assert.equal(burstRows.length,500);
 const groups=Array.from({length:10},(_,i)=>burstRows.slice(i*50,(i+1)*50));
+// Recoverable event source: all 500 new rows already exist with the wallet
+// reservation; no external enqueue or wake-up is needed to discover them.
+const discovered=[];
+let after=null;
+for(let page=0;page<6;page++){
+  const scan=await call(`select "userId" from public.list_due_shopee_video_accounts(${after?"'"+after+"'::uuid":"null"},100)`,"luminar-due-discover-"+page);
+  assert.ok(scan.ok);
+  if(!scan.value)break;
+  const ids=scan.value.split("\n").map(uuid);
+  discovered.push(...ids);after=ids.at(-1);
+}
+assert.deepEqual(discovered,burstRows.map(r=>r.actor).sort());
+const dueGroups=await Promise.all(groups.map((group,i)=>call(
+  `select e."userId"||'|'||e."jobKey"||'|'||e.revision from (values ${group.map(({actor})=>"('"+actor+"'::uuid)").join(",")}) as x(u) cross join lateral public.take_due_shopee_account_video_events(u,3) e`,
+  "luminar-due-account-"+i
+)));
+assert.ok(dueGroups.every(r=>r.ok));
+assert.deepEqual(dueGroups.flatMap(r=>r.value.split("\n")).sort(),burstRows.map(r=>r.actor+"|"+r.k+"|1").sort());
+assert.equal(read("select count(*) from luminar_media_internal.jobs where request_key='burst-fixture' and status='reserved' and claim_token is null and revision=1 and next_video_delivery_at>clock_timestamp()"),"500");
+const lostEvent=burstRows[0];
+const takeEvent=u=>`select "jobKey" from public.take_due_shopee_account_video_events('${u}',3)`;
+assert.deepEqual(await call(takeEvent(lostEvent.actor),"luminar-event-before-due"),{ok:true,value:""});
+// Simulate the persisted delivery delay elapsing without waiting 30 seconds.
+// No attempt was claimed, so it is safe to deliver this exact same event.
+fixture(`update luminar_media_internal.jobs set next_video_delivery_at=clock_timestamp()-interval '1 second' where job_key='${lostEvent.k}'`);
+const repaired=await call('select "userId" from public.list_due_shopee_video_accounts(null,100)',"luminar-event-rediscovery");
+assert.deepEqual(repaired,{ok:true,value:lostEvent.actor});
+const eventRace=await Promise.all([call(takeEvent(lostEvent.actor),"luminar-event-duplicate-one"),call(takeEvent(lostEvent.actor),"luminar-event-duplicate-two")]);
+assert.ok(eventRace.every(r=>r.ok));
+assert.deepEqual(eventRace.map(r=>r.value).sort(),["",lostEvent.k]);
+const eventDenied=await admissionRpc("take_due_shopee_account_video_events",{p_user:lostEvent.actor,p_limit:3},{apikey:anonKey,Authorization:"Bearer "+first.token});
+assert.ok(!eventDenied.ok);await eventDenied.body?.cancel();
+fixture(`update luminar_media_internal.jobs set next_video_delivery_at=clock_timestamp()-interval '1 second' where job_key='${lostEvent.k}'`);
+const eventRest=await admissionRpc("take_due_shopee_account_video_events",{p_user:lostEvent.actor,p_limit:3});
+assert.ok(eventRest.ok,"local account event RPC HTTP "+eventRest.status);
+assert.deepEqual(await eventRest.json(),[{userId:lostEvent.actor,jobKey:lostEvent.k,revision:1}]);
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Durable video events: 500 account-specific deliveries from reserved rows; lost wake rediscovered, repeat delivery fenced until due, exact same event replay, no debit.");
 const scopedClaim=(u,k)=>`select public.claim_shopee_account_video_job('${u}','${k}',1)`;
 assert.deepEqual(await call(scopedClaim(burstRows[0].actor,burstRows[1].k),"luminar-burst-foreign-claim"),{ok:true,value:""});
 const burstResults=await Promise.all(groups.map((group,i)=>call(
@@ -438,6 +476,10 @@ assert.equal(read("select count(*)||':'||count(distinct user_id) from luminar_me
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 console.log("Synthetic burst: 500 independent accounts with 500 simultaneous outstanding claims; no global gate, no provider calls, no debits.");
+fixture(`update luminar_media_internal.jobs set next_video_delivery_at=clock_timestamp()-interval '1 second' where job_key='${lostEvent.k}'`);
+assert.deepEqual(await call(takeEvent(lostEvent.actor),"luminar-claimed-never-requeued"),{ok:true,value:""});
+console.log("Claimed video remains non-deliverable after delivery delay; provider uncertainty never requeues.");
+
 
 // Each of these same 500 accounts has an independent durable recovery lane.
 // Acquire them through ten simultaneous DB connections; no provider or debits.

@@ -1,5 +1,13 @@
 # Roadmap de implantação
 
+### 2026-12-22 — Estúdio: fonte durável de eventos por conta (PR #23)
+
+- Base validada `5a4d48aff430f74a759ed70180be024733e8d396`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51057708972) 655 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51057708936) 638 pgTAP, 500 claims, recovery lanes e recibos sintéticos; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51057708939); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7951020184).
+- O próprio job reserved, persistido atomicamente com a reserva, é a origem durável. RPC service-only toma até 10 eventos de vídeo de uma conta por `FOR UPDATE SKIP LOCKED` e persiste intervalo provisório de redelivery de 30s. Se resposta/wake se perder enquanto reserved, o mesmo evento reaparece; se já claimed nunca reentra por expiração do intervalo. Nenhum claim, token, preço, saldo ou ledger muda na entrega. Autorização/intent/CAS continuam no dispatcher; sem reenvio a provider, sem FIFO global. Descoberta read-only por UUID com keyset para reparar wakes perdidos, sem autoridade de envio/lock global; deve fan-out, não esperar conclusão de contas.
+- Tick explícito confiável por conta toma até 3 eventos, valida escopo/página inteira e despacha concorrentemente dentro da conta, retorna somente contagens; sem timer, rota ativa, adapter de submit real ou scheduler registrado. Testes de perda de resposta, permissões, exclusão de imagens, duplicidade, 500 ticks simulados e 500 eventos no DB descartável; gates do incremento pendentes.
+- Próximo: integrar wake e agendamento reais somente após revisão de segurança/infra, incidente por conta e exclusão mútua do modo legado; entrega/biblioteca privada, limites reais de provedores. Ainda não há SLA, inferência real ou ativação. Sem API paga, GPU, migração hospedada, merge ou deploy.
+
+
 ### 2026-12-22 — Estúdio: despachante de vídeo por evento e conta (PR #23)
 
 - Base validada `1c2f8a46f162f0d5d428378f42167a9929c60d30`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51055347365) 649 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51055347161) 634 pgTAP e 500 tokens de recuperação simultaneamente ativos; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51055347258), [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7950656525).

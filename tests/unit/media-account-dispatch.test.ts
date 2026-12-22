@@ -1,5 +1,5 @@
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { createAccountVideoDispatchRpc,dispatchAccountVideoEvent } from "@/lib/affiliate/media-account-dispatch";
+import { createAccountVideoDispatchRpc,dispatchAccountVideoEvent,runAccountVideoDispatchTick } from "@/lib/affiliate/media-account-dispatch";
 
 const event=(i:number)=>({userId:"abcdefab-1234-4234-8234-"+i.toString(16).padStart(12,"0"),jobKey:i.toString(16).padStart(64,"0"),revision:1 as const});
 const claim=(e:ReturnType<typeof event>)=>({...e,revision:2,claimToken:e.userId,
@@ -85,5 +85,67 @@ describe("account video dispatch event",()=>{
       ["bind_shopee_account_video_dispatch",{p_user:e.userId,p_key:e.jobKey,p_revision:2,p_claim:e.userId,p_provider:"grok-imagine-video-1.5-lite",p_request:"synthetic"}]
     ]);
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("durable account event source and tick",()=>{
+  it("rejects invalid identity and entire foreign, duplicate or oversized page before claim",async()=>{
+    const p=fixture(),a=event(1);
+    const takeDue=vi.fn(async():Promise<unknown>=>[]);
+    const ports={...p,takeDue};
+    expect(await runAccountVideoDispatchTick("invalid",ports)).toMatchObject({kind:"invalid_account"});
+    expect(takeDue).not.toHaveBeenCalled();
+    for(const page of [[a,event(2)],[a,a],[a,a,a,a],[{...a,revision:2}]]){
+      takeDue.mockResolvedValueOnce(page);
+      expect(await runAccountVideoDispatchTick(a.userId,ports)).toEqual({kind:"unavailable",attempted:0,bound:0,deferred:0});
+    }
+    expect(p.claim).not.toHaveBeenCalled();
+  });
+  it("lost delivery response stops tick; later durable event can be processed once",async()=>{
+    const p=fixture(),a=event(1);
+    const takeDue=vi.fn(async():Promise<unknown>=>[a]).mockRejectedValueOnce(new Error("lost"));
+    const ports={...p,takeDue};
+    expect(await runAccountVideoDispatchTick(a.userId,ports)).toMatchObject({kind:"unavailable",attempted:0});
+    expect(p.claim).not.toHaveBeenCalled();
+    expect(await runAccountVideoDispatchTick(a.userId,ports)).toEqual({kind:"completed",attempted:1,bound:1,deferred:0});
+    expect(await runAccountVideoDispatchTick(a.userId,ports)).toEqual({kind:"completed",attempted:1,bound:0,deferred:1});
+    expect(p.submit).toHaveBeenCalledTimes(1);
+  });
+  it("500 independent event ticks, 499 finish while one account submit is suspended",async()=>{
+    const p=fixture();
+    const events=Array.from({length:500},(_,i)=>event(i+1));
+    const byUser=new Map(events.map(e=>[e.userId,e]));
+    const takeDue=vi.fn(async(u:string,limit:number)=>{expect(limit).toBe(3);return [byUser.get(u)];});
+    const ports={...p,takeDue};
+    let release!:()=>void,entered!:()=>void;
+    const hold=new Promise<void>(r=>{release=r;});
+    const started=new Promise<void>(r=>{entered=r;});
+    p.submit.mockImplementationOnce(async plan=>{entered();await hold;return {request_id:"synthetic-"+plan.jobKey};});
+    const first=runAccountVideoDispatchTick(events[0].userId,ports);
+    await started;
+    try{
+      const rest=await Promise.all(events.slice(1).map(e=>runAccountVideoDispatchTick(e.userId,ports)));
+      expect(rest.every(r=>r.kind==="completed"&&r.bound===1)).toBe(true);
+      expect(p.bind).toHaveBeenCalledTimes(499);
+      expect(takeDue).toHaveBeenCalledTimes(500);
+    }finally{release();}
+    expect(await first).toMatchObject({kind:"completed",bound:1});
+    expect(p.bind).toHaveBeenCalledTimes(500);
+  });
+  it("reads repair discovery with strict keyset and exact account delivery RPC",async()=>{
+    const a=event(1),b=event(2);
+    const f=vi.fn<typeof fetch>().mockImplementation(async url=>Response.json(
+      String(url).endsWith("/take_due_shopee_account_video_events")?[a]:[{userId:b.userId}]));
+    vi.stubGlobal("fetch",f);
+    const rpc=createAccountVideoDispatchRpc({projectUrl:"https://example.invalid",serviceCredential:"sb_secret_fake"});
+    expect(await rpc.listDueAccounts(a.userId,1)).toEqual([b.userId]);
+    expect(await rpc.takeDue(a.userId,3)).toEqual([a]);
+    expect(f.mock.calls.map(([url,init])=>[String(url).split("/").at(-1),JSON.parse(String(init?.body))])).toEqual([
+      ["list_due_shopee_video_accounts",{p_after:a.userId,p_limit:1}],
+      ["take_due_shopee_account_video_events",{p_user:a.userId,p_limit:3}]
+    ]);
+    await expect(rpc.listDueAccounts(b.userId,1)).rejects.toThrow("Invalid due account page");
+    await expect(rpc.takeDue(a.userId,11)).rejects.toThrow();
+    expect(f).toHaveBeenCalledTimes(3);
   });
 });

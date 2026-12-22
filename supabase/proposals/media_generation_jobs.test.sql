@@ -448,5 +448,17 @@ select extensions.ok(public.claim_shopee_account_video_job('f1000000-0000-4000-8
 select extensions.throws_ok($q$select public.begin_shopee_account_video_dispatch('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.cap_a1'),current_setting('luminar.test.cap_a1_token')::uuid,'grok-imagine-video-1.5-lite')$q$,'42501',null,'image cannot be assigned video provider');
 select extensions.throws_ok($q$select public.bind_shopee_account_video_dispatch('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.cap_a1'),2,current_setting('luminar.test.cap_a1_token')::uuid,'grok-imagine-video-1.5-lite','wrong')$q$,'42501',null,'foreign binding denied');
 reset role;
+-- Durable video delivery never selects image or terminal jobs.
+select extensions.ok(not has_function_privilege('authenticated','public.take_due_shopee_account_video_events(uuid,integer)','EXECUTE')
+ and not has_function_privilege('anon','public.list_due_shopee_video_accounts(uuid,integer)','EXECUTE')
+ and has_function_privilege('service_role','public.take_due_shopee_account_video_events(uuid,integer)','EXECUTE'),'only trusted worker can discover/deliver video events');
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is((select count(*)::integer from public.take_due_shopee_account_video_events('f1000000-0000-4000-8000-000000000002',3)),0,'reserved image excluded');
+select extensions.is((select count(*)::integer from public.list_due_shopee_video_accounts(null,100)),0,'image-only accounts excluded from repair discovery');
+select extensions.throws_ok($q$select * from public.take_due_shopee_account_video_events(null,3)$q$,'22023',null,'missing account rejected');
+select extensions.throws_ok($q$select * from public.take_due_shopee_account_video_events('f1000000-0000-4000-8000-000000000002',11)$q$,'22023',null,'oversized due page rejected');
+select extensions.throws_ok($q$select * from public.list_due_shopee_video_accounts(null,0)$q$,'22023',null,'invalid discovery page rejected');
+reset role;
 select * from extensions.finish();
 rollback;
