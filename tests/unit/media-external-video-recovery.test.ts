@@ -17,7 +17,7 @@ const json = (value:unknown) => Response.json(value);
 function fixture(...responses:Response[]) {
   const fetcher=vi.fn<typeof fetch>();
   for (const response of responses) fetcher.mockResolvedValueOnce(response);
-  const store=vi.fn(async (_context:unknown,manifest: {assetId:string},_bytes:Uint8Array) => ({assetId:manifest.assetId,objectPath:"private"}));
+  const store=vi.fn(async (_context:unknown,manifest: unknown,_bytes:Uint8Array) => ({assetId:(manifest as {assetId:string}).assetId,objectPath:"private"}));
   const inspect=vi.fn(async () => facts);
   const poll=createExternalVideoPoll({credentials:{grokKey:"test-grok",falKey:"test-fal"},storage:{store},inspect,fetcher});
   return {poll,fetcher,store,inspect};
