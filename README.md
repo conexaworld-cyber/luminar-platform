@@ -1,5 +1,12 @@
 # Luminar Platform
 
+### 2026-12-21 — Estúdio: piloto próprio ComfyUI (PR #23)
+
+- Base validada `79aad74ad5c034f0706a80e8d34f2ada251655c9`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182843) 541 unitários, 9/9 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182878) 548 pgTAP, 11 Storage, 13 recuperação; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182840); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7932886382).
+- Decisão do usuário: vídeo **8 segundos**, vertical 9:16; descartar menções recentes de 10s, código de verificação já usa 8s. Priorizar ComfyUI local com FLUX.1 Schnell e Wan2.2 TI2V 5B como candidatos; manter Grok Lite/MiniMax como alternativas sem fallback pago automático. Sem preço/flag alterados.
+- Diagnóstico server-only e CLI manual de inventário: `comfy-preflight.ts` + `scripts/comfy-preflight.mjs`. GETs fixos somente 127.0.0.1 (porta local validada), sem redirecionamento, com deadline e limite de resposta; verifica RAM/VRAM declaradas, presença de arquivos e nós nativos. Não autentica conteúdo dos pesos, não testa execução, nunca chama /prompt, /queue, /view nem aceita URL, upload, workflow ou credencial do cliente. Testes usam servidor HTTP sintético em loopback, inclusive CLI, e adversidades. Gates do incremento pendentes.
+- Ambiente atual sem GPU visível, RAM ~9,7 GiB e disco livre ~19 GiB; sem modelo baixado, inferência, aluguel ou custo de API. Inventário completo não prova compatibilidade, desempenho, custo, licenças dos pesos auxiliares ou qualidade. Próximo: máquina GPU compatível, fixar versões/hashes/licenças, workflow local auditado e teste de saída vertical 8s; comparar latência/VRAM/energia e qualidade antes de decidir preço. Sem alteração de Garimpo, UI, banco hospedado, merge ou deploy.
+
 ### 2026-12-21 — Estúdio: decoder real e fronteira de moderação (PR #23)
 
 - Base validada `790a1249d223f660271266de705e2d56e2c9cdb5`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50940825463) 539 unitários + 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50940825345) 548 pgTAP, 11/11 Storage e 13/13 recuperação; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50940825547); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7932542911).

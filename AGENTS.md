@@ -44,6 +44,10 @@ Do not claim a skill was used unless the active agent runtime confirms it. If a 
 
 Only Shopee Affiliate image and video generation may consume credits. All Seller actions, all other marketplaces in either hub and every other Shopee Affiliate action (including Garimpo, pagination and briefing) must work without a wallet, balance, price or reservation. Keep authorization, plan checks and rate limits independent. This supersedes earlier credit examples.
 
+## Studio media contract
+
+The user confirmed the video contract: exactly 8 seconds of output in vertical 9:16. Do not change to 10 seconds or publish provider guarantees before a real benchmark. Local pilot: ComfyUI with FLUX.1 Schnell and Wan2.2 TI2V 5B as evaluation candidates. Preserve existing external variants; no automatic paid fallback. No model downloads, GPU rental, inference with user data, merge or production release without the relevant authorization and prerequisites.
+
 ## Engineering guardrails
 
 - Preserve the project's existing stack and dependencies. Check before importing or adding a new library.
