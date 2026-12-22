@@ -54,3 +54,31 @@ test("catalog CSV export remains protected while Auth is disabled", async ({ pag
   expect(response.headers()["content-type"]).toContain("text/plain");
   expect(response.headers()["content-disposition"]).toBeUndefined();
 });
+
+
+test("Seller product editor validates GTIN and optional shipping dimensions without faking a save", async ({ page }) => {
+  await page.goto("/seller/products");
+  await expect(page.getByRole("heading", { name: "Catálogo indisponível neste ambiente" })).toBeVisible();
+  await page.getByRole("button", { name: "Novo produto" }).click();
+  await expect(page.getByRole("heading", { name: "Cadastrar produto" })).toBeVisible();
+
+  await page.getByLabel("Nome do produto *").fill("Camiseta básica");
+  const gtin = page.getByLabel("GTIN (código de barras)");
+  await gtin.fill("123456");
+  expect(await gtin.evaluate((element) => (element as HTMLInputElement).checkValidity())).toBe(false);
+  await gtin.fill("7891234567895");
+
+  const shippingDetails = page.locator("details").filter({ hasText: "Dimensões e peso (opcional)" });
+  await shippingDetails.locator("summary").click();
+  await page.getByLabel("Peso (g)").fill("350");
+  await page.getByLabel("Comprimento (mm)").fill("250");
+  await page.getByLabel("Largura (mm)").fill("180");
+  await page.getByLabel("Altura (mm)").fill("40");
+
+  await page.locator("form").getByRole("button", { name: "Cadastrar produto", exact: true }).click();
+  await expect(page.getByRole("alert").filter({
+    hasText: "As operações do catálogo ainda não estão habilitadas."
+  })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cadastrar produto" })).toBeVisible();
+  await expect(page.getByText("Produto cadastrado.", { exact: true })).toHaveCount(0);
+});

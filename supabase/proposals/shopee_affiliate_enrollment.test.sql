@@ -1,0 +1,102 @@
+-- Appended to the proposed schema in a rollback-only pgTAP transaction.
+create extension if not exists pgtap with schema extensions;
+select extensions.no_plan();
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_shopee_internal.affiliate_bindings'::regclass),'private binding RLS enabled');
+select extensions.ok(not has_schema_privilege('authenticated','luminar_shopee_internal','USAGE')
+ and not has_schema_privilege('anon','luminar_shopee_internal','USAGE')
+ and not has_table_privilege('service_role','luminar_shopee_internal.affiliate_bindings','SELECT'),'binding metadata is not directly available');
+select extensions.ok(has_function_privilege('service_role','public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)','EXECUTE')
+ and not has_function_privilege('authenticated','public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)','EXECUTE')
+ and not has_function_privilege('anon','public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)','EXECUTE'),'only trusted role can enroll');
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
+values ('e1000000-0000-4000-8000-000000000001','authenticated','authenticated','enroll-1@example.invalid','',now(),'{}','{}',now(),now(),false,false),
+('e1000000-0000-4000-8000-000000000002','authenticated','authenticated','enroll-2@example.invalid','',now(),'{}','{}',now(),now(),false,false),
+('e1000000-0000-4000-8000-000000000003','authenticated','authenticated','enroll-3@example.invalid','',null,'{}','{}',now(),now(),false,false);
+insert into auth.sessions(id,user_id,created_at,updated_at)
+values ('e3000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001',now(),now()),
+('e3000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002',now(),now()),
+('e3000000-0000-4000-8000-000000000003','e1000000-0000-4000-8000-000000000003',now(),now());
+insert into public.workspaces(id,created_by,name)
+values ('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','Enroll 1'),
+('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','Enroll 2'),
+('e2000000-0000-4000-8000-000000000003','e1000000-0000-4000-8000-000000000003','Enroll 3');
+insert into public.workspace_members(workspace_id,user_id,role,status)
+values ('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','owner','active'),
+('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','owner','active'),
+('e2000000-0000-4000-8000-000000000003','e1000000-0000-4000-8000-000000000003','owner','active'),('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000002','member','active');
+insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_code)
+values ('e2000000-0000-4000-8000-000000000001','affiliate','active','test-plan'),('e2000000-0000-4000-8000-000000000002','affiliate','active','test-plan'),('e2000000-0000-4000-8000-000000000003','affiliate','active','test-plan');
+update public.legal_document_versions set status='published',is_current=true,published_at=now()
+where document_type in ('terms_of_use','privacy_notice');
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+select 'e1000000-0000-4000-8000-000000000001',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+from public.legal_document_versions d where d.status='published' and d.is_current;
+-- Existing Seller connection with identical numeric external ID remains untouched.
+insert into public.marketplace_connections(workspace_id,marketplace_key,external_account_ref,status,connected_by_user_id)
+values ('e2000000-0000-4000-8000-000000000001','shopee','123','active','e1000000-0000-4000-8000-000000000001');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','123','app-a','synthetic-test-only-password',now())$$,'42501',null,'browser cannot self-declare verification');
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002','456','app-b','synthetic-test-only-password',now())$$,'42501','Enrollment access denied','missing current legal acceptance denied');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000002','123','app-a','synthetic-test-only-password',now())$$,'42501','Enrollment access denied','foreign session denied');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002','123','app-a','synthetic-test-only-password',now())$$,'42501','Enrollment access denied','workspace collaborator cannot enroll');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000003','e1000000-0000-4000-8000-000000000003','e3000000-0000-4000-8000-000000000003','789','app-c','synthetic-test-only-password',now())$$,'42501','Enrollment access denied','unconfirmed account denied');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','bad url','app-a','synthetic-test-only-password',now())$$,'22023','Invalid verified enrollment','malformed provider identity rejected');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','123','app-a','synthetic-test-only-password',now()-interval '6 minutes')$$,'22023','Invalid verified enrollment','stale proof rejected');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','123','app-a','synthetic-test-only-password',now()+interval '1 second')$$,'22023','Invalid verified enrollment','future proof rejected');
+
+select extensions.lives_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','123','app-a','synthetic-test-only-password',now())$$,'first verified enrollment succeeds');
+reset role;
+select extensions.is((select count(*) from public.marketplace_connections where workspace_id='e2000000-0000-4000-8000-000000000001'),2::bigint,'seller connection preserved alongside affiliate');
+select extensions.is((select count(*) from luminar_shopee_internal.affiliate_bindings where workspace_id='e2000000-0000-4000-8000-000000000001'),1::bigint,'one binding created');
+select extensions.is((select count(*) from public.marketplace_connection_grants where workspace_id='e2000000-0000-4000-8000-000000000001' and hub_id='affiliate' and capability_key='affiliate.shopee.link.generate'),1::bigint,'only exact affiliate grant created');
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+select 'e1000000-0000-4000-8000-000000000002',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+from public.legal_document_versions d where d.status='published' and d.is_current;
+set local role service_role;
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','999','app-new','synthetic-test-only-password',now())$$,'23505','Enrollment conflicts with an existing binding','second account in same workspace rejected');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002','123','app-other','synthetic-test-only-password',now())$$,'23505','Enrollment conflicts with an existing binding','same Affiliate identity cannot bind to another account');
+
+select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002','456','app-a','synthetic-test-only-password',now())$$,'23505','Enrollment conflicts with an existing binding','same App ID cannot bind twice');
+
+select extensions.lives_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002','456','app-b','synthetic-test-only-password-b',now())$$,'second owner enrolls independently');
+select extensions.ok((select (public.get_marketplace_credential('e2000000-0000-4000-8000-000000000001',id)->'credentials'->>'ownerUserId')='e1000000-0000-4000-8000-000000000001'
+ and (public.get_marketplace_credential('e2000000-0000-4000-8000-000000000001',id)->'credentials'->>'externalAccountRef')='affiliate:123'
+ and (public.get_marketplace_credential('e2000000-0000-4000-8000-000000000001',id)->'credentials'->>'secret')='synthetic-test-only-password'
+ from public.marketplace_connections where workspace_id='e2000000-0000-4000-8000-000000000001' and external_account_ref='affiliate:123'),'first Vault payload correctly bound');
+select extensions.ok((select (public.get_marketplace_credential('e2000000-0000-4000-8000-000000000002',id)->'credentials'->>'ownerUserId')='e1000000-0000-4000-8000-000000000002'
+ and (public.get_marketplace_credential('e2000000-0000-4000-8000-000000000002',id)->'credentials'->>'appId')='app-b'
+ from public.marketplace_connections where workspace_id='e2000000-0000-4000-8000-000000000002' and external_account_ref='affiliate:456'),'second Vault payload independently bound');
+select extensions.ok((select public.get_marketplace_credential('e2000000-0000-4000-8000-000000000002',id) is null from public.marketplace_connections where workspace_id='e2000000-0000-4000-8000-000000000001' and external_account_ref='affiliate:123'),'cross-workspace Vault lookup returns nothing');
+reset role;
+select extensions.is((select count(*) from public.marketplace_connections where workspace_id='e2000000-0000-4000-8000-000000000002'),1::bigint,'failed bindings leave no connection behind');
+select extensions.is((select count(*) from private.integration_credentials where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),2::bigint,'only two Vault records remain');
+select extensions.is((select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'no credit accounts created');
+select extensions.is((select count(*) from public.workspace_hub_credit_reservations where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'no credit reservations created');
+-- Test-only quota; no active policy is seeded in the proposal.
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
+values ('affiliate','affiliate.shopee.link.generate',1,2,60,true);
+set local role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated"}',true);
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+select extensions.is((select public.has_marketplace_connection_capability('e2000000-0000-4000-8000-000000000001',id,'affiliate','affiliate.shopee.link.generate') from public.marketplace_connections where external_account_ref='affiliate:123'),true,'own affiliate capability available');
+select extensions.is((select public.has_marketplace_connection_capability('e2000000-0000-4000-8000-000000000001',id,'affiliate','affiliate.shopee.link.generate') from public.marketplace_connections where external_account_ref='123'),false,'seller connection has no affiliate link capability');
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate','e4000000-0000-4000-8000-000000000001'),true,'quota request 1');
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate','e4000000-0000-4000-8000-000000000002'),true,'quota request 2');
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate','e4000000-0000-4000-8000-000000000003'),false,'quota request 3');
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000002',true);
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.generate','e4000000-0000-4000-8000-000000000004'),true,'other user has independent quota');
+reset role;
+select * from extensions.finish();
+rollback;

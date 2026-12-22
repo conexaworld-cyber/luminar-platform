@@ -1,0 +1,40 @@
+name: OpenDesign CLI smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/opendesign-cli.yml
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout pinned official OpenDesign source
+        uses: actions/checkout@v4
+        with:
+          repository: nexu-io/open-design
+          ref: ed27ee546ea8a3a99e8842dbf118c4ecce8073e1
+          persist-credentials: false
+          path: opendesign
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned dependencies and build
+        working-directory: opendesign
+        run: |
+          corepack enable
+          test "$(pnpm --version)" = "10.33.2"
+          pnpm install --frozen-lockfile
+          test -f apps/daemon/dist/cli.js
+      - name: Verify official CLI and Codex integration dry run
+        working-directory: opendesign
+        run: |
+          node apps/daemon/bin/od.mjs --help
+          node apps/daemon/bin/od.mjs mcp install codex --print

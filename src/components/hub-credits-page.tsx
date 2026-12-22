@@ -25,9 +25,20 @@ function CreditsEmptyState({ title, description }: { title: string; description:
 }
 
 export async function HubCreditsPage({ hub }: { hub: HubId }) {
+  if (hub === "seller") {
+    return (
+      <WorkspaceShell hub="seller" activeItem="credits">
+        <main className="mx-auto max-w-3xl px-6 py-12">
+          <Link href="/seller" className="text-sm font-medium text-violet-700">Voltar ao Seller</Link>
+          <h1 className="mt-6 text-3xl font-semibold tracking-tight">Seller sem consumo de créditos</h1>
+          <p className="mt-3 leading-7 text-neutral-600">Todas as ferramentas do Seller funcionam sem saldo de créditos, em qualquer marketplace.</p>
+        </main>
+      </WorkspaceShell>
+    );
+  }
   const result = await getHubCreditOverview(hub);
-  const title = hub === "seller" ? "Créditos do Seller" : "Créditos do Afiliado";
-  const backHref = hub === "seller" ? "/seller" : "/affiliate";
+  const title = "Créditos do Afiliado";
+  const backHref = "/affiliate";
 
   return (
     <WorkspaceShell hub={hub} activeItem="credits">
@@ -40,7 +51,7 @@ export async function HubCreditsPage({ hub }: { hub: HubId }) {
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-violet-700">Carteira do workspace</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-[-0.045em] text-neutral-950">{title}</h1>
-              <p className="mt-2 text-sm leading-6 text-neutral-500">Acompanhe saldo, reservas e movimentações deste ambiente.</p>
+              <p className="mt-2 text-sm leading-6 text-neutral-500">Somente a geração de imagens e vídeos para afiliados da Shopee usa créditos. Garimpo, planejamento e demais marketplaces não consomem saldo.</p>
             </div>
             <span className="inline-flex min-h-8 items-center gap-2 self-start rounded-full border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-500 sm:self-auto">
               <LockKeyhole size={13} aria-hidden="true" /> Consulta somente leitura

@@ -27,7 +27,9 @@ export function getSupabasePublicConfig(): SupabasePublicConfig | null {
     const supabaseUrl = new URL(url);
     const siteUrl = new URL(configuredSiteUrl);
 
-    if (supabaseUrl.protocol !== "https:" && supabaseUrl.hostname !== "localhost") {
+    if (supabaseUrl.protocol !== "https:" && supabaseUrl.hostname !== "localhost" &&
+      !(process.env.LUMINAR_DISPOSABLE_DB === "yes" && process.env.GITHUB_ACTIONS === "true" &&
+        url === "http://127.0.0.1:54321" && configuredSiteUrl === "http://localhost:3000")) {
       return null;
     }
 
@@ -52,6 +54,32 @@ export function getSupabasePublicConfig(): SupabasePublicConfig | null {
   }
 }
 
+/** A hosted preview can use exactly one invited email, on its stable branch URL.
+ * The address is server-only configuration, not a secret or authentication proof.
+ * Never use a wildcard or infer identity from user metadata.
+ */
+export function isHostedAuthPilot(): boolean {
+  return process.env.VERCEL_ENV === "preview";
+}
+
+function configuredPilotEmail(): string | null {
+  const email = process.env.LUMINAR_AUTH_PILOT_EMAIL?.trim().toLowerCase();
+  const branchUrl = process.env.VERCEL_BRANCH_URL;
+  if (
+    process.env.VERCEL_GIT_COMMIT_REF !== "integration/shopee-workspaces" ||
+    !branchUrl || !/^[a-z0-9-]+\.vercel\.app$/.test(branchUrl) ||
+    getSupabasePublicConfig()?.siteUrl !== `https://${branchUrl}` ||
+    !email || email.length > 254 || !/^[^\s@,;*]+@[^\s@,;*]+\.[^\s@,;*]+$/.test(email)
+  ) return null;
+  return email;
+}
+
+export function isAuthEmailAllowed(email: string | null | undefined): boolean {
+  if (!isHostedAuthPilot()) return true;
+  const allowed = configuredPilotEmail();
+  return !!allowed && typeof email === "string" && email.trim().toLowerCase() === allowed;
+}
+
 /**
  * Real Auth stays disabled until legal documents are published, SMTP and exact
  * redirects are configured, and server-only signing/admin keys are present.
@@ -62,6 +90,7 @@ export function isAuthFeatureEnabled(): boolean {
 
   return (
     process.env.LUMINAR_AUTH_ENABLED === "true" &&
+    (!isHostedAuthPilot() || configuredPilotEmail() !== null) &&
     process.env.LUMINAR_LEGAL_CONSENT_READY === "true" &&
     typeof signingSecret === "string" &&
     signingSecret.length >= 32 &&
@@ -77,6 +106,23 @@ export function isAuthFeatureEnabled(): boolean {
  */
 export function isSellerCatalogCsvImportEnabled(): boolean {
   return process.env.LUMINAR_SELLER_CSV_IMPORT_RELEASED === "true" && isAuthFeatureEnabled();
+}
+
+/** Test-only gate: a hosted flag can never enable the unapproved proposal. */
+export function isAffiliateFavoritesLocalEnabled(): boolean {
+  return process.env.GITHUB_ACTIONS === "true" &&
+    process.env.LUMINAR_DISPOSABLE_DB === "yes" &&
+    process.env.LUMINAR_AFFILIATE_FAVORITES_LOCAL_TEST === "true" &&
+    !process.env.VERCEL_ENV &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:54321" &&
+    process.env.NEXT_PUBLIC_SITE_URL === "http://localhost:3000" &&
+    isAuthFeatureEnabled();
+}
+
+/** Link generation remains closed on every hosted environment until enrollment is reviewed. */
+export function isAffiliateLinksLocalEnabled(): boolean {
+  return isAffiliateFavoritesLocalEnabled() &&
+    process.env.LUMINAR_AFFILIATE_LINKS_LOCAL_TEST === "true";
 }
 
 export function getSafeInternalPath(
@@ -118,4 +164,15 @@ export function getAuthCallbackUrl(
     callback.searchParams.set("legal_acceptance", legalAcceptanceToken);
   }
   return callback.toString();
+}
+
+/** Private media proposal has no hosted release path. */
+export function isMediaLibraryLocalEnabled(): boolean {
+  return process.env.GITHUB_ACTIONS === "true" &&
+    process.env.LUMINAR_DISPOSABLE_DB === "yes" &&
+    process.env.LUMINAR_MEDIA_LIBRARY_LOCAL_TEST === "true" &&
+    !process.env.VERCEL_ENV &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:54321" &&
+    process.env.NEXT_PUBLIC_SITE_URL === "http://localhost:3000" &&
+    isAuthFeatureEnabled();
 }

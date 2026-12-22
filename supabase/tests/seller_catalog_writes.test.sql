@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(19);
+select extensions.plan(21);
 
 select extensions.ok(
   has_function_privilege('authenticated', 'public.create_seller_product(jsonb)', 'EXECUTE'),
@@ -111,6 +111,22 @@ select extensions.is(
   (select title from public.seller_products where id = current_setting('luminar.test.atomic_product_a')::uuid),
   'Produto atualizado atomicamente',
   'update persists the authorized product patch'
+);
+
+select extensions.is(
+  public.update_seller_product(
+    current_setting('luminar.test.atomic_product_a')::uuid,
+    '{"status":"archived"}'::jsonb
+  ),
+  current_setting('luminar.test.atomic_product_a')::uuid,
+  'authenticated user can archive a product through the scoped update RPC'
+);
+select extensions.is(
+  (select count(*)::integer from public.seller_products
+   where id = current_setting('luminar.test.atomic_product_a')::uuid
+     and status = 'archived'),
+  1,
+  'archiving preserves the product record instead of hard-deleting catalog history'
 );
 
 reset role;

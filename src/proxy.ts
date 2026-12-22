@@ -10,7 +10,11 @@ export async function proxy(request: NextRequest) {
     const response = NextResponse.next({ request });
     if (isSensitiveEmailLink) {
       response.headers.set("Cache-Control", "private, no-store");
-      response.headers.set("Referrer-Policy", "no-referrer");
+      // A native POST under no-referrer can send Origin: null. Preserve
+      // the origin check without forwarding the recovery URL or token.
+      const recoveryForm = request.nextUrl.searchParams.get("type") === "recovery"
+        && request.nextUrl.searchParams.has("token_hash");
+      response.headers.set("Referrer-Policy", recoveryForm ? "strict-origin" : "no-referrer");
     }
     return response;
   }

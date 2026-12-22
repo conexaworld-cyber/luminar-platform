@@ -1,43 +1,95 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { z } from "zod";
+import { canonicalShopeeProductUrl, shopeeProductIdentitySchema, shopeeShortLinkSchema } from "@/lib/affiliate/shopee-link-contract";
 
 const SHOPEE_AFFILIATE_GRAPHQL_URL =
   "https://open-api.affiliate.shopee.com.br/graphql";
 
-export type ShopeeAffiliateProduct = {
-  itemId: string | number;
-  productName: string;
-  productLink: string;
-  offerLink: string;
-  imageUrl: string;
-  priceMin: string;
-  priceMax: string;
-  priceDiscountRate: string;
-  sales: number;
-  ratingStar: number;
-  periodStartTime?: string | number;
-  periodEndTime?: string | number;
-  commissionRate: string;
-  sellerCommissionRate: string;
-  shopeeCommissionRate: string;
-  commission: string;
-  shopId: string | number;
-  shopName: string;
-  shopType: number;
-};
+const scalarStringSchema = z
+  .union([z.string(), z.number().finite()])
+  .transform((value) => String(value));
 
-type GraphqlResponse<T> = {
-  data?: T;
-  errors?: Array<{
-    message?: string;
-    extensions?: { code?: number | string };
-  }>;
-};
+// GraphQL Int64 can be returned as a string. Never convert an already rounded
+// JavaScript number into a different product/shop identity.
+const providerIdSchema = z.union([
+  z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => value.length < 19 || value <= "9223372036854775807"),
+  z.number().refine(value => Number.isSafeInteger(value) && value > 0)
+]).transform(String);
+
+const scalarNumberSchema = z
+  .union([z.number().finite(), z.string().trim().min(1)])
+  .transform((value) => (typeof value === "number" ? value : Number(value)))
+  .refine(Number.isFinite, "Expected a finite numeric value");
+
+const periodValueSchema = z
+  .union([z.string(), z.number().finite()])
+  .nullable()
+  .optional();
+
+const affiliateProductSchema = z.object({
+  itemId: providerIdSchema,
+  productName: z.string().trim().min(1),
+  productLink: z.string(),
+  offerLink: z.string().optional().default(""),
+  imageUrl: z.string(),
+  priceMin: scalarStringSchema,
+  priceMax: scalarStringSchema,
+  priceDiscountRate: scalarStringSchema.nullable(),
+  sales: scalarNumberSchema.nullable(),
+  periodStartTime: periodValueSchema,
+  periodEndTime: periodValueSchema,
+  ratingStar: scalarNumberSchema.nullable(),
+  commissionRate: scalarStringSchema.nullable(),
+  sellerCommissionRate: scalarStringSchema.nullable(),
+  shopeeCommissionRate: scalarStringSchema.nullable(),
+  commission: scalarStringSchema.nullable(),
+  shopId: providerIdSchema,
+  shopName: z.string(),
+  shopType: z.union([scalarNumberSchema, z.array(scalarNumberSchema)]).nullable()
+}).passthrough();
+
+const productSearchResponseSchema = z.object({
+  productOfferV2: z.object({
+    nodes: z.array(z.unknown()).transform((rows, ctx) => {
+      const parsed = rows.map(row => affiliateProductSchema.safeParse(row));
+      const valid = parsed.flatMap(row => row.success ? [row.data] : []);
+      // Keep valid offers even if another item is malformed. An entirely invalid
+      // page is an error, not an empty search. Never round unsafe IDs.
+      if (rows.length && !valid.length) {
+        parsed.forEach((row, index) => {
+          if (!row.success) row.error.issues.forEach(issue => ctx.addIssue({code:"custom",path:[index,...issue.path],message:"Oferta inválida"}));
+        });
+        return z.NEVER;
+      }
+      return valid;
+    }),
+    pageInfo: z.object({
+      page: scalarNumberSchema,
+      limit: scalarNumberSchema,
+      hasNextPage: z.boolean()
+    }).passthrough()
+  }).passthrough()
+}).passthrough();
+
+const shortLinkResponseSchema = z.object({
+  generateShortLink: z.object({
+    shortLink: shopeeShortLinkSchema
+  }).passthrough()
+}).passthrough();
+
+export type ShopeeAffiliateProduct = z.infer<typeof affiliateProductSchema>;
+export type ShopeeAffiliateProductSearchResponse = z.infer<
+  typeof productSearchResponseSchema
+>;
 
 export class ShopeeAffiliateApiError extends Error {
   constructor(
     message: string,
-    readonly code?: number | string
+    readonly code?: number | string,
+    readonly stage?: "configuration" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema",
+    readonly invalidFields: string[] = [],
+    readonly retryAfterPresent = false
   ) {
     super(message);
     this.name = "ShopeeAffiliateApiError";
@@ -46,72 +98,139 @@ export class ShopeeAffiliateApiError extends Error {
 
 function getCredentials() {
   const appId = process.env.SHOPEE_AFFILIATE_APP_ID?.trim();
-  const secret = process.env.SHOPEE_AFFILIATE_APP_SECRET;
+  const secret = process.env.SHOPEE_AFFILIATE_APP_SECRET?.trim();
 
   if (!appId || !secret) {
     throw new ShopeeAffiliateApiError(
-      "A integração Shopee Affiliate ainda não está configurada no servidor."
+      "A integração Shopee Affiliate ainda não está configurada no servidor.", undefined, "configuration"
     );
   }
 
   return { appId, secret };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractGraphqlError(value: unknown) {
+  if (!isRecord(value) || !Array.isArray(value.errors) || value.errors.length === 0) {
+    return null;
+  }
+
+  const firstError = value.errors[0];
+  if (!isRecord(firstError)) {
+    return {
+      message: "A Shopee Affiliate API rejeitou a consulta.",
+      code: undefined as number | string | undefined
+    };
+  }
+
+  const extensions = isRecord(firstError.extensions)
+    ? firstError.extensions
+    : undefined;
+  const rawMessage =
+    typeof extensions?.message === "string"
+      ? extensions.message
+      : firstError.message;
+  const message =
+    typeof rawMessage === "string" && rawMessage.trim().length > 0
+      ? rawMessage.trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 240)
+      : "A Shopee Affiliate API rejeitou a consulta.";
+
+  const rawCode = extensions?.code;
+  const code =
+    typeof rawCode === "number" || typeof rawCode === "string"
+      ? rawCode
+      : undefined;
+
+  return { message, code };
+}
+
 /**
  * Shopee Affiliate Open API client.
- * The secret is read only from server environment variables and is never
- * returned, logged, or sent in the request body.
+ * Credentials stay on the server and are never returned or logged.
  */
-async function request<T>(query: string): Promise<T> {
-  const { appId, secret } = getCredentials();
+type ShopeeCredentials = {appId:string; secret:string};
+
+async function request<T>(query: string, dataSchema: z.ZodType<T>, credentials: ShopeeCredentials): Promise<T> {
+  const { appId, secret } = credentials;
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const payload = JSON.stringify({ query });
   const signature = createHash("sha256")
     .update(appId + timestamp + payload + secret, "utf8")
     .digest("hex");
 
-  const response = await fetch(SHOPEE_AFFILIATE_GRAPHQL_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `SHA256 Credential=${appId}, Timestamp=${timestamp}, Signature=${signature}`
-    },
-    body: payload,
-    cache: "no-store",
-    signal: AbortSignal.timeout(15_000)
-  });
+  let response: Response;
+  try {
+    response = await fetch(SHOPEE_AFFILIATE_GRAPHQL_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        Authorization:
+          "SHA256 Credential=" + appId +
+          ", Timestamp=" + timestamp +
+          ", Signature=" + signature
+      },
+      body: payload,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000)
+    });
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new ShopeeAffiliateApiError(
+        "A Shopee Affiliate API excedeu o tempo limite da consulta.", undefined, "timeout"
+      );
+    }
+    throw new ShopeeAffiliateApiError(
+      "Não foi possível estabelecer conexão com a Shopee Affiliate API.", undefined, "network"
+    );
+  }
 
   if (!response.ok) {
     throw new ShopeeAffiliateApiError(
-      `A Shopee Affiliate API respondeu com HTTP ${response.status}.`,
-      response.status
+      "A Shopee Affiliate API respondeu com HTTP " + response.status + ".",
+      response.status, "http", [], response.headers.has("retry-after")
     );
   }
 
-  let result: GraphqlResponse<T>;
+  let result: unknown;
   try {
-    result = (await response.json()) as GraphqlResponse<T>;
+    result = await response.json();
   } catch {
     throw new ShopeeAffiliateApiError(
-      "A Shopee Affiliate API retornou uma resposta inválida."
+      "A Shopee Affiliate API retornou um JSON inválido.", undefined, "json"
     );
   }
 
-  if (result.errors?.length) {
-    const firstError = result.errors[0];
+  const graphqlError = extractGraphqlError(result);
+  if (graphqlError) {
     throw new ShopeeAffiliateApiError(
-      firstError.message || "A Shopee Affiliate API rejeitou a consulta.",
-      firstError.extensions?.code
+      graphqlError.message,
+      graphqlError.code, "graphql", [], response.headers.has("retry-after")
     );
   }
 
-  if (!result.data) {
+  if (!isRecord(result) || !("data" in result)) {
     throw new ShopeeAffiliateApiError(
-      "A Shopee Affiliate API não retornou dados."
+      "A Shopee Affiliate API não retornou o campo data.", undefined, "data"
     );
   }
 
-  return result.data;
+  const parsed = dataSchema.safeParse(result.data);
+  if (!parsed.success) {
+    throw new ShopeeAffiliateApiError(
+      "A resposta da Shopee Affiliate API não corresponde ao contrato esperado.", undefined, "schema",
+      [...new Set(parsed.error.issues.flatMap(issue => issue.path.filter((key): key is string =>
+        typeof key === "string" && Object.hasOwn(affiliateProductSchema.shape, key)
+      )))]
+    );
+  }
+
+  return parsed.data;
 }
 
 export async function searchShopeeAffiliateProducts(input: {
@@ -119,7 +238,12 @@ export async function searchShopeeAffiliateProducts(input: {
   page?: number;
   limit?: number;
   sortType?: number;
-}) {
+}, retryGateway = true): Promise<ShopeeAffiliateProductSearchResponse> {
+  // The official keyword query is incompatible with listType/matchId.
+  // Do not silently accept a legacy caller combining the two modes.
+  if (Object.hasOwn(input, "listType") || Object.hasOwn(input, "matchId")) {
+    throw new ShopeeAffiliateApiError("Busca por palavra-chave não aceita tipo de lista ou matchId.");
+  }
   const keyword = input.keyword.trim();
   if (!keyword || keyword.length > 120) {
     throw new ShopeeAffiliateApiError(
@@ -129,7 +253,7 @@ export async function searchShopeeAffiliateProducts(input: {
 
   const page = input.page ?? 1;
   const limit = input.limit ?? 20;
-  const sortType = input.sortType ?? 5;
+  const sortType = input.sortType ?? 1;
 
   if (!Number.isInteger(page) || page < 1 || page > 10_000) {
     throw new ShopeeAffiliateApiError("Página de busca inválida.");
@@ -141,86 +265,93 @@ export async function searchShopeeAffiliateProducts(input: {
     throw new ShopeeAffiliateApiError("Ordenação de busca inválida.");
   }
 
-  const query = `{
-    productOfferV2(
-      keyword: ${JSON.stringify(keyword)},
-      sortType: ${sortType},
-      page: ${page},
-      limit: ${limit}
-    ) {
-      nodes {
-        itemId
-        productName
-        productLink
-        offerLink
-        imageUrl
-        priceMin
-        priceMax
-        priceDiscountRate
-        sales
-        periodStartTime
-        periodEndTime
-        ratingStar
-        commissionRate
-        sellerCommissionRate
-        shopeeCommissionRate
-        commission
-        shopId
-        shopName
-        shopType
-      }
-      pageInfo { page limit hasNextPage }
-    }
-  }`;
-
-  return request<{
-    productOfferV2: {
-      nodes: ShopeeAffiliateProduct[];
-      pageInfo: { page: number; limit: number; hasNextPage: boolean };
-    };
-  }>(query);
+  return requestProductOffers(["    keyword: " + JSON.stringify(keyword) + ",", "    sortType: " + sortType + ","], page, limit, retryGateway);
 }
 
-export async function generateShopeeAffiliateShortLink(input: {
-  originUrl: string;
-  subIds?: string[];
-}) {
-  let url: URL;
+/** Official TOP_PERFORMING list. Keyword and sortType cannot be combined with listType. */
+export async function listFeaturedShopeeAffiliateProducts(input: {page?:number; limit?:number} = {}, retryGateway = true): Promise<ShopeeAffiliateProductSearchResponse> {
+  const page = input.page ?? 1;
+  const limit = input.limit ?? 50;
+  if (Object.keys(input).some(key => key !== "page" && key !== "limit") ||
+      !Number.isInteger(page) || page < 1 || page > 10_000 ||
+      !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new ShopeeAffiliateApiError("Consulta de destaques inválida.");
+  }
+  return requestProductOffers(["    listType: 2,"], page, limit, retryGateway);
+}
+
+async function requestProductOffers(filters: string[], page: number, limit: number, retryGateway: boolean): Promise<ShopeeAffiliateProductSearchResponse> {
+  const query = [
+    "{",
+    "  productOfferV2(",
+    ...filters,
+    "    page: " + page + ",",
+    "    limit: " + limit,
+    "  ) {",
+    "    nodes {",
+    "      itemId",
+    "      productName",
+    "      productLink",
+    "      imageUrl",
+    "      priceMin",
+    "      priceMax",
+    "      priceDiscountRate",
+    "      sales",
+    "      periodStartTime",
+    "      periodEndTime",
+    "      ratingStar",
+    "      commissionRate",
+    "      sellerCommissionRate",
+    "      shopeeCommissionRate",
+    "      commission",
+    "      shopId",
+    "      shopName",
+    "      shopType",
+    "    }",
+    "    pageInfo { page limit hasNextPage }",
+    "  }",
+    "}"
+  ].join("\n");
+
+  // Diagnostic callers may retry a gateway error once. Authenticated Garimpo
+  // disables this so every attempted request is accounted for by its quota.
+  if (!retryGateway) return request(query, productSearchResponseSchema, getCredentials());
+  // Do not replay mutations.
+  const started = Date.now();
   try {
-    url = new URL(input.originUrl);
-  } catch {
-    throw new ShopeeAffiliateApiError("Informe uma URL válida de produto ou loja.");
+    return await request(query, productSearchResponseSchema, getCredentials());
+  } catch (error) {
+    if (!(error instanceof ShopeeAffiliateApiError) || error.stage !== "http" ||
+        typeof error.code !== "number" || ![502, 503, 504].includes(error.code) ||
+        error.retryAfterPresent || Date.now() - started > 5000) throw error;
+    await new Promise(resolve => setTimeout(resolve, 650));
+    return request(query, productSearchResponseSchema, getCredentials());
   }
+}
 
-  if (
-    url.protocol !== "https:" ||
-    (url.hostname !== "shopee.com.br" && !url.hostname.endsWith(".shopee.com.br"))
-  ) {
-    throw new ShopeeAffiliateApiError(
-      "A URL precisa pertencer ao domínio oficial shopee.com.br."
-    );
+// Mutation deliberately has no shared-environment fallback. Only a verified
+// account-scoped server resolver may supply credentials.
+export async function generateShopeeAffiliateShortLink(
+  identity: {shopId:string; itemId:string},
+  credentials: ShopeeCredentials
+) {
+  const parsed = shopeeProductIdentitySchema.safeParse(identity);
+  if (!parsed.success) throw new ShopeeAffiliateApiError("Identidade de produto inválida.");
+  if (!credentials || !/^[A-Za-z0-9_-]{1,100}$/.test(credentials.appId) ||
+      typeof credentials.secret !== "string" || !/^[!-~]{8,512}$/.test(credentials.secret)) {
+    throw new ShopeeAffiliateApiError("Credencial individual indisponível.", undefined, "configuration");
   }
-
-  const subIds = input.subIds ?? [];
-  if (
-    subIds.length > 5 ||
-    subIds.some((value) => typeof value !== "string" || value.length > 50)
-  ) {
-    throw new ShopeeAffiliateApiError(
-      "Use no máximo 5 identificadores de rastreamento, com até 50 caracteres cada."
-    );
-  }
-
-  const query = `mutation {
-    generateShortLink(
-      input: {
-        originUrl: ${JSON.stringify(url.toString())}
-        subIds: ${JSON.stringify(subIds)}
-      }
-    ) {
-      shortLink
-    }
-  }`;
-
-  return request<{ generateShortLink: { shortLink: string } }>(query);
+  const query = [
+    "mutation {",
+    "  generateShortLink(",
+    "    input: {",
+    "      originUrl: " + JSON.stringify(canonicalShopeeProductUrl(parsed.data)) + ",",
+    '      subIds: []',
+    "    }",
+    "  ) {",
+    "    shortLink",
+    "  }",
+    "}"
+  ].join("\n");
+  return request(query, shortLinkResponseSchema, credentials);
 }

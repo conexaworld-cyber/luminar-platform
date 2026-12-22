@@ -1,0 +1,25 @@
+# Piloto fechado de cadastro — proposta para revisão, sem vigência
+
+### 2026-12-21 — Piloto fechado autorizado: versões legais e Auth
+
+- Responsável autorizou a ativação restrita; a versão privada v6 serviu de base para textos limitados ao piloto gratuito, individual, adulto, sem contratação ou geração comercial. Foram registradas duas novas versões `2026.12-pilot.1` no Supabase compartilhado conexa.IA (sem sobrescrever drafts ou aceitar em nome de usuário): Terms SHA-256 `c09c6c1df4cea1dd4307b19018cadf30f0d19fdf3b36fc899e2d434b0dc77d5f`; Privacy SHA-256 `a330f64f8e89f45b99d78edd6ffe9f0bfd2aca7e73da9edc55f4ca08d0ca94e3`. Verificação SQL: quatro hashes válidos, apenas duas versões correntes visíveis a anon. A aprovação do responsável vale apenas para piloto; não houve parecer jurídico, conferência documental externa ou aprovação comercial. A revisão de retenção, transferências/fornecedores e lançamento público permanece pendente. Não duplicar dados pessoais do controlador ou convite no Git.
+- Configuração confirmada: Supabase Auth Email e Confirm email ligados, redirect do preview permitido, Site URL compartilhado preservado. Tentativas de salvar template condicional de confirmação não persistiram; modelo original mantido, sem alteração de SMTP, recuperação ou conta antiga. O callback PKCE com prova legal assinada continua obrigatório; fallback direto não oferece intersticial scanner-safe e precisa de teste humano.
+- Vercel: URL/ chave publicável do Supabase compartilhado e Site URL estável confirmados/regravados exclusivamente na branch. `LUMINAR_AUTH_ENABLED=true` e `LUMINAR_LEGAL_CONSENT_READY=true` configuradas **somente na branch** integration/shopee-workspaces, com e-mail convidado server-only. Flags genéricas e de produção/desenvolvimento continuam false. Novo deploy necessário para incorporar env; confirmar READY, página legal e formulário real antes de convidar o usuário a cadastrar-se; não criar conta ou gravar aceite sem ação do titular.
+- Código de restrição `b8c8cabb2815fcdafc0d395f255c8e89ed346b46`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50783804560) e [OpenDesign CLI](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50783804479) aprovados; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50783804509) falhou na etapa de mídia/concurrency/queue; não declarar suite verde. Sem merge, migração de schema, nova credencial Shopee, ativação comercial ou cobrança.
+
+Não são documentos finais nem autorização de publicação. Escopo: uma única pessoa convidada, apenas cadastro, confirmação de e-mail, login, recuperação, criação de workspace e futuramente validação controlada da integração com Shopee. Sem contratação, cobrança, geração de mídia ou disponibilização a terceiros. Nenhuma publicação de minuta no banco.
+
+## Condições do teste (minuta)
+
+O acesso é pessoal, restrito ao endereço convidado, com verificação do endereço e senha criada pela própria pessoa. O ambiente de testes não é serviço comercial, não oferece garantia de disponibilidade nem promete comissões. Não inserir dados de clientes, credenciais de terceiros ou materiais sem autorização. Os recursos experimentais podem permanecer bloqueados. O cadastro não ativa assinatura nem gera crédito ou cobrança. Solicitações de suporte e encerramento pelo WhatsApp oficial já indicado pelo controlador.
+
+## Aviso de privacidade do teste (minuta)
+
+O responsável pela Luminar deve confirmar a identificação cadastral, endereço e canal de privacidade já informados antes de publicar. Para este teste, são tratados nome, e-mail, identificador de conta, registros técnicos de autenticação, sessão, workspace, versões dos documentos lidos e datas de confirmação. O serviço de Auth administra a senha e tokens de confirmação. A Vercel hospeda a aplicação, o Supabase processa autenticação e dados do workspace, e o Resend entrega mensagens transacionais. Não enviar senha ou token por mensagem de suporte. Não enviar publicidade com base no cadastro. O titular pode solicitar revisão dos dados, correção e encerramento pelo canal de privacidade indicado. O responsável deve aprovar bases legais, critérios de conservação/descarte, fornecedores/regiões e procedimento para solicitações antes de oferecer o texto para aceite. Nenhuma regra de retenção inventada.
+
+## Gate de publicação
+
+- Completar/revisar as duas minutas específicas de piloto e registrar aprovação; distinguir ciência do aviso e aceite das condições.
+- Não transformar registros draft existentes em versões correntes. Registrar textos finais exatos e hashes como novas versões apenas após aprovação e confirmar isolamento do banco escolhido.
+- Conferir SMTP, e-mail confirmado obrigatório, callback exato do endereço estável do preview, templates condicionais preservando os demais apps, e configuração da branch.
+- Não habilitar flags de produção ou propostas de links/armazenamento. Validar apenas a conta convidada. Manter cadastro fechado até aprovação.

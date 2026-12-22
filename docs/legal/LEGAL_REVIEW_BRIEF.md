@@ -1,12 +1,31 @@
 # Pacote de revisão jurídica — Luminar
 
+### 2026-12-21 — Piloto fechado autorizado: versões legais e Auth
+
+- Responsável autorizou a ativação restrita; a versão privada v6 serviu de base para textos limitados ao piloto gratuito, individual, adulto, sem contratação ou geração comercial. Foram registradas duas novas versões `2026.12-pilot.1` no Supabase compartilhado conexa.IA (sem sobrescrever drafts ou aceitar em nome de usuário): Terms SHA-256 `c09c6c1df4cea1dd4307b19018cadf30f0d19fdf3b36fc899e2d434b0dc77d5f`; Privacy SHA-256 `a330f64f8e89f45b99d78edd6ffe9f0bfd2aca7e73da9edc55f4ca08d0ca94e3`. Verificação SQL: quatro hashes válidos, apenas duas versões correntes visíveis a anon. A aprovação do responsável vale apenas para piloto; não houve parecer jurídico, conferência documental externa ou aprovação comercial. A revisão de retenção, transferências/fornecedores e lançamento público permanece pendente. Não duplicar dados pessoais do controlador ou convite no Git.
+- Configuração confirmada: Supabase Auth Email e Confirm email ligados, redirect do preview permitido, Site URL compartilhado preservado. Tentativas de salvar template condicional de confirmação não persistiram; modelo original mantido, sem alteração de SMTP, recuperação ou conta antiga. O callback PKCE com prova legal assinada continua obrigatório; fallback direto não oferece intersticial scanner-safe e precisa de teste humano.
+- Vercel: URL/ chave publicável do Supabase compartilhado e Site URL estável confirmados/regravados exclusivamente na branch. `LUMINAR_AUTH_ENABLED=true` e `LUMINAR_LEGAL_CONSENT_READY=true` configuradas **somente na branch** integration/shopee-workspaces, com e-mail convidado server-only. Flags genéricas e de produção/desenvolvimento continuam false. Novo deploy necessário para incorporar env; confirmar READY, página legal e formulário real antes de convidar o usuário a cadastrar-se; não criar conta ou gravar aceite sem ação do titular.
+- Código de restrição `b8c8cabb2815fcdafc0d395f255c8e89ed346b46`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50783804560) e [OpenDesign CLI](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50783804479) aprovados; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50783804509) falhou na etapa de mídia/concurrency/queue; não declarar suite verde. Sem merge, migração de schema, nova credencial Shopee, ativação comercial ou cobrança.
+
 **Status: preparado para revisão profissional; não aprovado e não publicável.**  
 **Data de preparação:** 19 de dezembro de 2026  
 **Escopo:** Termos de Uso, Política de Privacidade, cadastro, consentimento, retenção, créditos e integrações com marketplaces.
 
 Este pacote organiza os pontos que precisam ser decididos e aprovados por assessoria jurídica brasileira. Não substitui parecer jurídico. Nenhuma informação societária, base legal, prazo de retenção, preço, garantia ou responsabilidade deve ser presumida.
 
-## 1. Estado verificado
+## Revisão técnica da PR #23 em 20/12/2026
+
+[Proposta de redação dos dois documentos](REVISAO_PREVIEW.md). As versões 1 seguem em rascunho no projeto compartilhado. A consulta interna autenticada da Shopee retornou um produto. Não houve liberação comercial. O responsável substituiu a identificação anterior. A v5 privada registra o endereço comercial e a confirmação do WhatsApp para suporte e privacidade e do perfil para Instagram e TikTok. O titular aprovou o endereço comercial completo com o CNPJ atual. Conferir o endereço cadastral separadamente pelo CCMEI. Revisar documentos e comunicação aos usuários se houver mudança de controlador.
+
+### E-mails de teste
+
+O Supabase hospedado usa diretamente `{{ .ConfirmationURL }}` nos dois modelos. Os modelos locais usam `SiteURL`, que no projeto compartilhado apontava para localhost. Não substituir o endereço global. As propostas de [cadastro](preview/auth-confirmation.html) e [recuperação](preview/auth-recovery.html) usam o [RedirectTo do Supabase](https://supabase.com/docs/guides/auth/auth-email-templates) para distinguir o callback do preview. O destino da Luminar é fixo. A comparação de prefixo depende da ordem e codificação geradas por `getAuthCallbackUrl`. Qualquer mudança requer nova validação.
+
+1. Antes de aplicar, conferir os modelos ativos e guardar a versão anterior para reversão. Conferir o fluxo das contas antigas com dados sintéticos. O [teste automatizado](../../supabase/ci/preview_email_test.go) passou em [10 cenários com html/template](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50646444206), inclusive o escape da URL aninhada. Conferir a renderização e entrega no provedor após aprovação. A suíte local de navegador usa os modelos locais separados.
+2. Verificar se o preview protegido está acessível ao testador e manter os critérios da seção 7. Após aprovação, usar apenas o destinatário autorizado. Conferir entrega SMTP, abertura sem consumo pelo primeiro GET, confirmação explícita, retorno no navegador original, dois registros de aceite e login.
+3. Recuperar senha, verificar login com a nova senha e rejeição do link reutilizado. Não salvar tokens, links completos ou dados pessoais em logs. Reverter os modelos se o comportamento anterior mudar.
+
+## 1. Histórico de 19/12/2026
 
 - O banco de produção contém duas versões legais, ambas `2026.12-draft.1`, com status `draft` e `is_current=false`.
 - Não existe versão publicada/atual dos Termos ou da Política de Privacidade.
@@ -23,10 +42,10 @@ Preencher e validar com documentos societários:
 | Campo | Informação necessária | Estado |
 |---|---|---|
 | Controlador | Razão social e nome fantasia | Pendente |
-| Identificação | CNPJ e endereço da sede | Pendente |
+| Identificação | CNPJ e endereço da sede | Endereço comercial aprovado. Cadastro oficial a conferir |
 | Representação | Representante legal e poderes | Pendente |
-| Contato geral | E-mail e canal de suporte | Pendente |
-| Privacidade | Canal do titular e contato do encarregado/DPO, quando aplicável | Pendente |
+| Contato geral | E-mail e canal de suporte | WhatsApp confirmado na v4. E-mail pendente |
+| Privacidade | Canal do titular e contato do encarregado/DPO, quando aplicável | WhatsApp confirmado. Verificar encarregado |
 | Operação | Países onde a entidade e a equipe operam | Pendente |
 | Domínios | Domínios oficiais da aplicação e comunicação | Confirmar domínio público final |
 

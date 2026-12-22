@@ -102,7 +102,9 @@ export function createLegalAcceptanceToken(
     email_binding: emailBinding(secret, email),
     issued_at: Math.floor(nowMs / 1000),
     nonce: randomUUID(),
-    documents: [...documents].sort((left, right) => left.document_type.localeCompare(right.document_type))
+    documents: documents.map(({ id, document_type, version, content_sha256 }) => ({
+      id, document_type, version, content_sha256
+    })).sort((left, right) => left.document_type.localeCompare(right.document_type))
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   return `${encodedPayload}.${signPayload(secret, encodedPayload)}`;
