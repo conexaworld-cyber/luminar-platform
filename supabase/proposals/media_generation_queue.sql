@@ -1,23 +1,23 @@
--- Conservative operational limits for the offline pilot only. Not plan
--- entitlements or monthly quotas. All media actions share these limits.
--- Capacity is held until a previously claimed job reaches a terminal state.
+-- Independent account admission. A configuration read never consumes a
+-- platform/workspace slot. Only one account can saturate its own allowance.
 create table luminar_media_internal.generation_capacity (
   singleton boolean primary key default true check (singleton),
-  global_limit integer not null default 8 check (global_limit between 1 and 128),
-  workspace_limit integer not null default 4 check (workspace_limit between 1 and global_limit),
-  user_limit integer not null default 3 check (user_limit between 1 and workspace_limit),
-  admission_epoch bigint not null default 0 check (admission_epoch>=0)
+  user_limit integer not null default 3 check (user_limit between 1 and 128)
 );
 insert into luminar_media_internal.generation_capacity default values;
 alter table luminar_media_internal.generation_capacity enable row level security;
 revoke all on luminar_media_internal.generation_capacity from public,anon,authenticated,service_role;
--- The live subset stays small under the admission cap; historical terminal
--- jobs and all queued jobs are excluded from these partial indexes.
-create index media_jobs_active_workspace_idx on luminar_media_internal.jobs(workspace_id)
-  where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending');
+-- A separate exact UUID row per account serializes only that account's claims,
+-- including its membership in multiple workspaces. No hash collisions.
+create table luminar_media_internal.generation_user_admission (
+  user_id uuid primary key references auth.users(id) on delete restrict,
+  admission_epoch bigint not null default 0 check (admission_epoch>=0)
+);
+alter table luminar_media_internal.generation_user_admission enable row level security;
+revoke all on luminar_media_internal.generation_user_admission from public,anon,authenticated,service_role;
 create index media_jobs_active_user_idx on luminar_media_internal.jobs(user_id)
   where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending');
-
+create index media_jobs_ready_user_idx on luminar_media_internal.jobs(user_id,created_at,job_key) where status='reserved';
 
 -- The atomic reserved job row is the durable queue record; no second insert
 -- can be lost between reservation and enqueue. Polling is trusted-only.
@@ -37,6 +37,27 @@ $$;
 revoke all on function public.list_ready_shopee_media_jobs(integer) from public,anon,authenticated,service_role;
 grant execute on function public.list_ready_shopee_media_jobs(integer) to service_role;
 
+-- Trusted worker uses an account-specific page, never an ordered global
+-- page as the sole dispatch path. Pending jobs of other accounts cannot
+-- hide this account's job. No caller-supplied identity is accepted from UI;
+-- the dispatcher must derive the account from verified/durable job context.
+create function luminar_media_internal.ready_user_jobs(p_user uuid,p_limit integer)
+returns table(job_key text,revision integer) language plpgsql security definer set search_path='' as $
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if p_user is null or p_limit is null or p_limit not between 1 and 100 then raise exception using errcode='22023',message='Invalid account batch'; end if;
+  return query select j.job_key,j.revision from luminar_media_internal.jobs j
+    where j.user_id=p_user and j.status='reserved' order by j.created_at,j.job_key limit p_limit;
+end; $;
+revoke all on function luminar_media_internal.ready_user_jobs(uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.ready_user_jobs(uuid,integer) to service_role;
+create function public.list_ready_shopee_media_jobs_for_user(p_user uuid,p_limit integer)
+returns table(job_key text,revision integer) language sql security invoker set search_path='' as $
+  select * from luminar_media_internal.ready_user_jobs($1,$2);
+$;
+revoke all on function public.list_ready_shopee_media_jobs_for_user(uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function public.list_ready_shopee_media_jobs_for_user(uuid,integer) to service_role;
+
 create function luminar_media_internal.claim_job(p_key text,p_revision integer)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
@@ -44,9 +65,7 @@ declare
   v_allowed boolean := true;
   v_count integer;
   v_accepted integer;
-  v_capacity luminar_media_internal.generation_capacity%rowtype;
-  v_global_active bigint;
-  v_workspace_active bigint;
+  v_user_limit integer;
   v_user_active bigint;
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
@@ -98,25 +117,21 @@ begin
     update luminar_media_internal.jobs set status='release_pending',revision=2,release_outcome='cancelled' where job_key=p_key;
     return null; -- No dispatch; future job-bound release remains pending.
   end if;
-  -- Serialize all eligible claims after the existing authorization and
-  -- reservation locks. A real UPDATE creates a new MVCC version, ensuring
-  -- older repeatable-read/serializable snapshots cannot silently over-admit.
-  -- The following count is a fresh statement snapshot at READ COMMITTED.
-  -- Terminal transitions only reduce occupancy; no external I/O occurs here.
-  update luminar_media_internal.generation_capacity c
-    set admission_epoch=c.admission_epoch+1 where c.singleton
-    returning * into v_capacity;
-  if not found then return null; end if; -- Missing policy fails closed.
-  select pg_catalog.count(*),
-    pg_catalog.count(*) filter (where j.workspace_id=v_job.workspace_id),
-    pg_catalog.count(*) filter (where j.user_id=v_job.user_id)
-    into v_global_active,v_workspace_active,v_user_active
+  -- Shared configuration READ only (no shared admission lock). The owner
+  -- row derives from the authorized durable job, never request input.
+  select c.user_limit into v_user_limit from luminar_media_internal.generation_capacity c where c.singleton;
+  if not found then return null; end if;
+  -- ON CONFLICT UPDATE creates a new MVCC version for the same account,
+  -- preventing stale repeatable-read snapshots from over-admitting it.
+  -- Other users have independent rows; no platform/workspace capacity cap.
+  insert into luminar_media_internal.generation_user_admission as a(user_id,admission_epoch)
+    values(v_job.user_id,1)
+    on conflict(user_id) do update set admission_epoch=a.admission_epoch+1;
+  select pg_catalog.count(*) into v_user_active
     from luminar_media_internal.jobs j
-    where j.claim_token is not null and j.status in ('dispatching','reconciliation_required','capture_pending','release_pending');
-  if v_global_active>=v_capacity.global_limit or v_workspace_active>=v_capacity.workspace_limit
-    or v_user_active>=v_capacity.user_limit then
-    return null; -- Still reserved, no claim token or new charge; retry later.
-  end if;
+    where j.user_id=v_job.user_id and j.claim_token is not null
+      and j.status in ('dispatching','reconciliation_required','capture_pending','release_pending');
+  if v_user_active>=v_user_limit then return null; end if;
   update luminar_media_internal.jobs set status='dispatching',revision=2,claim_token=gen_random_uuid(),
     claim_expires_at=pg_catalog.clock_timestamp()+interval '5 minutes' where job_key=p_key returning * into v_job;
   return pg_catalog.jsonb_build_object('jobKey',v_job.job_key,'revision',v_job.revision,'claimToken',v_job.claim_token,

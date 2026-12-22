@@ -325,8 +325,7 @@ assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4")
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
 console.log("Recovery incident: concurrent owner calls recorded one immutable incident, old token rejected, cursor and credits unchanged, gate closed.");
 
-// Distributed capacity: separate users AND workspaces contend for one
-// remaining global slot; neither transaction shares the entitlement lock.
+// Independent account admission: a held admission row for A must not block B.
 const capacityCredentials={email:"capacity-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
 const capacityOwner=await authRequest("/auth/v1/admin/users",adminHeaders,{...capacityCredentials,email_confirm:true});
 const capacityUser=uuid(capacityOwner.id);
@@ -342,7 +341,7 @@ insert into public.workspace_hub_credit_accounts(workspace_id,hub_key,balance_cr
 insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
 select '${capacityUser}',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
 from public.legal_document_versions d where d.status='published' and d.is_current;
-update luminar_media_internal.generation_capacity set global_limit=2,workspace_limit=2,user_limit=2;
+update luminar_media_internal.generation_capacity set user_limit=2;
 `);
 const capacityCreate=(w,u,s,r)=>`select public.create_shopee_affiliate_media_job('${w}','${u}','${s}','${r}','Produto ficticio','Beneficio sintetico','TikTok','video','grok_lite')`;
 const ca=await call(capacityCreate(workspace,user,sessionA,"capacity-fixture-a"),"luminar-capacity-create-a");
@@ -351,15 +350,88 @@ assert.ok(ca.ok && cb.ok);
 assert.match(ca.value,/^[a-f0-9]{64}$/);
 assert.match(cb.value,/^[a-f0-9]{64}$/);
 assert.equal(read("select count(*) from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')"),"1");
-const capacityRace=await barrierRace(claim(ca.value),claim(cb.value),"select 1 from luminar_media_internal.generation_capacity where singleton for update");
-assert.ok(capacityRace.every(x=>x.ok));
-assert.equal(capacityRace.filter(x=>x.value).length,1);
-const capWinner=JSON.parse(capacityRace.find(x=>x.value).value);
-const capLoser=capWinner.jobKey===ca.value?cb.value:ca.value;
-assert.equal(read(`select status||':'||revision from luminar_media_internal.jobs where job_key='${capLoser}'`),"reserved:1");
-assert.deepEqual(await call(claim(capLoser),"luminar-capacity-retry"),{ok:true,value:""});
-assert.equal(read("select count(*) from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')"),"2");
+// Keep A's own admission lock held while B completes its claim. Do not
+// release A merely to make B progress: this is a real independence test.
+const isolatedHolder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
+let isolatedOutput="",isolatedError="";
+isolatedHolder.stdout.on("data",c=>{isolatedOutput+=c;});
+isolatedHolder.stderr.on("data",c=>{isolatedError+=c;});
+isolatedHolder.stdin.on("error",()=>{});
+const isolatedEnded=new Promise((resolve,reject)=>{
+  isolatedHolder.on("error",reject);
+  isolatedHolder.on("exit",code=>code===0?resolve():reject(new Error("Isolation holder failed: "+isolatedError)));
+});
+isolatedEnded.catch(()=>{});
+let blockedClaim;
+try{
+  isolatedHolder.stdin.write(`begin; select 1 from luminar_media_internal.generation_user_admission where user_id='${user}' for update;\n\\echo isolated-ready\n`);
+  for(let i=0;i<100&&!isolatedOutput.includes("isolated-ready");i++)await sleep(100);
+  assert.ok(isolatedOutput.includes("isolated-ready"));
+  blockedClaim=call(claim(ca.value),"luminar-capacity-account-a");
+  blockedClaim.catch(()=>{});
+  let waiting=false;
+  for(let i=0;i<100;i++){
+    if(fixture("select count(*) from pg_stat_activity where application_name='luminar-capacity-account-a' and wait_event_type='Lock'")==="1"){waiting=true;break;}
+    await sleep(100);
+  }
+  assert.ok(waiting,"A must wait only on its own admission row");
+  const independent=await call(claim(cb.value),"luminar-capacity-account-b");
+  assert.ok(independent.ok&&independent.value,"B must claim before A's lock is released");
+  assert.equal(JSON.parse(independent.value).jobKey,cb.value);
+  assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${ca.value}'`),"reserved");
+  isolatedHolder.stdin.end("commit;\n");
+  await isolatedEnded;
+  const resumed=await blockedClaim;
+  assert.ok(resumed.ok&&resumed.value);
+  assert.equal(JSON.parse(resumed.value).jobKey,ca.value);
+}finally{
+  if(!isolatedHolder.stdin.destroyed&&!isolatedHolder.stdin.writableEnded)isolatedHolder.stdin.end("rollback;\n");
+  await isolatedEnded.catch(()=>{});
+  if(blockedClaim)await blockedClaim.catch(()=>{});
+}
+assert.equal(read("select count(*) from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')"),"3");
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"20:40");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:40");
-console.log("Generation capacity: independent users/workspaces contended for one global slot; exactly one admitted, loser reserved, balances and dispatch count unchanged.");
+console.log("Account isolation: B admitted while A's admission row was held; both active, balances unchanged.");
+
+// 500 unique synthetic account identities in the verified disposable stack.
+// This proves simultaneous outstanding DB admission, not 500 provider starts,
+// latency SLA, or 500 real network connections. No paid submission occurs.
+fixture(`
+begin;
+create temp table burst_accounts on commit drop as
+  select gen_random_uuid() as actor,gen_random_uuid() as session_id,gen_random_uuid() as workspace_id
+  from generate_series(1,500);
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
+  select actor,'authenticated','authenticated','burst-'||actor||'@example.invalid','',now(),'{}','{}',now(),now(),false,false from burst_accounts;
+insert into auth.sessions(id,user_id,created_at,updated_at)
+  select session_id,actor,now(),now() from burst_accounts;
+insert into public.workspaces(id,created_by,name)
+  select workspace_id,actor,'Synthetic burst' from burst_accounts;
+insert into public.workspace_members(workspace_id,user_id,role,status)
+  select workspace_id,actor,'owner','active' from burst_accounts;
+insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_code)
+  select workspace_id,'affiliate','active','test-plan' from burst_accounts;
+insert into public.workspace_hub_credit_accounts(workspace_id,hub_key,balance_credits)
+  select workspace_id,'affiliate',10 from burst_accounts;
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+  select b.actor,d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+  from burst_accounts b cross join public.legal_document_versions d where d.status='published' and d.is_current;
+set local "request.jwt.claims"='{"role":"service_role"}';
+select count(public.create_shopee_affiliate_media_job(workspace_id,actor,session_id,'burst-fixture','Produto ficticio','Beneficio sintetico','TikTok','video','grok_lite')) from burst_accounts;
+commit;
+`);
+const burstKeys=read("select job_key from luminar_media_internal.jobs where request_key='burst-fixture' order by job_key").split("\n");
+assert.equal(burstKeys.length,500);
+assert.ok(burstKeys.every(k=>/^[a-f0-9]{64}$/.test(k)));
+const groups=Array.from({length:10},(_,i)=>burstKeys.slice(i*50,(i+1)*50));
+const burstResults=await Promise.all(groups.map((group,i)=>call(
+  `select count(public.claim_shopee_media_job(k,1)) from unnest(array[${group.map(k=>"'"+k+"'").join(",")}]::text[]) as x(k)`,
+  "luminar-500-burst-"+i
+)));
+assert.ok(burstResults.every(r=>r.ok&&r.value==="50"),"all ten independent groups must admit all accounts");
+assert.equal(read("select count(*)||':'||count(distinct user_id) from luminar_media_internal.jobs where request_key='burst-fixture' and status='dispatching' and claim_token is not null"),"500:500");
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
+console.log("Synthetic burst: 500 independent accounts with 500 simultaneous outstanding claims; no global gate, no provider calls, no debits.");

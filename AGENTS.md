@@ -48,6 +48,12 @@ Only Shopee Affiliate image and video generation may consume credits. All Seller
 
 The user confirmed the video contract: exactly 8 seconds of output in vertical 9:16. Do not change to 10 seconds or publish provider guarantees before a real benchmark. Approved cloud path: Grok Imagine Video 1.5 Lite (economy default) and explicitly selected MiniMax H3 Max via fal. Start with 480p text-to-video only; no automatic paid fallback. ComfyUI with FLUX.1 Schnell and Wan2.2 TI2V 5B remains future research, not a dependency on the founder's PC. No paid POST until provider-side idempotency/lookup or audited reconciliation, cost approval, private artifact verification and release gates. No model downloads, GPU rental, inference with user data, merge or production release without the relevant authorization and prerequisites.
 
+## Studio account independence (explicit user decision)
+
+- No shared platform-wide or workspace-wide generation concurrency gate may require one account to wait for another account to finish. Each independently authorized account has its own credits, job status, dispatch and delivery path.
+- A per-account provisional safety allowance can prevent an individual account from overusing its own allocation; it must not affect other accounts or be presented as an approved commercial quota. Ordinary processing/polling/delivery must not depend on a singleton recovery worker or a global FIFO. Durable incident recovery can be administrative, never a normal-path bottleneck.
+- Target: at least 500 independent accounts requesting a generation at once without application-imposed cross-account wait. Distinguish simultaneous outstanding DB admissions from real provider acceptance, latency and completion. Provider quotas, infrastructure capacity, cost approval and load benchmarks remain mandatory before guaranteeing production SLA. No paid POST or GPU rental to test this without authorization.
+
 ## Engineering guardrails
 
 - Preserve the project's existing stack and dependencies. Check before importing or adding a new library.

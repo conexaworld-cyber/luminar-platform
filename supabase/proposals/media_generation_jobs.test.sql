@@ -339,13 +339,15 @@ select extensions.is((select count(*)::integer from luminar_media_internal.recov
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','administrative reset does not alter credits');
 
 
--- Capacity controls are pilot-wide, not subscription catalog values.
+-- Independent account controls, not subscription catalog values.
 select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.generation_capacity'::regclass)
   and not has_table_privilege('service_role','luminar_media_internal.generation_capacity','SELECT')
   and not has_table_privilege('service_role','luminar_media_internal.generation_capacity','UPDATE')
-  and not has_table_privilege('authenticated','luminar_media_internal.generation_capacity','SELECT'),'capacity policy is private and server-owned');
-select extensions.ok((select global_limit=8 and workspace_limit=4 and user_limit=3 from luminar_media_internal.generation_capacity),'conservative pilot defaults');
-select extensions.throws_ok($q$update luminar_media_internal.generation_capacity set workspace_limit=9$q$,'23514',null,'workspace cap bounded by global cap');
+  and not has_table_privilege('authenticated','luminar_media_internal.generation_capacity','SELECT')
+  and not has_table_privilege('service_role','luminar_media_internal.generation_user_admission','UPDATE'),'capacity policy and account fences are private');
+select extensions.ok((select user_limit=3 from luminar_media_internal.generation_capacity),'conservative pilot defaults');
+select extensions.ok(not exists(select 1 from information_schema.columns where table_schema='luminar_media_internal' and table_name='generation_capacity' and column_name in ('global_limit','workspace_limit')),'no global or workspace capacity column');
+select extensions.ok(not has_function_privilege('authenticated','public.list_ready_shopee_media_jobs_for_user(uuid,integer)','EXECUTE'),'account-specific worker list is not browser accessible');
 select extensions.throws_ok($q$update luminar_media_internal.generation_capacity set user_limit=0$q$,'23514',null,'user cap positive');
 -- Same actor in two workspaces, two actors in each workspace.
 update public.workspace_members set role='owner' where workspace_id='f2000000-0000-4000-8000-000000000002' and user_id='f1000000-0000-4000-8000-000000000002';
@@ -353,7 +355,7 @@ insert into public.workspace_members(workspace_id,user_id,role,status) values
  ('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000001','member','active'),
  ('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000002','member','active');
 update public.workspace_hub_action_rate_policies set max_requests=100 where action_key='affiliate.shopee.image.generate';
-update luminar_media_internal.generation_capacity set global_limit=8,workspace_limit=2,user_limit=1;
+update luminar_media_internal.generation_capacity set user_limit=1;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select set_config('luminar.test.cap_a1',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','cap-test-a1','Produto ficticio','Beneficio sintetico','TikTok','image',null),true);
@@ -366,23 +368,23 @@ set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_a1'),1) is null,'missing capacity policy fails closed');
 reset role;
-insert into luminar_media_internal.generation_capacity(global_limit,workspace_limit,user_limit) values (8,2,1);
+insert into luminar_media_internal.generation_capacity(user_limit) values (1);
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select set_config('luminar.test.cap_a1_token',public.claim_shopee_media_job(current_setting('luminar.test.cap_a1'),1)->>'claimToken',true);
 select extensions.ok(current_setting('luminar.test.cap_a1_token')::uuid is not null,'first actor admitted');
 select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_a2'),1) is null,'same user capped across workspaces despite free workspace');
 reset role;
-update luminar_media_internal.generation_capacity set workspace_limit=1;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
-select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_b1'),1) is null,'different user capped in occupied workspace');
-select extensions.ok((public.claim_shopee_media_job(current_setting('luminar.test.cap_b2'),1)->>'claimToken') is not null,'different workspace proceeds independently');
+select extensions.ok((public.claim_shopee_media_job(current_setting('luminar.test.cap_b1'),1)->>'claimToken') is not null,'different account admitted in same workspace');
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_b2'),1) is null,'only the second accounts own allowance is saturated');
+select extensions.is((select array_agg(job_key) from public.list_ready_shopee_media_jobs_for_user('f1000000-0000-4000-8000-000000000001',100)),array[current_setting('luminar.test.cap_a2')],'account A list independent of account B');
+select extensions.is((select array_agg(job_key) from public.list_ready_shopee_media_jobs_for_user('f1000000-0000-4000-8000-000000000002',100)),array[current_setting('luminar.test.cap_b2')],'account B list independent of account A');
 reset role;
-select extensions.ok((select count(*)=2 from luminar_media_internal.jobs where job_key in (current_setting('luminar.test.cap_a2'),current_setting('luminar.test.cap_b1')) and status='reserved' and revision=1 and claim_token is null),'saturated jobs remain queued unchanged');
+select extensions.ok((select count(*)=2 from luminar_media_internal.jobs where job_key in (current_setting('luminar.test.cap_a2'),current_setting('luminar.test.cap_b2')) and status='reserved' and revision=1 and claim_token is null),'saturated jobs remain queued unchanged');
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:60','admission never debits or releases reserved credits');
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000002' and hub_key='affiliate'),'100:60','other workspace reservation unchanged');
-update luminar_media_internal.generation_capacity set workspace_limit=2;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select extensions.is(public.begin_shopee_media_dispatch(current_setting('luminar.test.cap_a1'),current_setting('luminar.test.cap_a1_token')::uuid,'synthetic'),true,'synthetic intent');
