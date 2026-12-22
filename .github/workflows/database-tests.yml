@@ -24,7 +24,8 @@ concurrency:
 jobs:
   pgtap:
     name: Local migrations and pgTAP
-    runs-on: ubuntu-24.04
+     # Keep the decoder distro aligned with Quality; both exercise the same worker contract.
+    runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       SUPABASE_TELEMETRY_DISABLED: "1"
@@ -106,6 +107,9 @@ jobs:
           test -x /usr/bin/ffmpeg
           test -x /usr/bin/ffprobe
           test -x /usr/bin/prlimit
+          /usr/bin/ffmpeg -version
+          /usr/bin/ffprobe -version
+          /usr/bin/prlimit --version
 
       - name: Exercise media job concurrency and durable queue on isolated stack
         env:
