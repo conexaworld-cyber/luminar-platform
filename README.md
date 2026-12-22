@@ -1,5 +1,13 @@
 # Luminar Platform
 
+### 2026-12-22 — Estúdio: interface da biblioteca e download local (PR #23)
+
+- Base validada `19c1d7d6942ee410cfe4dc291a12453be0b1d00c`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51103298538) 675 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51103298504) 704 pgTAP, JWT/Storage reais locais, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51103298638); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957966238).
+- Interface server-rendered no Estúdio: estado fechado, vazio, indisponível e autorizado; listagem de metadados, filtro explicitamente restrito à página atual e keyset de 20 itens (+1 para detectar próxima página). Sem mídia inventada, miniaturas ou URL assinada. Rota GET de attachment usa cookie apenas como seletor, JWT verificado, membership e RPC privado que revalida sessão/entitlement/aceites/titular/captura; resposta genérica 404 no-store para falhas. Gate exclusivo de CI descartável, URL loopback, Auth válido, nunca Vercel. Nenhuma cobrança na consulta/download.
+- Testes de contrato, rota com mocks e navegação fechada em três larguras; regressão do DB/Storage sob JWT real. Rota autenticada completa em navegador com banco local, filtragem de histórico inteiro, thumbnails privados, rate/bandwidth e benchmark de downloads ainda pendentes. Nenhuma ativação hospedada, migração remota, API paga, GPU, merge ou deploy. Gates deste incremento pendentes no novo SHA.
+- Próximo: E2E autenticado com mídia sintética local; controlar banda/limites por conta, revisar retenção; depois transporte de wake isolado. Não prometer SLA de provider.
+
+
 ### 2026-12-22 — Estúdio: biblioteca privada e entrega autorizada (PR #23)
 
 - Base validada `cc75c1f8b3bd9e4dd0fb6740289b2422f5d4e3c5`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772729) 666 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772762) 689 pgTAP, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772767); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957591039).

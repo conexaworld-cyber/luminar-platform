@@ -460,3 +460,36 @@
 .exportStatus:empty { display: none; }
 .exportHint { margin: 8px 0 0; color: #68616f; font-size: 11px; line-height: 1.5; }
 .benefitText, .staticOutline p { overflow-wrap: anywhere; }
+
+.libraryAction { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; border: 1px solid #dcd5f2; border-radius: 10px; background: #fff; color: #55429f; font-size: 13px; font-weight: 650; text-decoration: none; flex-shrink: 0; }
+.libraryAction:hover { background: #f8f6ff; border-color: #9a8de1; }
+.libraryAction:focus-visible, .libraryFilters a:focus-visible { outline: 2px solid #7565d2; outline-offset: 3px; }
+.libraryPanel { background: white; border: 1px solid #e8e6ed; border-radius: 17px; min-width: 0; overflow: hidden; }
+.libraryToolbar, .libraryPagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 20px; }
+.libraryToolbar { border-bottom: 1px solid #edeaf2; }
+.libraryToolbar > span { font-size: 12px; color: #706978; }
+.libraryFilters { display: flex; gap: 5px; flex-wrap: wrap; }
+.libraryFilters a { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 8px; color: #62596d; font-size: 13px; font-weight: 600; }
+.libraryFilters a[aria-current="page"] { color: #514094; background: #f0ecfd; }
+.libraryFilters a:hover { background: #f5f3fa; }
+.libraryEmpty { display: grid; justify-items: center; align-content: center; text-align: center; padding: 50px 24px; gap: 12px; min-height: 280px; }
+.libraryEmptyIcon { display: grid; width: 60px; height: 60px; place-items: center; color: #6556b6; background: #f1effa; border-radius: 16px; }
+.libraryEmpty h2 { color: #292532; font-size: 20px; font-weight: 650; letter-spacing: -.035em; margin: 4px 0 0; }
+.libraryEmpty p { max-width: 370px; color: #706978; font-size: 14px; line-height: 1.6; margin: 0; }
+.libraryList { list-style: none; padding: 0 20px; margin: 0; }
+.libraryRow { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid #edeaf2; }
+.libraryRow:last-child { border-bottom: 0; }
+.libraryTypeIcon { width: 46px; height: 46px; border-radius: 10px; display: grid; place-items: center; background: #f1effa; color: #6556b6; }
+.libraryFile { min-width: 0; display: grid; gap: 5px; overflow-wrap: anywhere; }
+.libraryFile strong { font-size: 14px; font-weight: 650; color: #302b38; }
+.libraryFile > span { font-size: 12px; color: #706978; }
+.libraryPagination { border-top: 1px solid #edeaf2; justify-content: flex-end; }
+.libraryPrivacy { display: flex; align-items: center; gap: 7px; color: #706978; font-size: 12px; line-height: 1.5; margin-top: 15px; }
+.libraryPrivacy svg { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .libraryToolbar, .libraryPagination { padding: 12px; }
+  .libraryList { padding: 0 12px; }
+  .libraryRow { grid-template-columns: 42px minmax(0, 1fr); gap: 10px; }
+  .libraryRow .libraryAction { grid-column: 2; justify-self: start; }
+  .libraryEmpty { padding: 36px 18px; }
+}

@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Clapperboard, Copy, Download, Image, MessageSquareText, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Copy, Download, FolderOpen, Image, MessageSquareText, ShieldCheck, Sparkles } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import styles from "./content-studio.module.css";
 
@@ -66,7 +66,7 @@ export function AffiliateContentStudio({ initialProductName = "" }: { initialPro
                 Organize a ideia, defina o formato e prepare um briefing claro para cada divulgação.
               </p>
             </div>
-            <div className={styles.previewBadge}><Sparkles size={14} aria-hidden="true" /> Prévia interativa</div>
+            <Link className={styles.libraryAction} href="/affiliate/studio/biblioteca"><FolderOpen size={16} aria-hidden="true" /> Minha biblioteca</Link>
           </header>
 
           <section className={styles.notice} aria-label="Estado da geração">

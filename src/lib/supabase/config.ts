@@ -165,3 +165,14 @@ export function getAuthCallbackUrl(
   }
   return callback.toString();
 }
+
+/** Private media proposal has no hosted release path. */
+export function isMediaLibraryLocalEnabled(): boolean {
+  return process.env.GITHUB_ACTIONS === "true" &&
+    process.env.LUMINAR_DISPOSABLE_DB === "yes" &&
+    process.env.LUMINAR_MEDIA_LIBRARY_LOCAL_TEST === "true" &&
+    !process.env.VERCEL_ENV &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:54321" &&
+    process.env.NEXT_PUBLIC_SITE_URL === "http://localhost:3000" &&
+    isAuthFeatureEnabled();
+}
