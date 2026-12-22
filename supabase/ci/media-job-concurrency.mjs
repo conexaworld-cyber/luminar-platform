@@ -66,9 +66,9 @@ insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version
 const run=promisify(execFile);
 let sequence=0;
 const trustedSql=(query,tag)=>`begin; set local role service_role; set local "request.jwt.claims"='{"role":"service_role"}'; set local application_name='${tag}'; ${query}; commit;`;
-async function call(query,tag){
+async function call(query,tag,ownerOnly=false){
   try{
-    const {stdout}=await run("docker",[...args,"-c",trustedSql(query,tag)],{encoding:"utf8",timeout:45000});
+    const {stdout}=await run("docker",[...args,"-c",ownerOnly?`begin; set local application_name='${tag}'; ${query}; commit;`:trustedSql(query,tag)],{encoding:"utf8",timeout:45000});
     return {ok:true,value:stdout.trim()};
   }catch(error){
     const code=String(error.stderr??"").match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1];
@@ -77,7 +77,7 @@ async function call(query,tag){
   }
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function barrierRace(a,b,lockQuery=`select 1 from public.workspace_hub_entitlements where workspace_id='${workspace}' and hub_key='affiliate' for update`){
+async function barrierRace(a,b,lockQuery=`select 1 from public.workspace_hub_entitlements where workspace_id='${workspace}' and hub_key='affiliate' for update`,ownerOnly=false){
   // A separate transaction holds the entitlement lock until BOTH competitors
   // are visible waiting for a lock in pg_stat_activity. Not a timing-only race.
   const holder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
@@ -97,7 +97,7 @@ async function barrierRace(a,b,lockQuery=`select 1 from public.workspace_hub_ent
   try{
     for(let i=0;i<100 && !output.includes("barrier-ready");i++) await sleep(100);
     assert.ok(output.includes("barrier-ready"),"lock barrier did not start");
-    pending=[call(a,tags[0]),call(b,tags[1])];
+    pending=[call(a,tags[0],ownerOnly),call(b,tags[1],ownerOnly)];
     const both=Promise.all(pending);
     both.catch(()=>{});
     let blocked=false;
@@ -303,3 +303,24 @@ const completeRpc=await admissionRpc("complete_shopee_media_recovery_admission",
 assert.ok(completeRpc.ok,"local service complete RPC HTTP "+completeRpc.status);
 assert.equal(await completeRpc.json(),true);
 console.log("Distributed recovery admission: real local REST grant and completion; authenticated owner denied.");
+
+// Synthetic incident: no actual worker is running. Pause before attesting.
+fixture("update luminar_media_internal.recovery_admission set enabled=true,after_key=repeat('b',64),failures=2,next_eligible_at=clock_timestamp()-interval '1 second'");
+const orphan=JSON.parse((await call(acquire,"luminar-recovery-orphan")).value);
+const orphanHash=createHash("sha256").update(uuid(orphan.token)).digest("hex");
+fixture("update luminar_media_internal.recovery_admission set enabled=false");
+const stoppedAt=fixture("select clock_timestamp()::text");
+assert.match(stoppedAt,/^[0-9:. +-]+$/);
+const incident=randomUUID();
+const recoverIncident=`select luminar_media_internal.recover_orphaned_admission('${incident}','${orphanHash}','${"e".repeat(64)}','worker_terminated','${stoppedAt}'::timestamptz)`;
+assert.deepEqual(await call(recoverIncident,"luminar-recovery-worker-denied"),{ok:false,code:"42501"});
+const incidentRace=await barrierRace(recoverIncident,recoverIncident,"select 1 from luminar_media_internal.recovery_admission where singleton for update",true);
+assert.ok(incidentRace.every(x=>x.ok));
+assert.deepEqual(incidentRace.map(x=>x.value).sort(),["already_recovered","recovered"]);
+assert.equal(read("select count(*) from luminar_media_internal.recovery_admission_incidents"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.recovery_admission where not enabled and token is null and after_key=repeat('b',64) and failures=2 and next_eligible_at>clock_timestamp()"),"1");
+assert.deepEqual(await call(acquire,"luminar-recovery-still-paused"),{ok:true,value:""});
+assert.deepEqual(await call(complete(orphan.token,"sweep",null),"luminar-recovery-old-completion"),{ok:true,value:"f"});
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Recovery incident: concurrent owner calls recorded one immutable incident, old token rejected, cursor and credits unchanged, gate closed.");

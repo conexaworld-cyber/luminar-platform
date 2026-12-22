@@ -293,5 +293,50 @@ select extensions.is(public.complete_shopee_media_recovery_admission(current_set
 reset role;
 select extensions.ok((select token is null and after_key is null and failures=0 and not enabled and next_eligible_at>clock_timestamp()+interval '50 seconds' from luminar_media_internal.recovery_admission),'completed sweep resets cursor and failure count');
 
+
+-- Incident reset: direct database-owner only, no public or service RPC.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.recovery_admission_incidents'::regclass)
+  and not has_table_privilege('service_role','luminar_media_internal.recovery_admission_incidents','SELECT')
+  and not has_table_privilege('service_role','luminar_media_internal.recovery_admission_incidents','INSERT')
+  and not has_table_privilege('authenticated','luminar_media_internal.recovery_admission_incidents','SELECT'),'incident history private');
+select extensions.ok(not has_function_privilege('anon','luminar_media_internal.recover_orphaned_admission(uuid,text,text,text,timestamptz)','EXECUTE')
+  and not has_function_privilege('authenticated','luminar_media_internal.recover_orphaned_admission(uuid,text,text,text,timestamptz)','EXECUTE')
+  and not has_function_privilege('service_role','luminar_media_internal.recover_orphaned_admission(uuid,text,text,text,timestamptz)','EXECUTE')
+  and to_regprocedure('public.recover_orphaned_admission(uuid,text,text,text,timestamptz)') is null,'no API role or public wrapper');
+update luminar_media_internal.recovery_admission set enabled=true,after_key=repeat('b',64),failures=2,next_eligible_at=clock_timestamp()-interval '1 second';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.orphan_token',public.acquire_shopee_media_recovery_admission()->>'token',true);
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',repeat('a',64),repeat('e',64),'worker_terminated',clock_timestamp())$q$,'42501',null,'service worker forbidden from administrative reset');
+reset role;
+select set_config('luminar.test.orphan_hash',encode(sha256(convert_to(current_setting('luminar.test.orphan_token'),'UTF8')),'hex'),true);
+select set_config('luminar.test.orphan_stopped',clock_timestamp()::text,true);
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.orphan_stopped')::timestamptz)$q$,'55000','Pause recovery admission first','must pause before reset');
+update luminar_media_internal.recovery_admission set enabled=false;
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),'bad','worker_terminated',clock_timestamp())$q$,'22023',null,'evidence digest required');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'timeout',clock_timestamp())$q$,'22023',null,'elapsed time not a reason');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',clock_timestamp()-interval '1 day')$q$,'22023',null,'termination before acquisition invalid');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',clock_timestamp()+interval '1 day')$q$,'22023',null,'future termination invalid');
+select extensions.is(luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',repeat('a',64),repeat('e',64),'worker_terminated',clock_timestamp()),'stale','wrong slot cannot reset');
+select extensions.is((select count(*)::integer from luminar_media_internal.recovery_admission_incidents),0,'rejected requests leave no successful recovery history');
+select extensions.is(luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.orphan_stopped')::timestamptz),'recovered','authorized paused incident recovery');
+select extensions.ok((select token is null and acquired_at is null and not enabled and after_key=repeat('b',64) and failures=2 and next_eligible_at>clock_timestamp()+interval '50 seconds' from luminar_media_internal.recovery_admission),'reset leaves gate closed preserves cursor and backoff');
+select extensions.ok((select slot_sha256=current_setting('luminar.test.orphan_hash') and evidence_sha256=repeat('e',64) and database_actor='postgres' and preserved_after_key=repeat('b',64) and slot_acquired_at<=stopped_at and stopped_at<=recorded_at from luminar_media_internal.recovery_admission_incidents where incident_id='f9100000-0000-4000-8000-000000000001'),'incident records digest, actor, evidence and timestamps');
+select extensions.throws_ok($q$update luminar_media_internal.recovery_admission_incidents set reason='lost_response_worker_terminated'$q$,'55000',null,'incident update blocked');
+select extensions.throws_ok($q$delete from luminar_media_internal.recovery_admission_incidents$q$,'55000',null,'incident delete blocked');
+select extensions.throws_ok($q$truncate luminar_media_internal.recovery_admission_incidents$q$,'55000',null,'incident truncate blocked');
+select extensions.is(luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.orphan_stopped')::timestamptz),'already_recovered','exact incident replay idempotent');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('f',64),'worker_terminated',current_setting('luminar.test.orphan_stopped')::timestamptz)$q$,'22023',null,'conflicting evidence replay rejected');
+update luminar_media_internal.recovery_admission set enabled=true,next_eligible_at=clock_timestamp()-interval '1 second';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.after_orphan',public.acquire_shopee_media_recovery_admission()->>'token',true);
+select extensions.is(public.complete_shopee_media_recovery_admission(current_setting('luminar.test.orphan_token')::uuid,'sweep',null),false,'old worker cannot complete new slot');
+reset role;
+select extensions.is(luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.orphan_stopped')::timestamptz),'already_recovered','old incident replay cannot reset new worker');
+select extensions.ok((select token=current_setting('luminar.test.after_orphan')::uuid and enabled and after_key=repeat('b',64) from luminar_media_internal.recovery_admission),'new slot intact');
+select extensions.is((select count(*)::integer from luminar_media_internal.recovery_admission_incidents),1,'single durable incident');
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','administrative reset does not alter credits');
+
 select * from extensions.finish();
 rollback;
