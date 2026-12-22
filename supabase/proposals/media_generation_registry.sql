@@ -155,3 +155,38 @@ grant execute on function luminar_media_internal.asset_context(text,uuid) to ser
 create function public.get_shopee_media_asset_context(p_key text,p_claim uuid) returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.asset_context($1,$2); $$;
 revoke all on function public.get_shopee_media_asset_context(text,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.get_shopee_media_asset_context(text,uuid) to service_role;
+
+-- Normal video worker: scope and canonical provider checked before writing
+-- intent/binding. The original registry still enforces durable claim/CAS and
+-- unique provider request IDs. The legacy unscoped RPCs stay offline.
+create function luminar_media_internal.assert_account_video_provider(p_user uuid,p_key text,p_provider text)
+returns void language plpgsql stable security definer set search_path='' as $$
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if not exists(select 1 from luminar_media_internal.jobs j where j.user_id=p_user and j.job_key=p_key
+    and ((j.action_key='affiliate.shopee.video.grok_lite.generate' and p_provider='grok-imagine-video-1.5-lite')
+      or (j.action_key='affiliate.shopee.video.minimax.generate' and p_provider='fal-minimax-h3-max'))) then
+    raise exception using errcode='42501',message='Media event scope or provider mismatch';
+  end if;
+end; $$;
+revoke all on function luminar_media_internal.assert_account_video_provider(uuid,text,text) from public,anon,authenticated,service_role;
+create function luminar_media_internal.begin_account_video_dispatch(p_user uuid,p_key text,p_claim uuid,p_provider text)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  perform luminar_media_internal.assert_account_video_provider(p_user,p_key,p_provider);
+  return luminar_media_internal.begin_dispatch(p_key,p_claim,p_provider);
+end; $$;
+create function luminar_media_internal.bind_account_video_dispatch(p_user uuid,p_key text,p_revision integer,p_claim uuid,p_provider text,p_request text)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  perform luminar_media_internal.assert_account_video_provider(p_user,p_key,p_provider);
+  return luminar_media_internal.bind_dispatch(p_key,p_revision,p_claim,p_provider,p_request);
+end; $$;
+revoke all on function luminar_media_internal.begin_account_video_dispatch(uuid,text,uuid,text),luminar_media_internal.bind_account_video_dispatch(uuid,text,integer,uuid,text,text) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.begin_account_video_dispatch(uuid,text,uuid,text),luminar_media_internal.bind_account_video_dispatch(uuid,text,integer,uuid,text,text) to service_role;
+create function public.begin_shopee_account_video_dispatch(p_user uuid,p_key text,p_claim uuid,p_provider text)
+returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.begin_account_video_dispatch($1,$2,$3,$4); $$;
+create function public.bind_shopee_account_video_dispatch(p_user uuid,p_key text,p_revision integer,p_claim uuid,p_provider text,p_request text)
+returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.bind_account_video_dispatch($1,$2,$3,$4,$5,$6); $$;
+revoke all on function public.begin_shopee_account_video_dispatch(uuid,text,uuid,text),public.bind_shopee_account_video_dispatch(uuid,text,integer,uuid,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.begin_shopee_account_video_dispatch(uuid,text,uuid,text),public.bind_shopee_account_video_dispatch(uuid,text,integer,uuid,text,text) to service_role;

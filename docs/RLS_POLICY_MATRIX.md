@@ -1,5 +1,13 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-22 — Estúdio: despachante de vídeo por evento e conta (PR #23)
+
+- Base validada `1c2f8a46f162f0d5d428378f42167a9929c60d30`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51055347365) 649 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51055347161) 634 pgTAP e 500 tokens de recuperação simultaneamente ativos; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51055347258), [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7950656525).
+- Candidato dormente: evento estrito com UUID de conta, chave e revisão 1 oriundas de job persistido confiável. Claim de vídeo específico por conta (não aceita imagem) reutiliza autorização/entitlement/ledger/gate e CAS; RPCs service-only para claim/intenção/binding, provider canônico vinculado à ação. Validação redundante do escopo do claim; sem envio após resposta incerta, intent existente ou falha de binding; sem fallback pago automático, recibo exposto ou fila global. Adapter de DB não possui submit HTTP de provider, nem registro runtime.
+- Testes: 500 eventos mockados com uma submissão mantida em voo enquanto 499 concluem; SQL descartável adota claim por conta para 500 jobs, registra intents e recibos sintéticos únicos em 10 conexões, rejeita conta/motor incorretos, concorrência duplicada e papel browser; créditos reservados sem débito. Dados e recibos artificiais apenas no CI, não resultados reais. Gates do incremento pendentes.
+- Próximo: fonte confiável de evento durável e agendamento, recuperação de incidente por conta, provisão e exclusão mútua do legado; entrega e biblioteca privadas, capacidade real dos fornecedores antes de ativação. Imagens não entram no dispatcher de vídeo. Nenhuma API paga, GPU, migration hospedada, merge ou deploy de produção.
+
+
 ### 2026-12-22 — Estúdio: recuperação isolada por conta (PR #23)
 
 - Base validada `8dcbdd964433bbb5cb6c8e8f52252ab0c6a1c757`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51052783795), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51052783891), [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51052783812); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7950259948). 500 claims ativos de contas distintas comprovados no DB descartável.

@@ -162,3 +162,27 @@ create function public.expire_shopee_media_claim(text,integer)
 returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.expire_claim($1,$2); $$;
 revoke all on function public.expire_shopee_media_claim(text,integer) from public,anon,authenticated,service_role;
 grant execute on function public.expire_shopee_media_claim(text,integer) to service_role;
+
+-- Exact account/event claim for video dispatch. The job identity and format
+-- are immutable in this private proposal. Existing claim_job revalidates all
+-- authorization and atomically reserves its account slot; no global FIFO.
+create function luminar_media_internal.claim_account_video_job(p_user uuid,p_key text,p_revision integer)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare result jsonb;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if p_user is null or p_key is null or p_key !~ '^[a-f0-9]{64}$' or p_revision is distinct from 1 then
+    raise exception using errcode='22023',message='Invalid video event';
+  end if;
+  if not exists(select 1 from luminar_media_internal.jobs j where j.user_id=p_user and j.job_key=p_key
+    and j.action_key in ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate')) then return null; end if;
+  result:=luminar_media_internal.claim_job(p_key,p_revision);
+  if result is null then return null; end if;
+  return result || pg_catalog.jsonb_build_object('userId',p_user);
+end; $$;
+revoke all on function luminar_media_internal.claim_account_video_job(uuid,text,integer) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.claim_account_video_job(uuid,text,integer) to service_role;
+create function public.claim_shopee_account_video_job(p_user uuid,p_key text,p_revision integer)
+returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.claim_account_video_job($1,$2,$3); $$;
+revoke all on function public.claim_shopee_account_video_job(uuid,text,integer) from public,anon,authenticated,service_role;
+grant execute on function public.claim_shopee_account_video_job(uuid,text,integer) to service_role;

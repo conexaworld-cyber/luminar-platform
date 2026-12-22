@@ -422,12 +422,15 @@ set local "request.jwt.claims"='{"role":"service_role"}';
 select count(public.create_shopee_affiliate_media_job(workspace_id,actor,session_id,'burst-fixture','Produto ficticio','Beneficio sintetico','TikTok','video','grok_lite')) from burst_accounts;
 commit;
 `);
-const burstKeys=read("select job_key from luminar_media_internal.jobs where request_key='burst-fixture' order by job_key").split("\n");
-assert.equal(burstKeys.length,500);
-assert.ok(burstKeys.every(k=>/^[a-f0-9]{64}$/.test(k)));
-const groups=Array.from({length:10},(_,i)=>burstKeys.slice(i*50,(i+1)*50));
+const burstRows=read("select user_id||'|'||job_key from luminar_media_internal.jobs where request_key='burst-fixture' order by job_key").split("\n").map(line=>{
+  const [actor,k]=line.split("|"); uuid(actor); assert.match(k,/^[a-f0-9]{64}$/);return {actor,k};
+});
+assert.equal(burstRows.length,500);
+const groups=Array.from({length:10},(_,i)=>burstRows.slice(i*50,(i+1)*50));
+const scopedClaim=(u,k)=>`select public.claim_shopee_account_video_job('${u}','${k}',1)`;
+assert.deepEqual(await call(scopedClaim(burstRows[0].actor,burstRows[1].k),"luminar-burst-foreign-claim"),{ok:true,value:""});
 const burstResults=await Promise.all(groups.map((group,i)=>call(
-  `select count(public.claim_shopee_media_job(k,1)) from unnest(array[${group.map(k=>"'"+k+"'").join(",")}]::text[]) as x(k)`,
+  `select count(public.claim_shopee_account_video_job(u,k,1)) from (values ${group.map(({actor,k})=>"('"+actor+"'::uuid,'"+k+"')").join(",")}) as x(u,k)`,
   "luminar-500-burst-"+i
 )));
 assert.ok(burstResults.every(r=>r.ok&&r.value==="50"),"all ten independent groups must admit all accounts");
@@ -457,3 +460,33 @@ assert.deepEqual(await call(accountComplete(rb,rbToken),"luminar-recovery-b-comp
 assert.equal(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${ra}'`),raToken);
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 console.log("Account recovery burst: 500 distinct durable tokens, B completes while A remains held, cross-account token rejected; no provider calls or debit.");
+
+// Persist synthetic intent and receipt for all 500 scoped claims. No provider
+// HTTP requests. This disposable registry is removed with the CI stack.
+const dispatchRows=read("select user_id||'|'||job_key||'|'||claim_token from luminar_media_internal.jobs where request_key='burst-fixture' order by job_key").split("\n").map(line=>{
+  const [actor,k,token]=line.split("|");uuid(actor);uuid(token);assert.match(k,/^[a-f0-9]{64}$/);return {actor,k,token};
+});
+const provider="grok-imagine-video-1.5-lite";
+const [da,db]=dispatchRows;
+const beginAccount=(u,k,t,p=provider)=>`select public.begin_shopee_account_video_dispatch('${u}','${k}','${t}','${p}')`;
+assert.deepEqual(await call(beginAccount(da.actor,db.k,db.token),"luminar-dispatch-wrong-account"),{ok:false,code:"42501"});
+assert.deepEqual(await call(beginAccount(da.actor,da.k,da.token,"fal-minimax-h3-max"),"luminar-dispatch-wrong-provider"),{ok:false,code:"42501"});
+// Same job race: exactly one transaction may register the intent.
+const accountDuplicate=await Promise.all([call(beginAccount(da.actor,da.k,da.token),"luminar-account-intent-one"),call(beginAccount(da.actor,da.k,da.token),"luminar-account-intent-two")]);
+assert.ok(accountDuplicate.every(r=>r.ok));
+assert.deepEqual(accountDuplicate.map(r=>r.value).sort(),["f","t"]);
+const deniedDispatch=await admissionRpc("begin_shopee_account_video_dispatch",{p_user:db.actor,p_key:db.k,p_claim:db.token,p_provider:provider},{apikey:anonKey,Authorization:"Bearer "+first.token});
+assert.ok(!deniedDispatch.ok);await deniedDispatch.body?.cancel();
+const dispatchGroups=Array.from({length:10},(_,i)=>dispatchRows.slice(i*50,(i+1)*50));
+const dispatchValues=group=>group.map(({actor,k,token})=>"('"+actor+"'::uuid,'"+k+"','"+token+"'::uuid)").join(",");
+const begins=await Promise.all(dispatchGroups.map((group,i)=>call(
+  `select count(*) filter(where public.begin_shopee_account_video_dispatch(u,k,t,'${provider}')) from (values ${dispatchValues(group)}) as x(u,k,t)`, "luminar-account-intent-"+i)));
+assert.ok(begins.every((r,i)=>r.ok&&r.value===(i===0?"49":"50")));
+const binds=await Promise.all(dispatchGroups.map((group,i)=>call(
+  `select count(*) filter(where public.bind_shopee_account_video_dispatch(u,k,2,t,'${provider}','ci-'||k)) from (values ${dispatchValues(group)}) as x(u,k,t)`, "luminar-account-bind-"+i)));
+assert.ok(binds.every(r=>r.ok&&r.value==="50"));
+assert.equal(read("select count(*)||':'||count(distinct d.request_id) from luminar_media_internal.dispatches d join luminar_media_internal.jobs j using(job_key) where j.request_key='burst-fixture'"),"500:500");
+const restReplay=await admissionRpc("bind_shopee_account_video_dispatch",{p_user:da.actor,p_key:da.k,p_revision:2,p_claim:da.token,p_provider:provider,p_request:"ci-"+da.k});
+assert.ok(restReplay.ok);assert.equal(await restReplay.json(),false);
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Account dispatch burst: 500 scoped intents and unique synthetic receipts, duplicate intent and cross-account/provider rejected, no provider HTTP or debit.");

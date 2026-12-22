@@ -5,7 +5,7 @@ const providerSchema = z.enum(["grok-imagine-video-1.5-lite", "fal-minimax-h3-ma
 type Provider = z.infer<typeof providerSchema>;
 const requestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
 const actionSchema = z.enum(["affiliate.shopee.video.grok_lite.generate", "affiliate.shopee.video.minimax.generate"]);
-const claimSchema = z.object({
+export const externalVideoClaimSchema = z.object({
   jobKey: z.string().regex(/^[a-f0-9]{64}$/),
   revision: z.literal(2),
   claimToken: z.string().uuid(),
@@ -16,7 +16,7 @@ const claimSchema = z.object({
   channel: z.string().trim().min(1).max(80),
 }).strict();
 
-type Claim = z.infer<typeof claimSchema>;
+type Claim = z.infer<typeof externalVideoClaimSchema>;
 type Plan = Readonly<{
   provider: Provider;
   jobKey: string;
@@ -56,7 +56,7 @@ type DispatchResult = {kind: "bound"; provider: Provider; requestId: string} |
     "submission_unconfirmed" | "binding_unconfirmed"};
 
 export async function dispatchExternalVideo(rawClaim: unknown, ports: ExternalVideoDispatchPorts): Promise<DispatchResult> {
-  const parsed = claimSchema.safeParse(rawClaim);
+  const parsed = externalVideoClaimSchema.safeParse(rawClaim);
   if (!parsed.success || Date.parse(parsed.data.claimExpiresAt) <= Date.now()) {
     return {kind: "deferred", reason: "invalid_claim"};
   }

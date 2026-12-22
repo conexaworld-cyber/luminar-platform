@@ -436,5 +436,17 @@ reset role;
 select extensions.ok((select after_key=repeat('a',64) and failures=0 and token is null from luminar_media_internal.account_recovery_admission where user_id='f1000000-0000-4000-8000-000000000001'),'A cursor persisted');
 select extensions.ok((select after_key is null and failures=1 and token is null and next_eligible_at>clock_timestamp() from luminar_media_internal.account_recovery_admission where user_id='f1000000-0000-4000-8000-000000000002'),'B failure independent');
 
+-- Scoped video RPC access is private and does not claim image jobs.
+select extensions.ok(not has_function_privilege('anon','public.claim_shopee_account_video_job(uuid,text,integer)','EXECUTE')
+ and not has_function_privilege('authenticated','public.claim_shopee_account_video_job(uuid,text,integer)','EXECUTE')
+ and not has_function_privilege('authenticated','public.begin_shopee_account_video_dispatch(uuid,text,uuid,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.bind_shopee_account_video_dispatch(uuid,text,integer,uuid,text,text)','EXECUTE')
+ and has_function_privilege('service_role','public.claim_shopee_account_video_job(uuid,text,integer)','EXECUTE'),'only trusted video event coordinator has RPC access');
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.claim_shopee_account_video_job('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.cap_b2'),1) is null,'video worker cannot claim reserved image');
+select extensions.throws_ok($q$select public.begin_shopee_account_video_dispatch('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.cap_a1'),current_setting('luminar.test.cap_a1_token')::uuid,'grok-imagine-video-1.5-lite')$q$,'42501',null,'image cannot be assigned video provider');
+select extensions.throws_ok($q$select public.bind_shopee_account_video_dispatch('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.cap_a1'),2,current_setting('luminar.test.cap_a1_token')::uuid,'grok-imagine-video-1.5-lite','wrong')$q$,'42501',null,'foreign binding denied');
+reset role;
 select * from extensions.finish();
 rollback;
