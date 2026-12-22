@@ -42,19 +42,19 @@ grant execute on function public.list_ready_shopee_media_jobs(integer) to servic
 -- hide this account's job. No caller-supplied identity is accepted from UI;
 -- the dispatcher must derive the account from verified/durable job context.
 create function luminar_media_internal.ready_user_jobs(p_user uuid,p_limit integer)
-returns table(job_key text,revision integer) language plpgsql security definer set search_path='' as $
+returns table(job_key text,revision integer) language plpgsql security definer set search_path='' as $$
 begin
   if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
   if p_user is null or p_limit is null or p_limit not between 1 and 100 then raise exception using errcode='22023',message='Invalid account batch'; end if;
   return query select j.job_key,j.revision from luminar_media_internal.jobs j
     where j.user_id=p_user and j.status='reserved' order by j.created_at,j.job_key limit p_limit;
-end; $;
+end; $$;
 revoke all on function luminar_media_internal.ready_user_jobs(uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.ready_user_jobs(uuid,integer) to service_role;
 create function public.list_ready_shopee_media_jobs_for_user(p_user uuid,p_limit integer)
-returns table(job_key text,revision integer) language sql security invoker set search_path='' as $
+returns table(job_key text,revision integer) language sql security invoker set search_path='' as $$
   select * from luminar_media_internal.ready_user_jobs($1,$2);
-$;
+$$;
 revoke all on function public.list_ready_shopee_media_jobs_for_user(uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.list_ready_shopee_media_jobs_for_user(uuid,integer) to service_role;
 
