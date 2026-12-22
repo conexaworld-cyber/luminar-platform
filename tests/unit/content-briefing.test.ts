@@ -17,6 +17,26 @@ describe("local editorial briefing", () => {
     expect(result?.text).toContain("Chamada para ação");
     expect(result?.text).not.toContain("0–2s");
   });
+  it("includes concrete, exact video production instructions without generating media", () => {
+    const text = makeContentBriefing(input)?.text;
+    expect(text).toContain("INSTRUÇÃO DE PRODUÇÃO");
+    expect(text).toContain("vídeo vertical 9:16 com exatamente 8 segundos");
+    expect(text).toContain("Use o benefício informado somente se estiver confirmado.");
+    expect(text).toContain("Não invente preços, descontos, avaliações, vendas, resultados ou características.");
+    expect(text).not.toContain("Produza uma imagem estática");
+    expect(text).not.toContain("Escreva uma legenda curta");
+  });
+  it("distinguishes static image and caption directions and handles an unknown benefit", () => {
+    const image = makeContentBriefing({...input, format: "image", benefit: ""})?.text;
+    const caption = makeContentBriefing({...input, format: "caption", benefit: ""})?.text;
+    expect(image).toContain("Produza uma imagem estática");
+    expect(caption).toContain("Escreva uma legenda curta");
+    for (const text of [image, caption]) {
+      expect(text).toContain("Não invente benefícios");
+      expect(text).toContain("não invente links de afiliado");
+      expect(text).not.toContain("exatamente 8 segundos");
+    }
+  });
   it("rejects blank or excessive inputs and preserves Unicode text", () => {
     expect(makeContentBriefing({...input, productName:"   "})).toBeNull();
     expect(makeContentBriefing({...input, productName:"x".repeat(101)})).toBeNull();
