@@ -17,7 +17,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\ncommit;");
 
 // Create the owner through local Auth, not by hand in auth.users.
 const value=key=>env.split("\n").find(line=>line.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
@@ -199,5 +199,20 @@ assert.deepEqual(releases,[{ok:true,value:"cancelled"},{ok:true,value:"cancelled
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"1");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 console.log("Media settlement: two contended pairs, one capture and one release; wallet and ledger consistent.");
+
+// Distinct reserved job: deny dispatch, then lose the committed release response.
+const remaining=competing.find(x=>x.ok).value;
+assert.deepEqual(await call(claim(remaining),"luminar-media-ci-recovery-gate"),{ok:true,value:""});
+execFileSync("npm",["test","--","tests/unit/media-recovery-rpc.test.ts"],{
+  env:{...process.env,LUMINAR_MEDIA_RECOVERY_CI:"yes",LUMINAR_MEDIA_RECOVERY_JOB:remaining,LUMINAR_MEDIA_RECOVERY_TERMINAL:key},
+  stdio:"inherit",timeout:90000
+});
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"cancelled");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"1");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"0:60");
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
+console.log("Media recovery: lost committed responses; exact replay, no extra dispatch, reserve or settlement.");
 
 // The workflow always discards the entire stack; no live tables, APIs or providers.

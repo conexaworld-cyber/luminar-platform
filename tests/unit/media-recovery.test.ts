@@ -21,14 +21,14 @@ const asset = {jobKey, workspaceId: binding.workspaceId, userId: binding.userId,
 const inspected = {mime: "image/png", width: 768, height: 1024, durationSeconds: null, approved: true};
 function fixture(snapshot: unknown = verificationSnapshot) {
   return {
-    load: vi.fn(async (_key: string): Promise<unknown> => snapshot),
+    load: vi.fn<MediaRecoveryPorts['load']>(async () => snapshot),
     verification: {
       poll: vi.fn(async (): Promise<unknown> => receipt),
       readPrivate: vi.fn(async (): Promise<unknown> => asset),
       inspect: vi.fn(async (): Promise<unknown> => inspected)
     },
-    record: vi.fn(async (_proof: Parameters<MediaRecoveryPorts["record"]>[0]): Promise<unknown> => "capture_pending"),
-    settle: vi.fn(async (_key: string, _revision: number): Promise<unknown> => "succeeded")
+    record: vi.fn<MediaRecoveryPorts["record"]>(async () => "capture_pending"),
+    settle: vi.fn<MediaRecoveryPorts["settle"]>(async () => "succeeded")
   } satisfies MediaRecoveryPorts;
 }
 const capturePending = {kind: "settle", job: {jobKey, status: "capture_pending", revision: 3, releaseOutcome: null}};

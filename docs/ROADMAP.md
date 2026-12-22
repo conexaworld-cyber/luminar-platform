@@ -1,5 +1,13 @@
 # Roadmap de implantação
 
+### 2026-12-21 — Estúdio: recuperação persistida via RPC (PR #23)
+
+- Base validada `6141639f0af68879933a890f0300f7d41db68b82`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50938883981) 527 unitários + 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50938883942) 534 pgTAP + 11 Storage; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50938884206); [evidências](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7932259424).
+- Proposta rollback-only `media_generation_recovery.sql`: snapshot privado por chave, leitura consistente de job/dispatch, lista de 1–100 chaves com cursor exclusivo (só pendentes ou com request ID conhecido). Jobs sem request ID ficam retidos; terminais apenas por chave conhecida para replay do recibo. Funções públicas invoker e internas definer com search_path vazio, grants explícitos apenas service_role; nenhum grant de tabela novo.
+- Adaptador server-only `media-recovery-rpc.ts`: endpoints fixos, credencial server-side, validação de cursor/revisão, sem redirect/cache/retry; coordenador existente valida snapshot e confirma liquidação.
+- Cobertura pgTAP e testes API reais na stack descartável: negar leitura a anon/titular/terceiro, registrar prova e descartar resposta, preservar pares concorrentes de captura/estorno, perder resposta após estorno real e confirmar terminais por replay; saldo/ledger/dispatch conferidos. Provedor e inspeção sintéticos. Gates deste incremento pendentes até conclusão no SHA e registro de evidência no PR.
+- Garimpo piloto permanece congelado, sem mudança visual, preço, duração atual de 8s no repo, geração paga, worker/scheduler ativo, migração hospedada, merge ou deploy de produção. Próximo: decoder/política real, teste gratuito/sintético do motor, reconciliar duração de vídeo, modelos e custos antes de ativar.
+
 ### 2026-12-21 — Estúdio: recuperação de jobs e liquidação segura (PR #23)
 
 - Garimpo piloto congelado no head `a71609fb0d88a99bcfbf11965f509676fd80218e`: [evidência final](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7932007039), [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50936955584) 500 unitários + 46 E2E, [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50936955718) 534 pgTAP + 11/11 Storage e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50936955746) verdes.

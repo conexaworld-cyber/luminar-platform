@@ -3,7 +3,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
-import { verifyMediaOutcome, type MediaVerificationContext } from "@/lib/affiliate/media-outcome-verifier";
+import { type MediaVerificationContext } from "@/lib/affiliate/media-outcome-verifier";
+
+import { recoverMediaJob } from "@/lib/affiliate/media-recovery";
+import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
 
 const bytes = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=", "base64"));
 const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -161,6 +164,10 @@ describe.skipIf(process.env.LUMINAR_STORAGE_CI !== "yes")("disposable Supabase S
     await assertIdentity(other,otherIdentity.id);
     const accessHeaders: Array<Record<string,string>> = [{apikey:anon},owner,other];
     for (const headers of accessHeaders) {
+      for (const [name,body] of [["get_shopee_media_recovery_snapshot",{p_key:key}],["list_shopee_media_recovery_jobs",{p_limit:10,p_after:null}]] as const) {
+        const deniedRpc=await api("/rest/v1/rpc/"+name,"POST",body,headers);
+        expect(deniedRpc.ok).toBe(false);
+      }
       const denied=await api("/storage/v1/object/authenticated/"+object,"GET",undefined,headers);
       expect(denied.ok).toBe(false);
       const signed=await api("/storage/v1/object/sign/"+object,"POST",{expiresIn:60},headers);
@@ -174,15 +181,25 @@ describe.skipIf(process.env.LUMINAR_STORAGE_CI !== "yes")("disposable Supabase S
       claimToken:c.claimToken,provider:c.provider,requestId:c.requestId};
     // Deliberate synthetic provider and inspector: actual storage bytes and
     // digest are verified by the real adapter, model/decoder are not.
-    const result=await verifyMediaOutcome(c,{
-      poll:async()=>({...binding,receiptId:"receipt-ci",status:"succeeded",outputId:manifest.outputId,sha256,byteLength:bytes.length,mime:manifest.mime}),
-      readPrivate:storage.readPrivate,
-      inspect:async()=>({mime:"image/png",width:1,height:1,durationSeconds:null,approved:true})
+    const rpc=createMediaRecoveryRpc({projectUrl:base,serviceCredential:service});
+    expect(await rpc.load(key)).toEqual({kind:"verify",context:c});
+    expect(await rpc.list(100)).toContain(key);
+    const settle=vi.fn(rpc.settle);
+    const result=await recoverMediaJob(key,{
+      ...rpc,
+      verification:{
+        poll:async()=>({...binding,receiptId:"receipt-ci",status:"succeeded",outputId:manifest.outputId,sha256,byteLength:bytes.length,mime:manifest.mime}),
+        readPrivate:storage.readPrivate,
+        inspect:async()=>({mime:"image/png",width:1,height:1,durationSeconds:null,approved:true})
+      },
+      record:async proof=>{
+        expect(await rpc.record(proof)).toBe("capture_pending");
+        throw new Error("Simulated lost response after committed proof");
+      },
+      settle
     });
-    expect(result.kind).toBe("verified");
-    if(result.kind!=="verified") throw new Error("Storage proof not verified");
-    const proof=await api("/rest/v1/rpc/record_verified_shopee_media_outcome","POST",result.proof);
-    expect(proof.ok, 'record proof HTTP '+proof.status).toBe(true);
-    expect(await proof.json()).toBe("capture_pending");
+    expect(result).toEqual({kind:"deferred",reason:"record_unconfirmed"});
+    expect(settle).not.toHaveBeenCalled();
+    expect(await rpc.load(key)).toEqual({kind:"settle",job:{jobKey:key,status:"capture_pending",revision:4,releaseOutcome:null}});
   },60_000);
 });
