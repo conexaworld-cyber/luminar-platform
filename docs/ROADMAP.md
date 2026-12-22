@@ -1,5 +1,10 @@
 # Roadmap de implantação
 
+## Direção atual — beta fechada Shopee Afiliado (22/12/2026)
+
+Main consolidada em `e327b4b6a0f661dcccfb89228609fe882c2686c8` (PR #23; #20 e #22 incorporadas), produção READY e CI da main verde ([Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51160739345), [DB](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51160739263)). Novo trabalho em `feat/garimpo-release-readiness`, base na main publicada. Site público com acesso operacional por convite, foco Garimpo e Estúdio, feedback privado de testadores. Auth/Garimpo/geração ainda fechados em produção; 200 nas páginas públicas não prova fluxo autenticado. Próximo incremento: autorização de convite e entitlement individual, testes locais negativos e plano de ativação; reutilizar Garimpo existente, integrar briefing e depois mídia real só após aprovação de custo. Ver [plano de beta](BETA_SHOPEE_RELEASE_PLAN.md) para escopo, evidências e critérios de saída. Os checkpoints históricos abaixo não são a fila atual. Nenhuma migration, flag, geração paga ou deploy adicional nesta alteração documental.
+
+
 ### 2026-12-22 — Estúdio: duas entregas em voo por conta (PR #23)
 
 - Base validada `0534c7edd1fb5209fa007c1f004f8dc4822d3e59`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118581) 693 unitários, 10 decoder, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118242) 724 pgTAP, HTTP 200/429/404 e 500 contas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118201); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965378200).
