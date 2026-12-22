@@ -1,5 +1,11 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+### 2026-12-21 — Sprint de Retomada 03: precisão da busca (PR #23)
+
+- Base `cc3504f0ecae4d6f2950862426fb5c8fc46578a1` aprovada: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50932927182), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50932927281) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50932927179). [Teste autenticado do Preview](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7931568850): 50 destaques, teclado 23 + 21 sem duplicatas (cache de contingência), ventilador 44, caixa de som 50 (API).
+- Filtro conservador de títulos liderados por acessórios de limpeza, incluindo mini sopradores, escovas, espanadores, kits e ventilador soprador; consultas explícitas por acessórios e kits liderados pelo produto preservados. A mesma função já filtra ofertas novas, parceiros e cache na leitura; não invalidar cache de contingência nem alterar quotas, ordenação ou paginação. Heurística textual, não classificação completa de produtos.
+- 19 casos de regressão adicionados (45 casos de relevância, todos aprovados no runner Node local adaptado; Vitest e demais gates pendentes no novo SHA). Validação real pós-correção pendente. Sem dependências, alteração de credenciais, migração, merge ou deploy de produção.
+
 ### 2026-12-21 — Sprint de Retomada 02: contrato de paginação e fallback (PR #23)
 
 - Base `243f9b3acf296e6032f3f545e7375dacfd92b00b` validada: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450245), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450424) (534 pgTAP, 11/11 Storage privado, concorrência e Auth) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450665) aprovados. [Evidência da Sprint 01](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7931216054).
