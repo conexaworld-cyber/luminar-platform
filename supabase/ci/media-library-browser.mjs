@@ -1,0 +1,152 @@
+// Actual Next.js server + browser session + private Storage. Disposable CI only.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
+import { chromium } from "@playwright/test";
+
+export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, other, workspace, asset, image, fixture }) {
+  assert.equal(process.env.GITHUB_ACTIONS,"true");
+  assert.equal(process.env.LUMINAR_DISPOSABLE_DB,"yes");
+  assert.equal(JSON.parse(readFileSync("supabase/config.jsonc","utf8")).project_id,"luminar-platform-ci");
+  assert.equal(api,"http://127.0.0.1:54321");
+  assert.ok(secret?.startsWith("sb_secret_") && apikey && !apikey.startsWith("sb_secret_"));
+  const uuid = v => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
+  assert.ok([workspace,asset,owner.id,other.id,...owner.preservedSessions].every(uuid));
+  assert.notEqual(owner.id,other.id);
+  const site="http://localhost:3000";
+  const pagePath="/affiliate/studio/biblioteca";
+  const downloadPath="/api/affiliate/studio/library/"+asset;
+  // Use the fixture-owned project only, never inherited hosted Auth or flags.
+  assert.ok(!process.env.VERCEL_ENV);
+  const env={...process.env,NEXT_PUBLIC_SITE_URL:site,NEXT_PUBLIC_SUPABASE_URL:api,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:apikey,SUPABASE_SECRET_KEY:secret,
+    LEGAL_CONSENT_SIGNING_SECRET:randomUUID(),LUMINAR_AUTH_ENABLED:"true",
+    LUMINAR_LEGAL_CONSENT_READY:"true",LUMINAR_MEDIA_LIBRARY_LOCAL_TEST:"true",NEXT_TELEMETRY_DISABLED:"1"};
+  const next=(...args)=>spawn(process.execPath,["node_modules/next/dist/bin/next",...args],{env,stdio:"ignore"});
+  const build=next("build");
+  assert.equal((await once(build,"exit"))[0],0,"Media library local Auth build failed");
+  const server=next("start","-H","localhost");
+  let browser;
+  let step="startup";
+  const ledger=()=>fixture(`select a.balance_credits||':'||a.reserved_credits||':'||
+    (select count(*) from public.workspace_hub_credit_ledger l where l.workspace_id=a.workspace_id)
+    from public.workspace_hub_credit_accounts a where workspace_id='${workspace}' and hub_key='affiliate'`);
+  const before=ledger();
+  // The second user is a genuine active member with legal acceptances in the
+  // owner's workspace; this still must not authorize a different owner's asset.
+  fixture(`begin;
+    insert into public.workspace_members(workspace_id,user_id,role,status)
+      values ('${workspace}','${other.id}','member','active');
+    insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+      select '${other.id}',id,case when document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+      from public.legal_document_versions where status='published' and is_current;
+    commit;`);
+  try {
+    let ready=false;
+    for(let i=0;i<60;i++){
+      if(server.exitCode!==null) throw Error();
+      if(await fetch(site+"/login",{redirect:"error"}).then(r=>r.ok).catch(()=>false)){ready=true;break;}
+      await pause(500);
+    }
+    assert.ok(ready);
+    browser=await chromium.launch();
+    const context=async()=>{
+      const ctx=await browser.newContext({acceptDownloads:true,viewport:{width:390,height:844}});
+      // Keep test UI traffic strictly inside the disposable application.
+      await ctx.route("**/*",route=>new URL(route.request().url()).origin===site?route.continue():route.abort());
+      return ctx;
+    };
+    const login=async(ctx,account)=>{
+      const page=await ctx.newPage();
+      page.setDefaultTimeout(15000);
+      await page.goto(site+"/login");
+      await page.locator("#email").fill(account.credentials.email);
+      await page.locator("#password").fill(account.credentials.password);
+      await page.locator('form button[type="submit"]:visible').last().click();
+      await page.waitForURL(url=>["/onboarding","/affiliate","/seller"].includes(url.pathname));
+      await ctx.addCookies([{name:"luminar_affiliate_workspace",value:workspace,url:site}]);
+      return page;
+    };
+    const denied=async(ctx,path=downloadPath)=>{
+      const response=await ctx.request.get(site+path);
+      assert.equal(response.status(),404);
+      assert.equal(response.headers()["cache-control"],"private, no-store");
+      assert.equal(await response.text(),"Arquivo indisponível.");
+    };
+    step="anonymous";
+    const guest=await context();
+    await denied(guest);
+    const gp=await guest.newPage();
+    await gp.goto(site+pagePath);
+    await gp.waitForURL(/\/login/);
+    await guest.close();
+
+    step="owner login and Studio navigation";
+    const a=await context();
+    const page=await login(a,owner);
+    await page.goto(site+"/affiliate/studio");
+    await page.getByRole("link",{name:"Minha biblioteca"}).click();
+    await page.getByRole("link",{name:"Baixar Fone Bluetooth"}).waitFor();
+    assert.equal(await page.getByRole("link",{name:/Baixar /}).count(),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    step="owner real attachment";
+    const response=await a.request.get(site+downloadPath);
+    assert.equal(response.status(),200);
+    assert.equal(response.headers()["cache-control"],"private, no-store");
+    assert.match(response.headers()["content-disposition"],/^attachment;/);
+    assert.equal(response.headers()["content-type"],"image/png");
+    assert.equal(response.headers()["x-content-type-options"],"nosniff");
+    assert.deepEqual(await response.body(),image);
+    const pending=page.waitForEvent("download");
+    await page.getByRole("link",{name:"Baixar Fone Bluetooth"}).click();
+    const download=await pending;
+    assert.match(download.suggestedFilename(),/\.png$/);
+    assert.deepEqual(readFileSync(await download.path()),image);
+    step="owner filters and reload";
+    await page.getByRole("link",{name:"Vídeos",exact:true}).click();
+    await page.getByRole("heading",{name:"Nenhum arquivo disponível nesta página"}).waitFor();
+    assert.equal(await page.getByRole("link",{name:/Baixar /}).count(),0);
+    await page.getByRole("link",{name:"Imagens",exact:true}).click();
+    await page.getByRole("link",{name:"Baixar Fone Bluetooth"}).waitFor();
+    await page.reload();
+    await page.getByRole("link",{name:"Baixar Fone Bluetooth"}).waitFor();
+    await denied(a,"/api/affiliate/studio/library/"+randomUUID());
+    await denied(a,"/api/affiliate/studio/library/not-a-uuid");
+
+    step="same workspace different account";
+    const b=await context();
+    const bp=await login(b,other);
+    await bp.goto(site+pagePath);
+    await bp.getByRole("heading",{name:"Nenhum arquivo disponível nesta página"}).waitFor();
+    assert.equal(await bp.getByRole("link",{name:/Baixar /}).count(),0);
+    await denied(b);
+    // The two contexts are independent. A denied request does not affect A.
+    assert.equal((await a.request.get(site+downloadPath)).status(),200);
+    step="workspace spoof and membership revocation";
+    await b.addCookies([{name:"luminar_affiliate_workspace",value:randomUUID(),url:site}]);
+    await denied(b);
+    await b.addCookies([{name:"luminar_affiliate_workspace",value:workspace,url:site}]);
+    fixture(`delete from public.workspace_members where workspace_id='${workspace}' and user_id='${other.id}'`);
+    await denied(b);
+    await bp.reload();
+    await bp.getByRole("heading",{name:"Acesso indisponível"}).waitFor();
+    step="owner session revoked";
+    // Preserve the two earlier fixture sessions used by the concurrency suite.
+    const browserSessions=fixture(`select count(*) from auth.sessions where user_id='${owner.id}' and id not in (${owner.preservedSessions.map(id=>"'"+id+"'").join(",")})`);
+    assert.equal(browserSessions,"1");
+    fixture(`delete from auth.sessions where user_id='${owner.id}' and id not in (${owner.preservedSessions.map(id=>"'"+id+"'").join(",")})`);
+    await denied(a);
+    assert.equal(ledger(),before,"library reads must not change wallet or ledger");
+    console.log("Media library Chromium passed: owner login, byte-identical attachment, filters/reload, anonymous, same-workspace account, spoof, revoked membership and revoked session; zero credit mutation.");
+  } catch {
+    // Do not log credentials, tokens, cookies, HTML or private file paths.
+    throw new Error("Local media library Chromium failed at "+step);
+  } finally {
+    await browser?.close();
+    server.kill();
+    fixture(`delete from public.workspace_members where workspace_id='${workspace}' and user_id='${other.id}'`);
+  }
+}

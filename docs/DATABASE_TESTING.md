@@ -1,5 +1,12 @@
 # Testes de banco de dados
 
+### 2026-12-22 — Estúdio: E2E autenticado da biblioteca (PR #23)
+
+- Base validada `255584e51344b929aa54bfba5740da040386b1ce`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51144478396) 686 unitários (12 condicionais), decoder real, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51144478186) 704 pgTAP, JWT/Storage reais locais, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51144478223); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7964148918) (Quality concluiu depois desse comentário).
+- Novo E2E em Chromium + Next build/start + Supabase local descartável: usa arquivo PNG sintético já capturado, login real via formulário e duas sessões de contas distintas em contextos isolados. Verifica navegação Estúdio/biblioteca, bytes do attachment pelo endpoint e clique de download, no-store/nosniff, filtros e reload, anônimo, UUID inválido/desconhecido, membro ativo de mesmo workspace sem acesso a mídia alheia, seletor adulterado, revogação da membership e da sessão do navegador, saldo e ledger sem mutação. Executa exclusivamente na CI local, com gate fechado no hosted. Não cria migration nem altera lógica comercial. Gates deste incremento pendentes.
+- Próximo: limitar volume e banda por conta sem interferência entre usuários; revisar retenção, filtragem de histórico inteiro e transporte de wake isolado. Nenhuma API paga, GPU, migração remota, merge ou deploy de produção; benchmark real de providers e de entrega ainda pendente.
+
+
 ### 2026-12-22 — Estúdio: biblioteca privada e entrega autorizada (PR #23)
 
 - Base validada `cc75c1f8b3bd9e4dd0fb6740289b2422f5d4e3c5`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772729) 666 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772762) 689 pgTAP, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772767); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957591039).

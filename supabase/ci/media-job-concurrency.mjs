@@ -1,5 +1,6 @@
 // CI-only independent PostgreSQL connections. Never use a hosted connection.
 import assert from "node:assert/strict";
+import { exerciseMediaLibraryBrowser } from "./media-library-browser.mjs";
 import { execFileSync, execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -211,6 +212,10 @@ execFileSync("npm",["test","--","tests/unit/media-library.test.ts"],{
   stdio:"inherit",timeout:90000
 });
 console.log("Media library: authenticated owner can download verified bytes after capture; different account denied, no signed URL.");
+await exerciseMediaLibraryBrowser({api,apikey:anonKey,secret:value("SECRET_KEY"),workspace,
+  asset:"ca500000-0000-4000-8000-000000000001",image,fixture,
+  owner:{id:user,credentials,preservedSessions:[sessionA,sessionB]},
+  other:{id:uuid(libraryOther.id),credentials:libraryOtherCredentials}});
 
 
 // Distinct reserved job: deny dispatch, then lose the committed release response.
