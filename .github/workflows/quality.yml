@@ -33,6 +33,14 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Real media decoder and policy gate (synthetic fixtures, no provider)
+        env:
+          LUMINAR_MEDIA_DECODER_CI: "yes"
+        run: |
+          /usr/bin/ffmpeg -version | head -n 1
+          /usr/bin/ffprobe -version | head -n 1
+          /usr/bin/prlimit --version
+          npm test -- tests/unit/media-inspection.test.ts
       - name: Production build
         run: npm run build
       - name: Install Chromium
