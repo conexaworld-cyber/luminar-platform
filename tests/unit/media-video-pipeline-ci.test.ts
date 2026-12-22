@@ -1,0 +1,126 @@
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
+import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
+import { createMediaInspector, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
+import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
+import { createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
+
+const sha=(bytes:Uint8Array)=>createHash("sha256").update(bytes).digest("hex");
+const claimSchema=z.object({jobKey:z.string().regex(/^[a-f0-9]{64}$/),claimToken:z.string().uuid(),actionKey:z.string()}).passthrough();
+const configSchema=z.array(claimSchema).length(3);
+const grok="grok-imagine-video-1.5-lite",fal="fal-minimax-h3-max";
+const enabled=process.env.LUMINAR_VIDEO_PIPELINE_CI==="yes";
+
+// No provider calls: only the injected synthetic HTTP fixtures.
+// The actual DB, Storage, crypto, decoder and recovery/dispatch adapters run.
+describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",()=>{
+  it("settles two valid provider fixtures, rejects short media, survives lost proof without duplicate capture",async()=>{
+    expect(process.env.GITHUB_ACTIONS).toBe("true");
+    expect(process.env.LUMINAR_DISPOSABLE_DB).toBe("yes");
+    expect(JSON.parse(readFileSync("supabase/config.jsonc","utf8")).project_id).toBe("luminar-platform-ci");
+    const env=execFileSync("supabase",["status","-o","env"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
+    const get=(key:string)=>env.split("\n").find(l=>l.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
+    const base=get("API_URL")!;
+    expect(["http://127.0.0.1:54321","http://localhost:54321"]).toContain(base);
+    const service=get("SECRET_KEY")||get("SERVICE_ROLE_KEY")!;
+    const anon=get("PUBLISHABLE_KEY")||get("ANON_KEY")!;
+    expect(Boolean(service&&anon)).toBe(true);
+    const claims=configSchema.parse(JSON.parse(process.env.LUMINAR_VIDEO_PIPELINE_CLAIMS??"null"));
+    expect(new Set(claims.map(c=>c.jobKey)).size).toBe(3);
+    expect(claims.map(c=>c.actionKey)).toEqual(["affiliate.shopee.video.grok_lite.generate","affiliate.shopee.video.minimax.generate","affiliate.shopee.video.grok_lite.generate"]);
+    const headers:Record<string,string>={apikey:service,"Content-Type":"application/json"};
+    if(!service.startsWith("sb_secret_"))headers.Authorization="Bearer "+service;
+    async function rpcCall(name:string,body:object):Promise<unknown>{
+      const response=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",cache:"no-store",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+      expect(response.ok,"local RPC "+name+" HTTP "+response.status).toBe(true);
+      return response.json();
+    }
+    const rpc=createMediaRecoveryRpc({projectUrl:base,serviceCredential:service});
+    const storage=createPrivateMediaStore({projectUrl:base,serviceCredential:service});
+    const dir=mkdtempSync(join(tmpdir(),"luminar-video-pipeline-"));
+    try{
+      const fixture=(name:string,seconds:string,color:string)=>{
+        const path=join(dir,name);
+        execFileSync("/usr/bin/ffmpeg",["-v","error","-nostdin","-f","lavfi","-i","color=c="+color+":s=432x768:r=10",
+          "-t",seconds,"-c:v","libx264","-pix_fmt","yuv420p","-threads","1",path],{timeout:20000,stdio:"pipe",env:{PATH:"/usr/bin:/bin",LANG:"C",NODE_ENV:"test"}});
+        return new Uint8Array(readFileSync(path));
+      };
+      const valid=fixture("valid.mp4","8","blue"),short=fixture("short.mp4","2","red");
+      const allowed=new Set([sha(valid),sha(short)]);
+      // This approval is exclusively for the exact generated color fixtures;
+      // it is not a content moderation service or a production rights decision.
+      const moderate=vi.fn(async({sha256,policyVersion}:{sha256:string;policyVersion:string})=>{
+        if(!allowed.has(sha256)||policyVersion!==MEDIA_POLICY_VERSION)throw new Error("Unrecognized fixture");
+        return {sha256,policyVersion,content:"approved",rights:"confirmed"};
+      });
+      const inspect=createMediaInspector(moderate);
+      for(const [index,c] of claims.entries()){
+        const p=index===1?fal:grok,requestId="ci-video-"+index,bytes=index===2?short:valid;
+        const started=performance.now();
+        const submit=vi.fn(async()=>({request_id:requestId}));
+        const dispatchPorts={
+          begin:(jobKey:string,token:string,provider:string)=>rpcCall("begin_shopee_media_dispatch",{p_key:jobKey,p_claim:token,p_provider:provider}),
+          bind:(jobKey:string,revision:2,token:string,provider:string,request:string)=>rpcCall("bind_shopee_media_dispatch",{p_key:jobKey,p_revision:revision,p_claim:token,p_provider:provider,p_request:request}),
+          submit,
+        };
+        expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
+        expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
+        expect(submit).toHaveBeenCalledOnce();
+        const cdn=p===grok?"https://vidgen.x.ai/xai-vidgen-bucket/ci.mp4":"https://v3b.fal.media/files/ci.mp4";
+        const falPath="https://queue.fal.run/minimax/h3-max/requests/"+requestId;
+        const grokPath="https://api.grok.com/v1/videos/"+requestId;
+        const fetcher=vi.fn<typeof fetch>(async (input,init)=>{
+          const url=String(input);
+          expect(init?.method).toBe("GET");
+          expect(init?.redirect).toBe("error");
+          if(url===cdn){
+            expect(init?.headers).toEqual({});
+            return new Response(new Uint8Array(bytes),{headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
+          }
+          if(p===grok&&url===grokPath)return Response.json({status:"done",model:grok,video:{url:cdn,respect_moderation:true}});
+          if(p===fal&&url===falPath+"/status")return Response.json({status:"COMPLETED",request_id:requestId});
+          if(p===fal&&url===falPath)return Response.json({video:{url:cdn,content_type:"video/mp4",file_size:bytes.length}});
+          throw new Error("Unexpected external fixture URL");
+        });
+        const config={rpc,storage,inspect,credentials:{grokKey:"fixture-only",falKey:"fixture-only"},fetcher};
+        if(index===0){
+          const lost=createExternalVideoRecoveryWorker({...config,rpc:{...rpc,record:async proof=>{
+            expect(await rpc.record(proof)).toBe("capture_pending");
+            throw new Error("Simulated lost response after committed proof");
+          }}});
+          expect(await lost(c.jobKey)).toEqual({kind:"deferred",reason:"record_unconfirmed"});
+          expect(await rpc.load(c.jobKey)).toMatchObject({kind:"settle",job:{status:"capture_pending",revision:3}});
+        }
+        const worker=createExternalVideoRecoveryWorker(config);
+        if(index===2){
+          expect(await worker(c.jobKey)).toEqual({kind:"deferred",reason:"result_unknown"});
+          expect(await rpc.load(c.jobKey)).toMatchObject({kind:"verify",context:{status:"dispatching",revision:2}});
+          expect(await rpcCall("get_shopee_media_asset_context",{p_key:c.jobKey,p_claim:c.claimToken})).toBeNull();
+        }else{
+          expect(await worker(c.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
+          expect(await worker(c.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
+          expect(await rpc.load(c.jobKey)).toMatchObject({kind:"terminal",job:{status:"succeeded",revision:4}});
+          const stored=z.object({objectPath:z.string(),sha256:z.string(),byteLength:z.number(),mime:z.string()})
+            .parse(await rpcCall("get_shopee_media_asset_context",{p_key:c.jobKey,p_claim:c.claimToken}));
+          expect(stored).toMatchObject({sha256:sha(valid),byteLength:valid.length,mime:"video/mp4"});
+          const path=MEDIA_BUCKET+"/"+stored.objectPath;
+          const publicResponse=await fetch(base+"/storage/v1/object/public/"+path,{redirect:"error",signal:AbortSignal.timeout(10000)});
+          expect(publicResponse.ok).toBe(false);
+          await publicResponse.body?.cancel();
+          const anonResponse=await fetch(base+"/storage/v1/object/authenticated/"+path,{redirect:"error",headers:{apikey:anon},signal:AbortSignal.timeout(10000)});
+          expect(anonResponse.ok).toBe(false);
+          await anonResponse.body?.cancel();
+        }
+        expect(fetcher).toHaveBeenCalledTimes(p===grok?2:3);
+        console.log("Offline video pipeline: "+p+", "+(index===2?"short rejected":"8s fixture verified")+", bytes="+bytes.length+", local_ms="+Math.round(performance.now()-started));
+      }
+      expect(moderate).toHaveBeenCalledTimes(5);
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  },120_000);
+});

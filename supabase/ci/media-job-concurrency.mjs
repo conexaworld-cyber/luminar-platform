@@ -215,4 +215,47 @@ assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1")
 assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
 console.log("Media recovery: lost committed responses; exact replay, no extra dispatch, reserve or settlement.");
 
+
+// Full synthetic video pipeline: fixture-only prices and release gates are
+// enabled exclusively in this already disposable stack. No hosted calls.
+fixture(`
+update luminar_media_internal.release_gates set enabled=true where action_key in
+ ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate');
+update public.workspace_hub_action_prices set is_active=false where hub_key='affiliate' and action_key in
+ ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate');
+update public.workspace_hub_action_rate_policies set is_active=false where hub_key='affiliate' and action_key in
+ ('affiliate.shopee.video.grok_lite.generate','affiliate.shopee.video.minimax.generate');
+insert into public.workspace_hub_action_prices(hub_key,action_key,version,credits_per_use,is_active)
+ values ('affiliate','affiliate.shopee.video.grok_lite.generate',999,10,true),('affiliate','affiliate.shopee.video.minimax.generate',999,10,true);
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
+ values ('affiliate','affiliate.shopee.video.grok_lite.generate',999,20,86400,true),('affiliate','affiliate.shopee.video.minimax.generate',999,20,86400,true);
+`);
+const videoClaims=[];
+for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
+  const job=await call(`select public.create_shopee_affiliate_media_job('${workspace}','${user}','${sessionA}','video-fixture-${index}','Produto ficticio','Beneficio sintetico','TikTok','video','${variant}')`,"luminar-media-ci-video-create");
+  assert.ok(job.ok);
+  assert.match(job.value,/^[a-f0-9]{64}$/);
+  const acquired=await call(claim(job.value),"luminar-media-ci-video-claim");
+  assert.ok(acquired.ok && acquired.value);
+  const data=JSON.parse(acquired.value);
+  assert.equal(data.jobKey,job.value);
+  assert.equal(data.revision,2);
+  videoClaims.push(data);
+}
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
+execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
+  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
+  stdio:"inherit",timeout:150000
+});
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[0].jobKey}'`),"succeeded");
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[1].jobKey}'`),"succeeded");
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[2].jobKey}'`),"dispatching");
+assert.equal(read("select count(*) from luminar_media_internal.assets where mime='video/mp4'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
+assert.equal(read("select count(*) from luminar_media_internal.jobs"),"6");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"3");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Media video pipeline: two synthetic provider outputs stored/captured once; short output held; wallet consistent.");
+
 // The workflow always discards the entire stack; no live tables, APIs or providers.
