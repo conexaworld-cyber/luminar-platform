@@ -46,6 +46,16 @@ describe("Shopee search relevance",()=>{
     ["ventilador","Ventilador de mesa com escova de limpeza inclusa","Loja",true],
     ["teclado","Kit Teclado Mouse e Escova de Limpeza","Loja",true],
     ["caixa de som","Mini Caixa de Som Bluetooth com microfone karaokê","Loja",true],
+    ["teclado","2 Em 1 Escova Para Limpeza De Janela / Teclado Cranny / Escova Dobrável Para Limpeza Da Cozinha /Escova Com Pá Portatil Multiuso Limpa Janela Teclado 2 Em 1","Loja",false],
+    ["teclado","Kit Agulha Escova de Limpeza Multiuso Desentupir Chuveiro Fogão Torneira Bicos Furos Teclados Celular Wap Aço Inoxidável","Loja",false],
+    ["teclado","Marca ABC 8 em 1 Escova para teclado notebook e celular","Loja",false],
+    ["ventilador","3 em 1 Produto Premium Espanador para Ventilador e Persianas","Loja",false],
+    ["ventiladores","Marca ABC Refil de Escova de limpeza para ventiladores","Loja",false],
+    ["teclado","Kit Gamer Teclado Mouse com Escova de Limpeza Inclusa","Loja",true],
+    ["ventilador","Marca ABC 2 em 1 Ventilador de mesa com escova para limpeza","Loja",true],
+    ["escova teclado","2 Em 1 Escova Para Limpeza De Janela / Teclado Cranny","Loja",true],
+    ["escova ventilador","Marca ABC Refil de Escova de limpeza para ventilador","Loja",true],
+    ["teclados","Kit Agulha Escova de Limpeza Multiuso para Teclados","Loja",false],
     ["teclado","Mouse gamer","Loja",false]
   ] as const)("checks %s / %s", (keyword,name,shop,expected)=>{
     expect(isRelevantShopeeOffer(keyword,name,shop)).toBe(expected);
