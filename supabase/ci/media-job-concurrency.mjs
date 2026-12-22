@@ -275,6 +275,27 @@ assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
 console.log("Media video pipeline: two synthetic provider outputs stored/captured once; short output held; wallet consistent.");
+// Mixed history: two newer videos and the previous PNG. A one-row image
+// page must find the older PNG, not filter a page of newer videos in memory.
+const ownLibraryPage=(kind,before=null)=>authRequest("/rest/v1/rpc/list_shopee_media_library",
+  {apikey:anonKey,Authorization:"Bearer "+first.token},
+  {p_workspace:workspace,p_before:before?.registeredAt??null,p_before_id:before?.assetId??null,p_limit:1,p_kind:kind});
+const latest=await ownLibraryPage("todos");
+assert.equal(latest.length,1);
+assert.equal(latest[0].mime,"video/mp4");
+const imagePage=await ownLibraryPage("imagens");
+assert.equal(imagePage.length,1);
+assert.equal(imagePage[0].assetId,"ca500000-0000-4000-8000-000000000001");
+assert.equal(imagePage[0].mime,"image/png");
+assert.deepEqual(await ownLibraryPage("imagens",imagePage[0]),[]);
+const firstVideo=await ownLibraryPage("videos");
+const secondVideo=await ownLibraryPage("videos",firstVideo[0]);
+assert.equal(firstVideo[0].mime,"video/mp4");
+assert.equal(secondVideo[0].mime,"video/mp4");
+assert.notEqual(firstVideo[0].assetId,secondVideo[0].assetId);
+assert.deepEqual(await ownLibraryPage("videos",secondVideo[0]),[]);
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Media library: filtering occurs before page limit; older image and two video pages found with no wallet changes.");
 
 // The workflow always discards the entire stack; no live tables, APIs or providers.
 
