@@ -60,7 +60,7 @@ describe.skipIf(!enabled)("real FFmpeg decoder and fail-closed policy",()=>{
     const idat=corrupt.indexOf(Buffer.from("IDAT"));
     expect(idat).toBeGreaterThan(0);
     corrupt[idat+4]^=255;
-    for(const bytes of [png.slice(0,-8),corrupt,Buffer.concat([png,Buffer.from("junk")]),video.slice(0,-40)])
+    for(const bytes of [png.slice(0,-8),corrupt,Buffer.concat([png,Buffer.from("junk")]),video.slice(0,-40),Buffer.concat([video,Buffer.from("junk")])])
       await expect(inspectMediaBytes(bytes)).rejects.toThrow();
   },60_000);
   it("requires exact digest, version, rights and content approval",async()=>{

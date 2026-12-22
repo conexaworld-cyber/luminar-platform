@@ -35,8 +35,22 @@ function detect(bytes: Uint8Array): Mime {
   }
   if (b.length >= 4 && b[0] === 255 && b[1] === 216 && b[2] === 255 &&
       b[b.length-2] === 255 && b[b.length-1] === 217) return "image/jpeg";
-  if (b.length >= 16 && b.toString("ascii",4,8) === "ftyp" &&
-      b.readUInt32BE(0) >= 16 && b.readUInt32BE(0) <= b.length) return "video/mp4";
+  if (b.length >= 16 && b.toString("ascii",4,8) === "ftyp") {
+    // FFmpeg can play some truncated MP4s; validate the complete top-level
+    // container before decoding. Pilot accepts only ordinary, nonfragmented
+    // MP4 with explicit 32-bit box lengths (50 MiB ceiling).
+    let pos=0, headers=0, metadata=0, payload=0;
+    while (pos+8<=b.length) {
+      const size=b.readUInt32BE(pos), type=b.toString("ascii",pos+4,pos+8);
+      if (size<8 || size>b.length-pos || !["ftyp","free","skip","wide","moov","mdat"].includes(type)) throw rejected();
+      if (type==="ftyp") { if (pos!==0 || size<16) throw rejected(); headers++; }
+      if (type==="moov") metadata++;
+      if (type==="mdat") { if (size===8) throw rejected(); payload++; }
+      pos+=size;
+    }
+    if (pos!==b.length || headers!==1 || metadata!==1 || payload!==1) throw rejected();
+    return "video/mp4";
+  }
   throw rejected();
 }
 const dimension = z.number().int().positive().max(8192);
