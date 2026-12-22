@@ -125,6 +125,25 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     await denied(b);
     // The two contexts are independent. A denied request does not affect A.
     assert.equal((await a.request.get(site+downloadPath)).status(),200);
+    step="concurrent owner downloads and quota isolation";
+    fixture(`update luminar_media_library.download_budget set requests=11,admitted_bytes=${11*image.length},window_started_at=clock_timestamp() where user_id='${owner.id}'`);
+    const head=await a.request.head(site+downloadPath);
+    assert.equal(head.status(),405);
+    const attempts=await Promise.all([a.request.get(site+downloadPath),a.request.get(site+downloadPath)]);
+    assert.deepEqual(attempts.map(r=>r.status()).sort(),[200,429]);
+    const limited=attempts.find(r=>r.status()===429);
+    assert.equal(limited.headers()["retry-after"],"60");
+    assert.equal(limited.headers()["cache-control"],"private, no-store");
+    assert.deepEqual(await attempts.find(r=>r.status()===200).body(),image);
+    assert.equal(fixture(`select requests from luminar_media_library.download_budget where user_id='${owner.id}'`),"12");
+    await denied(b);
+    await denied(a,"/api/affiliate/studio/library/"+randomUUID());
+    assert.equal(fixture(`select count(*) from luminar_media_library.download_budget where user_id='${other.id}'`),"0");
+    // Advance only A's test clock via trusted fixture, never a public API.
+    fixture(`update luminar_media_library.download_budget set window_started_at=clock_timestamp()-interval '61 seconds' where user_id='${owner.id}'`);
+    assert.equal((await a.request.get(site+downloadPath)).status(),200);
+    assert.equal(fixture(`select requests from luminar_media_library.download_budget where user_id='${owner.id}'`),"1");
+    console.log("Media library HTTP budget: HEAD denied; two concurrent owner downloads yield one 200 and one 429, foreign 404 unchanged, reset allows new download.");
     step="workspace spoof and membership revocation";
     await b.addCookies([{name:"luminar_affiliate_workspace",value:randomUUID(),url:site}]);
     await denied(b);

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isMediaLibraryLocalEnabled } from "@/lib/supabase/config";
 import { resolveMediaLibrary } from "@/lib/affiliate/media-library-access";
-import { GET } from "@/app/api/affiliate/studio/library/[assetId]/route";
+import { MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
+import { GET, HEAD } from "@/app/api/affiliate/studio/library/[assetId]/route";
 
 const id="ca500000-0000-4000-8000-000000000001";
 const workspace="ca200000-0000-4000-8000-000000000001";
@@ -65,6 +66,17 @@ describe("private library route gate",()=>{
     expect(mocks.library).toHaveBeenCalledWith(expect.objectContaining({accessToken:"synthetic-token",serviceCredential:"sb_secret_fake"}));
     expect(mocks.download).toHaveBeenCalledWith(workspace,id);
     expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+  it("returns a private rate limit response only for authorized owned asset admission",async()=>{
+    enable();client();mocks.download.mockRejectedValue(new MediaDownloadLimitError());
+    const r=await GET(req,context);
+    expect(r.status).toBe(429);
+    expect(r.headers.get("retry-after")).toBe("60");
+    expect(r.headers.get("cache-control")).toBe("private, no-store");
+  });
+  it("HEAD never reads the asset or consumes allowance",()=>{
+    expect(HEAD().status).toBe(405);
+    expect(mocks.client).not.toHaveBeenCalled();
   });
   it("returns identical no-store denial on foreign asset or storage failure",async()=>{
     enable();client();mocks.download.mockRejectedValue(new Error("private path"));

@@ -1,5 +1,13 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-22 — Estúdio: orçamento de downloads por conta (PR #23)
+
+- Base validada `613b7359184cc31d46f6f99905c2182e5494a6a2`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51151230418), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51151230654) 704 pgTAP, E2E real local da biblioteca e 500 contas sintéticas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51151230433); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965090806).
+- Proposta rollback-only: uma linha privada RLS por UUID de conta (todos os workspaces daquela conta), janela técnica de 60s a partir da primeira admissão, máximo provisório de 12 pedidos e 100 MiB de bytes registrados; cada arquivo mantém 10/50 MiB. JWT e asset próprio capturado verificados antes de incrementar; tamanho vem do registry, não de entrada. Lock curto exclusivo da conta, nenhuma trava durante Storage, nenhum débito, sem retry ou devolução automática de cota. 429 no-store/Retry-After 60 somente para asset autorizado; 404 uniforme para alheio/indisponível; HEAD não consome. Listagem não usa orçamento. Não é limite de plano, SLA, velocidade de banda nem número máximo estrito de downloads em voo; janela pode permitir rajada entre fronteiras. Ver [ADR](./ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md).
+- Testes previstos: ACL/RLS, cota de bytes e pedidos, reset por conta, ausência de débito, HTTP autenticado 200/429 sob contenção, 404 alheio, 500 linhas independentes (10 conexões) e B admitido enquanto A tem lock. Gates pendentes no novo SHA. Gate local descartável, sem alteração hospedada, API paga, GPU, merge ou deploy.
+- Próximo: benchmark sintético de capacidade de entrega/memória e limites em voo sem dependência global; política de retenção, filtro de histórico completo e transporte de wake independente.
+
+
 ### 2026-12-22 — Estúdio: biblioteca privada e entrega autorizada (PR #23)
 
 - Base validada `cc75c1f8b3bd9e4dd0fb6740289b2422f5d4e3c5`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772729) 666 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772762) 689 pgTAP, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772767); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957591039).

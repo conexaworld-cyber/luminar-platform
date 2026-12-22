@@ -2,6 +2,7 @@ import { afterEach,describe,expect,it,vi } from "vitest";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
 import { createPrivateMediaLibrary,MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
 
 const bytes=new Uint8Array([1,2,3]);
@@ -10,7 +11,7 @@ const context={assetId:"ca500000-0000-4000-8000-000000000001",workspaceId:"ca200
   byteLength:bytes.length,mime:"image/png"};
 const config={projectUrl:"https://example.invalid",publishableKey:"sb_publishable_fake",accessToken:"synthetic-user-token",serviceCredential:"sb_secret_fake"};
 const item={assetId:context.assetId,productName:"Produto",mime:context.mime,byteLength:bytes.length,registeredAt:"2026-12-22T12:00:00+00:00"};
-function mock(options:{deny?:boolean;foreign?:boolean;publicBucket?:boolean;corrupt?:boolean;revoked?:boolean;oversize?:boolean}={}){
+function mock(options:{deny?:boolean;foreign?:boolean;publicBucket?:boolean;corrupt?:boolean;revoked?:boolean;oversize?:boolean;admission?:unknown}={}){
   let authCalls=0;
   const f=vi.fn(async(url:string,init?:RequestInit)=>{
     if(url.endsWith("/list_shopee_media_library")){
@@ -21,6 +22,11 @@ function mock(options:{deny?:boolean;foreign?:boolean;publicBucket?:boolean;corr
       expect(init?.headers).toMatchObject({Authorization:"Bearer "+config.accessToken,apikey:config.publishableKey});
       authCalls++;
       return Response.json(options.deny||options.revoked&&authCalls>1?null:options.foreign?{...context,workspaceId:context.userId}:context);
+    }
+    if(url.endsWith("/admit_shopee_media_library_download")){
+      expect(init?.headers).toMatchObject({Authorization:"Bearer "+config.accessToken,apikey:config.publishableKey});
+      expect(JSON.parse(String(init?.body))).toEqual({p_workspace:context.workspaceId,p_asset:context.assetId});
+      return Response.json(options.admission??"allowed");
     }
     expect(init?.headers).toEqual({apikey:config.serviceCredential});
     if(url.endsWith("/bucket/"+MEDIA_BUCKET))return Response.json({id:MEDIA_BUCKET,public:!!options.publicBucket});
@@ -44,7 +50,17 @@ describe("private media library",()=>{
     expect(r.headers.get("cache-control")).toBe("private, no-store");
     expect(r.headers.get("content-disposition")).toContain("attachment;");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(f.mock.calls.map(([url])=>url.match(/\/(get_shopee_media_library_asset|bucket|object)\b/)?.[1])).toEqual(["get_shopee_media_library_asset","bucket","object","get_shopee_media_library_asset"]);
+    expect(f.mock.calls.map(([url])=>url.match(/\/(get_shopee_media_library_asset|admit_shopee_media_library_download|bucket|object)\b/)?.[1])).toEqual(["get_shopee_media_library_asset","admit_shopee_media_library_download","bucket","object","get_shopee_media_library_asset"]);
+  });
+  it("limits only after owner authorization, before privileged Storage",async()=>{
+    const f=mock({admission:"limited"});
+    await expect(createPrivateMediaLibrary(config).download(context.workspaceId,context.assetId)).rejects.toBeInstanceOf(MediaDownloadLimitError);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it.each(["denied","unexpected",{},false])("fails closed before Storage on invalid admission %j",async admission=>{
+    const f=mock({admission});
+    await expect(createPrivateMediaLibrary(config).download(context.workspaceId,context.assetId)).rejects.toThrow("Private media unavailable");
+    expect(f).toHaveBeenCalledTimes(2);
   });
   it.each([{deny:true},{foreign:true}])("denies before privileged access %j",async options=>{
     const f=mock(options);

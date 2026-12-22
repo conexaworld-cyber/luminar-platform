@@ -586,5 +586,52 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'malformed session denied without exception');
 reset role;
 
+
+-- Download budget is a technical guard, not credits or a shared workspace gate.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_library.download_budget'::regclass)
+  and not has_table_privilege('authenticated','luminar_media_library.download_budget','SELECT,INSERT,UPDATE,DELETE')
+  and not has_table_privilege('service_role','luminar_media_library.download_budget','SELECT,INSERT,UPDATE,DELETE')
+  and not has_function_privilege('authenticated','luminar_media_library.consume_download_budget(uuid,bigint)','EXECUTE')
+  and not has_function_privilege('service_role','luminar_media_library.consume_download_budget(uuid,bigint)','EXECUTE')
+  and not has_function_privilege('anon','public.admit_shopee_media_library_download(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('service_role','public.admit_shopee_media_library_download(uuid,uuid)','EXECUTE'),'budget private, RPC authenticated-only');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000002','fa200000-0000-4000-8000-000000000001'),'denied','spoof never reserves quota');
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001',null),'denied','missing asset never reserves quota');
+reset role;
+select extensions.is((select count(*) from luminar_media_library.download_budget),0::bigint,'no quota rows for denied requests');
+set local role authenticated;
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001'),'allowed','owned asset admits download');
+reset role;
+select extensions.is((select admitted_bytes from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000001'),
+  (select byte_length from luminar_media_internal.assets where asset_id='fa200000-0000-4000-8000-000000000001'),'charges exact registered bytes, no caller size');
+update luminar_media_library.download_budget set requests=11,window_started_at=clock_timestamp() where user_id='f1000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001'),'allowed','twelfth download permitted');
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001'),'limited','thirteenth denied');
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000002','fa200000-0000-4000-8000-000000000001'),'denied','limited account still cannot inspect foreign asset');
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001'),'denied','same workspace foreign member denied before budget');
+reset role;
+select extensions.is((select count(*) from luminar_media_library.download_budget),1::bigint,'foreign member uses no quota');
+-- Test the owner-only primitive on another fixture account independently.
+select extensions.is(luminar_media_library.consume_download_budget('f1000000-0000-4000-8000-000000000002',52428800),true,'different account admitted despite A at count cap');
+select extensions.is(luminar_media_library.consume_download_budget('f1000000-0000-4000-8000-000000000002',52428800),true,'second 50 MiB permitted');
+select extensions.is(luminar_media_library.consume_download_budget('f1000000-0000-4000-8000-000000000002',1),false,'byte cap independently enforced');
+select extensions.is((select requests from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000002'),2,'denial does not increase request counter');
+select extensions.throws_ok($q$select luminar_media_library.consume_download_budget('f1000000-0000-4000-8000-000000000002',0)$q$,'22023',null,'invalid byte amount denied');
+update luminar_media_library.download_budget set window_started_at=clock_timestamp()-interval '61 seconds' where user_id='f1000000-0000-4000-8000-000000000002';
+select extensions.is(luminar_media_library.consume_download_budget('f1000000-0000-4000-8000-000000000002',1),true,'new window admits without scheduled cleanup');
+select extensions.is((select requests::text||':'||admitted_bytes::text from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000002'),'1:1','window resets one account only');
+select extensions.is((select requests from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000001'),12,'other account budget remains capped');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"invalid"}',true);
+select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001'),'denied','malformed session denied even when quota exhausted');
+reset role;
+
 select * from extensions.finish();
 rollback;

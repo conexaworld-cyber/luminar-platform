@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { MediaDownloadLimitError } from "./media-library-errors";
 import { z } from "zod";
 import type { MediaVerificationContext, MediaVerificationPorts } from "./media-outcome-verifier";
 
@@ -165,7 +166,7 @@ export function createPrivateMediaStore(config: Readonly<{projectUrl: string; se
 }
 
 
-// Read-only library coordinator. Use the CURRENT authenticated JWT for each
+// Private library coordinator. Use the CURRENT authenticated JWT for each
 // descriptor call, never a service JWT or client-supplied asset manifest.
 // The privileged read is exact, bounded and verified; authorization is checked
 // again immediately before returning bytes. No signed URLs or live route.
@@ -208,6 +209,11 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
       try{
         const workspace=uuid.parse(rawWorkspace),asset=uuid.parse(rawAsset);
         const a=await descriptor(workspace,asset);
+        // Reserve the exact registered byte allowance before any privileged
+        // Storage request. An uncertain RPC response fails closed, no retry.
+        const admission=z.enum(["allowed","limited","denied"]).parse(await userRpc("admit_shopee_media_library_download",{p_workspace:workspace,p_asset:asset}));
+        if(admission==="limited")throw new MediaDownloadLimitError();
+        if(admission!=="allowed")throw new Error("Private media unavailable");
         const bucket=await request("/storage/v1/bucket/"+MEDIA_BUCKET,{headers:serviceHeaders});
         if(!bucket.ok||bucket.redirected){await bucket.body?.cancel().catch(()=>{});throw new Error("Private bucket unavailable");}
         z.object({id:z.literal(MEDIA_BUCKET),public:z.literal(false)}).parse(await bucket.json());
@@ -226,7 +232,7 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
         return new Response(new Uint8Array(bytes),{headers:{"Content-Type":a.mime,"Content-Length":String(a.byteLength),
           "Content-Disposition":'attachment; filename="luminar-'+a.assetId+'.'+ext+'"',
           "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
-      }catch{throw new Error("Private media unavailable");}
+      }catch(error){if(error instanceof MediaDownloadLimitError)throw error;throw new Error("Private media unavailable");}
     }
   };
 }

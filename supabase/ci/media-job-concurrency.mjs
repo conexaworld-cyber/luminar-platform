@@ -585,3 +585,55 @@ const restReplay=await admissionRpc("bind_shopee_account_video_dispatch",{p_user
 assert.ok(restReplay.ok);assert.equal(await restReplay.json(),false);
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 console.log("Account dispatch burst: 500 scoped intents and unique synthetic receipts, duplicate intent and cross-account/provider rejected, no provider HTTP or debit.");
+
+// Capacity of the private quota primitive itself: 500 distinct actor rows,
+// not 500 real Storage requests or network throughput. The public admission
+// is separately tested with real authenticated HTTP/Storage above.
+const budgetGroups=await Promise.all(groups.map((group,i)=>call(
+  `select count(*) filter(where luminar_media_library.consume_download_budget(u,52428800)) from unnest(array[${group.map(({actor})=>"'"+uuid(actor)+"'").join(",")}]::uuid[]) as x(u)`,
+  "luminar-download-budget-"+i,true)));
+assert.ok(budgetGroups.every(r=>r.ok&&r.value==="50"));
+assert.equal(read("select count(*) from luminar_media_library.download_budget b join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and b.requests=1 and b.admitted_bytes=52428800"),"500");
+const budgetA=burstRows[0].actor,budgetB=burstRows[1].actor;
+// Seed the row above, then hold precisely A's lock. B must complete while
+// A is still blocked; same-account contenders can consume only one 50 MiB.
+const budgetHolder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
+let budgetOutput="";
+budgetHolder.stdout.on("data",chunk=>{budgetOutput+=chunk;});
+budgetHolder.stderr.resume();
+budgetHolder.stdin.on("error",()=>{});
+const budgetEnded=new Promise((resolve,reject)=>{
+  budgetHolder.on("error",reject);
+  budgetHolder.on("exit",code=>code===0?resolve():reject(new Error("Budget holder failed")));
+});
+budgetEnded.catch(()=>{});
+const budgetCall=u=>`select luminar_media_library.consume_download_budget('${u}',52428800)`;
+let budgetPending=[];
+try {
+  budgetHolder.stdin.write(`begin; select 1 from luminar_media_library.download_budget where user_id='${budgetA}' for update;\n\\echo budget-ready\n`);
+  for(let i=0;i<100&&!budgetOutput.includes("budget-ready");i++)await sleep(100);
+  assert.ok(budgetOutput.includes("budget-ready"));
+  budgetPending=[call(budgetCall(budgetA),"luminar-budget-a1",true),call(budgetCall(budgetA),"luminar-budget-a2",true)];
+  for(const promise of budgetPending)promise.catch(()=>{});
+  let waiting=false;
+  for(let i=0;i<100;i++){
+    if(read("select count(*) from pg_stat_activity where application_name in ('luminar-budget-a1','luminar-budget-a2') and wait_event_type='Lock'")==="2"){waiting=true;break;}
+    await sleep(100);
+  }
+  assert.ok(waiting);
+  assert.deepEqual(await call(budgetCall(budgetB),"luminar-budget-b",true),{ok:true,value:"t"});
+  assert.equal(read(`select requests from luminar_media_library.download_budget where user_id='${budgetA}'`),"1");
+  budgetHolder.stdin.end("commit;\n");
+  await budgetEnded;
+  const results=await Promise.all(budgetPending);
+  assert.ok(results.every(r=>r.ok));
+  assert.deepEqual(results.map(r=>r.value).sort(),["f","t"]);
+}finally{
+  if(!budgetHolder.stdin.destroyed&&!budgetHolder.stdin.writableEnded)budgetHolder.stdin.end("rollback;\n");
+  await budgetEnded.catch(()=>{});
+  await Promise.allSettled(budgetPending);
+}
+assert.equal(read("select count(*) from luminar_media_library.download_budget b join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and b.requests=1"),"498");
+assert.equal(read("select count(*) from luminar_media_library.download_budget b join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and b.requests=2 and b.admitted_bytes=104857600"),"2");
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Download budget: 500 independent account rows; B admitted while A held, exactly one of two A requests admitted, 498 untouched, no credit mutation.");

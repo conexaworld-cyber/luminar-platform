@@ -92,3 +92,62 @@ create function public.get_shopee_media_library_asset(p_workspace uuid,p_asset u
 returns jsonb language sql stable security invoker set search_path='' as $$ select luminar_media_library.asset_descriptor($1,$2); $$;
 revoke all on function public.get_shopee_media_library_asset(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.get_shopee_media_library_asset(uuid,uuid) to authenticated;
+
+-- Provisional local-only delivery budget, NOT a commercial quota or a
+-- throughput guarantee. One bounded row per Auth account across workspaces.
+-- No wallet/ledger access, global lock, queue or lock held across Storage I/O.
+create table luminar_media_library.download_budget (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  window_started_at timestamptz not null,
+  requests integer not null check (requests between 0 and 12),
+  admitted_bytes bigint not null check (admitted_bytes between 0 and 104857600)
+);
+alter table luminar_media_library.download_budget enable row level security;
+revoke all on table luminar_media_library.download_budget from public,anon,authenticated,service_role;
+
+-- Owner-only primitive: ONLY the authenticated asset admission function
+-- calls this in the app. p_bytes is obtained from the immutable registry.
+create function luminar_media_library.consume_download_budget(p_actor uuid,p_bytes bigint)
+returns boolean language plpgsql volatile security invoker set search_path='' as $$
+declare current_budget luminar_media_library.download_budget%rowtype; observed_at timestamptz;
+begin
+  if p_actor is null or p_bytes is null or p_bytes not between 1 and 52428800 then
+    raise exception using errcode='22023',message='Invalid download budget request';
+  end if;
+  insert into luminar_media_library.download_budget(user_id,window_started_at,requests,admitted_bytes)
+    values(p_actor,pg_catalog.clock_timestamp(),0,0) on conflict(user_id) do nothing;
+  select * into strict current_budget from luminar_media_library.download_budget where user_id=p_actor for update;
+  observed_at:=pg_catalog.clock_timestamp();
+  if observed_at>=current_budget.window_started_at+interval '60 seconds' then
+    current_budget.window_started_at:=observed_at;
+    current_budget.requests:=0;
+    current_budget.admitted_bytes:=0;
+  end if;
+  if current_budget.requests>=12 or current_budget.admitted_bytes+p_bytes>104857600 then return false; end if;
+  update luminar_media_library.download_budget set window_started_at=current_budget.window_started_at,
+    requests=current_budget.requests+1,admitted_bytes=current_budget.admitted_bytes+p_bytes where user_id=p_actor;
+  return true;
+end; $$;
+revoke all on function luminar_media_library.consume_download_budget(uuid,bigint) from public,anon,authenticated,service_role;
+
+-- No caller-supplied actor, size, timestamp, price, reservation or quota.
+-- Missing/foreign/unsettled/revoked assets do not consume the budget and
+-- cannot return the rate-limit signal. A lost response consumes allowance
+-- conservatively. There is no automatic retry or refund of technical quota.
+create function luminar_media_library.admit_download(p_workspace uuid,p_asset uuid)
+returns text language plpgsql volatile security definer set search_path='' as $$
+declare actor uuid; asset_bytes bigint;
+begin
+  if p_asset is null then return 'denied'; end if;
+  select a.user_id,a.byte_length into actor,asset_bytes
+    from luminar_media_library.visible_assets(p_workspace,p_asset,null,null,1) a;
+  if actor is null then return 'denied'; end if;
+  if luminar_media_library.consume_download_budget(actor,asset_bytes) then return 'allowed'; end if;
+  return 'limited';
+end; $$;
+revoke all on function luminar_media_library.admit_download(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_library.admit_download(uuid,uuid) to authenticated;
+create function public.admit_shopee_media_library_download(p_workspace uuid,p_asset uuid)
+returns text language sql volatile security invoker set search_path='' as $$ select luminar_media_library.admit_download($1,$2); $$;
+revoke all on function public.admit_shopee_media_library_download(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.admit_shopee_media_library_download(uuid,uuid) to authenticated;
