@@ -19,6 +19,8 @@ function fixture(sql){
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
 fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
 
+assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('disabled','legacy')"),"t");
+
 // Create the owner through local Auth, not by hand in auth.users.
 const value=key=>env.split("\n").find(line=>line.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
 const adminKey=value("SECRET_KEY") || value("SERVICE_ROLE_KEY");
@@ -481,6 +483,9 @@ assert.deepEqual(await call(takeEvent(lostEvent.actor),"luminar-claimed-never-re
 console.log("Claimed video remains non-deliverable after delivery delay; provider uncertainty never requeues.");
 
 
+assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('legacy','disabled')"),"t");
+assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('disabled','account')"),"t");
+
 // Each of these same 500 accounts has an independent durable recovery lane.
 // Acquire them through ten simultaneous DB connections; no provider or debits.
 fixture("insert into luminar_media_internal.account_recovery_admission(user_id,enabled) select user_id,true from luminar_media_internal.jobs where request_key='burst-fixture'");
@@ -524,6 +529,14 @@ const rc=recoveryUsers[2];
 const rcToken=uuid(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${rc}'`));
 assert.deepEqual(await call(accountComplete(rc,rcToken),"luminar-lane-other-completes"),{ok:true,value:"t"});
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+fixture("update luminar_media_internal.recovery_admission set enabled=true,next_eligible_at=clock_timestamp()-interval '1 second'");
+assert.deepEqual(await call("select public.acquire_shopee_media_recovery_admission()","luminar-mode-legacy-denied"),{ok:true,value:""});
+assert.deepEqual(await call("select * from public.list_shopee_media_recovery_jobs(10,null)","luminar-mode-legacy-scan-denied"),{ok:false,code:"55000"});
+assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('account','disabled')"),"t");
+assert.deepEqual(await call("select luminar_media_internal.set_recovery_execution_mode('disabled','legacy')","luminar-mode-live-tokens",true),{ok:false,code:"55000"});
+assert.deepEqual(await call(accountComplete(recoveryUsers[3],uuid(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${recoveryUsers[3]}'`))),"luminar-mode-drain"),{ok:true,value:"t"});
+assert.deepEqual(await call(`select public.acquire_shopee_media_account_recovery_admission('${rb}')`,"luminar-mode-disabled-account"),{ok:true,value:""});
+console.log("Recovery mode exclusion: legacy scan/acquire blocked, disabled drains tracked tokens, activation blocked while tokens live.");
 console.log("Account incident isolation: two contended owner calls, one immutable incident, 498 other live lanes unaffected, separate account completes, no wallet mutation.");
 
 

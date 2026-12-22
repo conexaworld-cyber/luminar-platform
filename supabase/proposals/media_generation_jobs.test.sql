@@ -1,6 +1,14 @@
 -- Concatenated only in the CI rollback transaction.
 create extension if not exists pgtap with schema extensions;
 select extensions.no_plan();
+select extensions.is((select mode from luminar_media_internal.recovery_execution_mode),'disabled','recovery modes disabled by default');
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.recovery_execution_mode'::regclass)
+ and not has_table_privilege('service_role','luminar_media_internal.recovery_execution_mode','UPDATE')
+ and not has_function_privilege('service_role','luminar_media_internal.set_recovery_execution_mode(text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','luminar_media_internal.set_recovery_execution_mode(text,text)','EXECUTE'),'mode control owner only');
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('disabled','legacy'),true,'explicit offline legacy mode');
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('disabled','account'),false,'stale mode compare-and-set rejected');
+select extensions.throws_ok($q$select luminar_media_internal.set_recovery_execution_mode('legacy','account')$q$,'22023',null,'no direct mode switch');
 select extensions.ok(exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='luminar_private_media_objects_server_only' and permissive='RESTRICTIVE' and cmd='ALL'),'private media object policy restrictive');
 select extensions.ok(exists(select 1 from pg_policies where schemaname='storage' and tablename='buckets' and policyname='luminar_private_media_bucket_server_only' and permissive='RESTRICTIVE' and cmd='ALL'),'private media bucket policy restrictive');
 select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.jobs'::regclass) and
@@ -336,6 +344,18 @@ reset role;
 select extensions.is(luminar_media_internal.recover_orphaned_admission('f9100000-0000-4000-8000-000000000001',current_setting('luminar.test.orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.orphan_stopped')::timestamptz),'already_recovered','old incident replay cannot reset new worker');
 select extensions.ok((select token=current_setting('luminar.test.after_orphan')::uuid and enabled and after_key=repeat('b',64) from luminar_media_internal.recovery_admission),'new slot intact');
 select extensions.is((select count(*)::integer from luminar_media_internal.recovery_admission_incidents),1,'single durable incident');
+-- A live global pilot token must drain before account mode can open.
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'stop new global admissions');
+select extensions.throws_ok($q$select luminar_media_internal.set_recovery_execution_mode('disabled','account')$q$,'55000',null,'live global token prevents activation');
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.acquire_shopee_media_recovery_admission() is null,'disabled mode denies legacy acquire');
+select extensions.is(public.complete_shopee_media_recovery_admission(current_setting('luminar.test.after_orphan')::uuid,'sweep',null),true,'global token drains while disabled');
+reset role;
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('disabled','account'),true,'open account mode after drain');
+update luminar_media_internal.recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second';
+
+
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','administrative reset does not alter credits');
 
 
@@ -418,6 +438,10 @@ select extensions.is(luminar_media_internal.provision_account_recovery_lane('f10
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'account recovery disabled by default');
+select extensions.throws_ok($q$select luminar_media_internal.set_recovery_execution_mode('account','disabled')$q$,'42501',null,'worker cannot switch modes');
+select extensions.throws_ok($q$select public.list_shopee_media_recovery_jobs(10,null)$q$,'55000',null,'legacy scan blocked in account mode');
+select extensions.throws_ok($q$select public.get_shopee_media_recovery_snapshot(repeat('0',64))$q$,'55000',null,'legacy snapshot blocked in account mode');
+select extensions.ok(public.acquire_shopee_media_recovery_admission() is null,'legacy admission blocked in account mode');
 reset role;
 update luminar_media_internal.account_recovery_admission set enabled=true;
 set local role service_role;
@@ -426,7 +450,7 @@ select set_config('luminar.test.account_a_token',public.acquire_shopee_media_acc
 select extensions.ok(current_setting('luminar.test.account_a_token')::uuid is not null,'account A acquires');
 select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'same account cannot acquire twice');
 select set_config('luminar.test.account_b_token',public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002')->>'token',true);
-select extensions.ok(current_setting('luminar.test.account_b_token')::uuid is not null,'account B acquires independently despite held A and global pilot token');
+select extensions.ok(current_setting('luminar.test.account_b_token')::uuid is not null,'account B acquires independently despite held A');
 select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.account_a_token')::uuid,'sweep',null),false,'cross-account token cannot complete');
 select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.account_a_token')::uuid,'page',repeat('a',64)),true,'A advances only its cursor');
 select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.account_b_token')::uuid,'unavailable',null),true,'B keeps its cursor on unavailable');
@@ -493,6 +517,8 @@ select extensions.ok((select user_id='f1000000-0000-4000-8000-000000000001' and 
 select extensions.throws_ok($q$update luminar_media_internal.account_recovery_admission_incidents set reason='lost_response_worker_terminated'$q$,'55000',null,'account incident update blocked');
 select extensions.throws_ok($q$delete from luminar_media_internal.account_recovery_admission_incidents$q$,'55000',null,'account incident delete blocked');
 select extensions.throws_ok($q$truncate luminar_media_internal.account_recovery_admission_incidents$q$,'55000',null,'account incident truncate blocked');
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('account','disabled'),true,'account mode closes with live B');
+select extensions.throws_ok($q$select luminar_media_internal.set_recovery_execution_mode('disabled','legacy')$q$,'55000',null,'live individual token prevents legacy activation');
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.lane_orphan_token')::uuid,'sweep',null),false,'old account token cannot complete');
@@ -502,5 +528,13 @@ reset role;
 select extensions.is(luminar_media_internal.provision_account_recovery_lane('f1000000-0000-4000-8000-000000000001'),false,'provision never reopens existing account');
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:30','account incident leaves wallet untouched');
 
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('disabled','legacy'),true,'legacy mode opens only after all account tokens drain');
+update luminar_media_internal.account_recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second' where user_id='f1000000-0000-4000-8000-000000000002';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002') is null,'legacy mode denies account acquisition');
+select extensions.throws_ok($q$select public.list_shopee_media_account_recovery_jobs('f1000000-0000-4000-8000-000000000002',10,null)$q$,'55000',null,'legacy mode denies account scan');
+reset role;
+select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'fixture closes mode');
 select * from extensions.finish();
 rollback;

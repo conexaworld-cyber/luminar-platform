@@ -1,5 +1,13 @@
 # Roadmap de implantação
 
+### 2026-12-22 — Estúdio: exclusão dos modos de recuperação (PR #23)
+
+- Base validada `b3876a880923ffdd9da3db8b240d06d0a4aa6faa`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51094563619) 659 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51094563621) 669 pgTAP e 500 contas sintéticas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51094563606); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7956727047).
+- Proposta rollback-only: política privada inicialmente disabled, modos legacy ou account mutuamente exclusivos. Owner SQL em READ COMMITTED muda via compare-and-set e disabled intermediário; só abre após todos os tokens de recuperação drenados. Aquisições usam lock compartilhado compatível entre contas, sem lock durante I/O. Listas e snapshots do modo incompatível falham explicitamente; conclusão de token existente continua possível após fechamento. Nenhuma dependência no caminho normal de geração/entrega; sem reenvio de provider.
+- Antes de mudar de modo, parar e confirmar encerramento dos runtimes do modo anterior, inclusive rotinas antigas sem lease: a política não revoga contexto previamente lido nem cancela I/O externo. Nenhum modo ativo, scheduler, API paga, migração remota, merge ou deploy autorizado. Gates deste incremento pendentes no SHA da PR.
+- Próximo: wake/agendamento durável e isolado por conta, somente simulação; entrega/biblioteca privada, evidência externa de incidentes e capacidade real dos providers.
+
+
 ### 2026-12-22 — Estúdio: incidentes de recuperação por conta (PR #23)
 
 - Base validada `ef237593b0e798d21e7af1e118931d14a15f7690`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060393992) 659 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060394030) 644 pgTAP, 500 eventos duráveis, perda de resposta e não reentrega após claim aprovados; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060394035); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7956454293).

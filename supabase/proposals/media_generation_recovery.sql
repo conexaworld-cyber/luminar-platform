@@ -1,4 +1,13 @@
 -- ROLLBACK-ONLY PROPOSAL. Trusted worker reads; never a browser API.
+-- Administrative mode only: no normal generation/dispatch dependency.
+create table luminar_media_internal.recovery_execution_mode (
+  singleton boolean primary key default true check (singleton),
+  mode text not null default 'disabled' check (mode in ('disabled','legacy','account'))
+);
+insert into luminar_media_internal.recovery_execution_mode default values;
+alter table luminar_media_internal.recovery_execution_mode enable row level security;
+revoke all on luminar_media_internal.recovery_execution_mode from public,anon,authenticated,service_role;
+
 create index media_jobs_recovery_idx on luminar_media_internal.jobs(job_key)
   where status in ('dispatching','reconciliation_required','capture_pending','release_pending');
 
@@ -8,6 +17,9 @@ declare v_snapshot jsonb;
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then
     raise exception using errcode='42501',message='Trusted media coordinator required';
+  end if;
+  if not exists(select 1 from luminar_media_internal.recovery_execution_mode where singleton and mode='legacy') then
+    raise exception using errcode='55000',message='Recovery mode unavailable';
   end if;
   if p_key is null or p_key !~ '^[a-f0-9]{64}$' then
     raise exception using errcode='22023',message='Invalid media recovery key';
@@ -40,6 +52,9 @@ begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then
     raise exception using errcode='42501',message='Trusted media coordinator required';
   end if;
+  if not exists(select 1 from luminar_media_internal.recovery_execution_mode where singleton and mode='legacy') then
+    raise exception using errcode='55000',message='Recovery mode unavailable';
+  end if;
   if p_limit is null or p_limit not between 1 and 100 or (p_after is not null and p_after !~ '^[a-f0-9]{64}$') then
     raise exception using errcode='22023',message='Invalid media recovery page';
   end if;
@@ -69,6 +84,9 @@ declare v_snapshot jsonb;
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then
     raise exception using errcode='42501',message='Trusted media coordinator required';
+  end if;
+  if not exists(select 1 from luminar_media_internal.recovery_execution_mode where singleton and mode='account') then
+    raise exception using errcode='55000',message='Recovery mode unavailable';
   end if;
   if p_user is null or p_key is null or p_key !~ '^[a-f0-9]{64}$' then
     raise exception using errcode='22023',message='Invalid media recovery key';
@@ -100,6 +118,9 @@ returns table(job_key text) language plpgsql stable security definer set search_
 begin
   if coalesce(auth.jwt()->>'role','') <> 'service_role' then
     raise exception using errcode='42501',message='Trusted media coordinator required';
+  end if;
+  if not exists(select 1 from luminar_media_internal.recovery_execution_mode where singleton and mode='account') then
+    raise exception using errcode='55000',message='Recovery mode unavailable';
   end if;
   if p_user is null or p_limit is null or p_limit not between 1 and 100 or (p_after is not null and p_after !~ '^[a-f0-9]{64}$') then
     raise exception using errcode='22023',message='Invalid media recovery page';

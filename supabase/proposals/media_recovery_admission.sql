@@ -20,6 +20,11 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
   if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  -- Share locks coexist between accounts; only an administrative mode change
+  -- takes an exclusive lock. No lock is held during external work.
+  perform 1 from luminar_media_internal.recovery_execution_mode
+    where singleton and mode='legacy' for share;
+  if not found then return null; end if;
   -- Atomic conditional update serializes concurrent processes. No lock is
   -- held across HTTP calls; the durable opaque token is the admission fence.
   update luminar_media_internal.recovery_admission a
@@ -176,6 +181,11 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
   if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  -- Share locks coexist between accounts; only an administrative mode change
+  -- takes an exclusive lock. No lock is held during external work.
+  perform 1 from luminar_media_internal.recovery_execution_mode
+    where singleton and mode='account' for share;
+  if not found then return null; end if;
   -- Atomic conditional update serializes concurrent processes. No lock is
   -- held across HTTP calls; the durable opaque token is the admission fence.
   update luminar_media_internal.account_recovery_admission a
@@ -322,3 +332,36 @@ begin
 end; $$;
 revoke all on function luminar_media_internal.recover_orphaned_account_admission(uuid,uuid,text,text,text,timestamptz) from public,anon,authenticated,service_role;
 
+
+-- Owner-only compare-and-set. Switching always passes through disabled.
+-- An acquired token is never discarded by a mode change; drain or resolve it
+-- using the existing completion/incident procedures before opening any mode.
+create function luminar_media_internal.set_recovery_execution_mode(p_expected text,p_target text)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare v_mode text;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception using errcode='42501',message='Database administration required';
+  end if;
+  -- Token checks must observe commits made before the administrative lock was
+  -- acquired, not an earlier repeatable-read transaction snapshot.
+  if pg_catalog.current_setting('transaction_isolation')<>'read committed' then
+    raise exception using errcode='25001',message='Recovery mode changes require READ COMMITTED';
+  end if;
+  if p_expected is null or p_target is null
+    or p_expected not in ('disabled','legacy','account') or p_target not in ('disabled','legacy','account')
+    or p_expected=p_target or (p_expected<>'disabled' and p_target<>'disabled') then
+    raise exception using errcode='22023',message='Invalid recovery mode transition';
+  end if;
+  select mode into v_mode from luminar_media_internal.recovery_execution_mode where singleton for update;
+  if not found or v_mode is distinct from p_expected then return false; end if;
+  if p_target<>'disabled' and (
+    exists(select 1 from luminar_media_internal.recovery_admission where token is not null)
+    or exists(select 1 from luminar_media_internal.account_recovery_admission where token is not null)
+  ) then
+    raise exception using errcode='55000',message='Recovery tokens must be drained first';
+  end if;
+  update luminar_media_internal.recovery_execution_mode set mode=p_target where singleton;
+  return true;
+end; $$;
+revoke all on function luminar_media_internal.set_recovery_execution_mode(text,text) from public,anon,authenticated,service_role;

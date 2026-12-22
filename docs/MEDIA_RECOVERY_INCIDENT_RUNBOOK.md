@@ -29,3 +29,13 @@ O procedimento anterior é exclusivamente o piloto global dormente. Para a arqui
 ## Limites
 
 O registro interno impede UPDATE, DELETE e TRUNCATE acidentais, mas o proprietário do banco pode modificar o schema. Não é um log externo inviolável; antes de produção, integrar evidência durável externa, identidade administrativa individual, aprovação segregada e observabilidade do worker. A proposta não cria novos privilégios de API, não credita ou debita e não resolve a capacidade global de um slot. Testes usam apenas incidentes sintéticos com conexões independentes na stack CI.
+
+## Exclusão dos modos de recuperação (proposta)
+
+A política privada `recovery_execution_mode` inicia em `disabled`. Somente o owner `postgres`, via SQL direto em READ COMMITTED, pode chamar `set_recovery_execution_mode(expected, target)`. Não há REST wrapper. Transições diretas entre `legacy` e `account` são rejeitadas; um compare-and-set obsoleto retorna false.
+
+- Antes da troca, parar o agendamento antigo, fechar a admissão do modo com a transição para disabled e confirmar encerramento de TODOS os runtimes antigos, inclusive rotinas sem lease. Consultas novas do modo anterior são rejeitadas, mas esta política não cancela I/O nem invalida snapshots já obtidos.
+- Tokens existentes só podem ser liberados pela conclusão exata ou pelo procedimento de incidente. A abertura de qualquer modo é rejeitada enquanto houver token ativo de qualquer tipo. Nunca apagar tokens diretamente para trocar de modo.
+- Depois da drenagem verificada, executar a transição administrativa de disabled para o modo autorizado. Os gates individuais ainda precisam de autorização separada. O modo legacy é exclusivo de piloto offline; não é fallback nem caminho normal.
+- Aquisições em modo account usam locks compartilhados compatíveis entre contas e a linha individual; não há lock global exclusivo em operação normal. A pausa administrativa de todo o modo é excepcional, não procedimento para incidente de uma conta.
+- Não executar no ambiente hospedado nesta etapa; validação somente em CI descartável.
