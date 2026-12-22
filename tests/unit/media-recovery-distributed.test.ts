@@ -1,6 +1,6 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { createDistributedMediaRecoveryController } from "@/lib/affiliate/media-recovery-distributed";
-import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
+import { createAccountMediaRecoveryRpc, createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
 
 const a="a".repeat(64),b="b".repeat(64),c="c".repeat(64),d="d".repeat(64);
 const token="11111111-1111-4111-8111-111111111111";
@@ -124,5 +124,69 @@ describe("distributed media admission composition",()=>{
     ]);
     await expect(rpc.completeAdmission("not-a-token","page",a)).rejects.toThrow();
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("independent account recovery composition",()=>{
+  const user=(i:number)=>"abcdefab-1234-4234-8234-"+i.toString(16).padStart(12,"0");
+  const config={projectUrl:"https://example.invalid",serviceCredential:"sb_secret_fixture"};
+  it("binds every admission, page, snapshot and completion to one account",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockImplementation(async(url)=>{
+      const endpoint=String(url).split("/").at(-1);
+      return Response.json(endpoint==="list_shopee_media_account_recovery_jobs"?[{job_key:b}]:true);
+    });
+    vi.stubGlobal("fetch",fetcher);
+    const rpc=createAccountMediaRecoveryRpc(config,user(1));
+    await rpc.acquireAdmission();
+    await rpc.list(1,a);
+    await rpc.load(b);
+    await rpc.completeAdmission(token,"sweep",null);
+    expect(fetcher.mock.calls.map(([url,init])=>[String(url).split("/").at(-1),JSON.parse(String(init?.body))])).toEqual([
+      ["acquire_shopee_media_account_recovery_admission",{p_user:user(1)}],
+      ["list_shopee_media_account_recovery_jobs",{p_user:user(1),p_limit:1,p_after:a}],
+      ["get_shopee_media_account_recovery_snapshot",{p_user:user(1),p_key:b}],
+      ["complete_shopee_media_account_recovery_admission",{p_user:user(1),p_token:token,p_outcome:"sweep",p_after:null}]
+    ]);
+    expect(()=>createAccountMediaRecoveryRpc(config,"invalid")).toThrow();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+  it("runs 500 account lanes without waiting for one stalled account or sharing cursor",async()=>{
+    let release!:()=>void;
+    const stalled=new Promise<void>(resolve=>{release=resolve;});
+    const users=Array.from({length:500},(_,i)=>user(i+1));
+    const seen=new Set<string>();
+    const fetcher=vi.fn<typeof fetch>().mockImplementation(async(url,init)=>{
+      const endpoint=String(url).split("/").at(-1);
+      const body=JSON.parse(String(init?.body));
+      if(endpoint==="acquire_shopee_media_account_recovery_admission"){
+        seen.add(body.p_user);
+        return Response.json({token:body.p_user,after:null});
+      }
+      if(endpoint==="list_shopee_media_account_recovery_jobs"){
+        expect(body.p_after).toBeNull();
+        if(body.p_user===users[0])await stalled;
+        return Response.json([{job_key:a}]);
+      }
+      if(endpoint==="complete_shopee_media_account_recovery_admission"){
+        expect(body.p_token).toBe(body.p_user);
+        expect(body.p_outcome).toBe("sweep");
+        return Response.json(true);
+      }
+      throw new Error("Unexpected RPC");
+    });
+    vi.stubGlobal("fetch",fetcher);
+    const ticks=users.map(u=>{
+      const rpc=createAccountMediaRecoveryRpc(config,u);
+      return createDistributedMediaRecoveryController({list:rpc.list,recover:async()=>({kind:"confirmed",status:"succeeded"})},
+        {acquire:rpc.acquireAdmission,complete:rpc.completeAdmission});
+    });
+    const first=ticks[0]();
+    try {
+      const rest=await Promise.all(ticks.slice(1).map(tick=>tick()));
+      expect(rest.every(r=>r.kind==="sweep_complete"&&r.succeeded===1)).toBe(true);
+      expect(seen.size).toBe(500);
+      expect(await ticks[0]()).toEqual({kind:"busy"});
+    } finally {release();}
+    expect(await first).toMatchObject({kind:"sweep_complete",succeeded:1});
   });
 });

@@ -13,7 +13,8 @@ type RecoveryRpc = Pick<MediaRecoveryPorts,"load"|"record"|"settle"> & {
 
 // Explicit trusted config only: no browser input, no automatic activation,
 // no credentials in URLs/logs, no implicit mutation retries.
-export function createMediaRecoveryRpc(config: {projectUrl: string; serviceCredential: string}): RecoveryRpc {
+type Config = {projectUrl: string; serviceCredential: string};
+function createRecoveryRpc(config: Config, user?: string): RecoveryRpc {
   const url = new URL(config.projectUrl);
   if ((url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1"].includes(url.hostname))) ||
       url.pathname !== "/" || url.username || url.password || url.search || url.hash ||
@@ -28,24 +29,34 @@ export function createMediaRecoveryRpc(config: {projectUrl: string; serviceCrede
     if (!response.ok) throw new Error("Media recovery RPC failed");
     return response.json();
   }
+  const scope = user === undefined ? {} : {p_user:user};
   return {
-    load: jobKey => rpc("get_shopee_media_recovery_snapshot",{p_key:key.parse(jobKey)}),
+    load: jobKey => rpc(user === undefined ? "get_shopee_media_recovery_snapshot" : "get_shopee_media_account_recovery_snapshot",{...scope,p_key:key.parse(jobKey)}),
     record: (proof: Proof) => rpc("record_verified_shopee_media_outcome",proof),
     settle: (jobKey,revision) => rpc("settle_shopee_media_job",{
       p_key:key.parse(jobKey),p_revision:z.number().int().min(2).max(4).parse(revision)
     }),
-    acquireAdmission:()=>rpc("acquire_shopee_media_recovery_admission",{}),
-    completeAdmission:async(token,outcome,after)=>rpc("complete_shopee_media_recovery_admission",{
-      p_token:z.string().uuid().parse(token),p_outcome:z.enum(["page","sweep","unavailable"]).parse(outcome),p_after:key.nullable().parse(after)
+    acquireAdmission:()=>rpc(user === undefined ? "acquire_shopee_media_recovery_admission" : "acquire_shopee_media_account_recovery_admission",scope),
+    completeAdmission:async(token,outcome,after)=>rpc(user === undefined ? "complete_shopee_media_recovery_admission" : "complete_shopee_media_account_recovery_admission",{
+      ...scope,p_token:z.string().uuid().parse(token),p_outcome:z.enum(["page","sweep","unavailable"]).parse(outcome),p_after:key.nullable().parse(after)
     }),
     async list(limit,after=null) {
       const bounded=z.number().int().min(1).max(100).parse(limit);
       const cursor=key.nullable().parse(after);
-      const rows=page.parse(await rpc("list_shopee_media_recovery_jobs",{p_limit:bounded,p_after:cursor}));
+      const rows=page.parse(await rpc(user === undefined ? "list_shopee_media_recovery_jobs" : "list_shopee_media_account_recovery_jobs",{...scope,p_limit:bounded,p_after:cursor}));
       const keys=rows.map(row=>row.job_key);
       if (keys.length>bounded || keys.some((value,i)=> (i===0 ? cursor!==null && value<=cursor : value<=keys[i-1])))
         throw new Error("Invalid media recovery page");
       return keys;
     }
   };
+}
+
+// Legacy offline pilot, never the normal account path.
+export function createMediaRecoveryRpc(config: Config): RecoveryRpc {
+  return createRecoveryRpc(config);
+}
+// The account UUID must come from the trusted persisted job/event, not client input.
+export function createAccountMediaRecoveryRpc(config: Config, user: string): RecoveryRpc {
+  return createRecoveryRpc(config,z.string().uuid().parse(user));
 }

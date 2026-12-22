@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { createExternalVideoRecoveryWorker } from "./media-external-video-recovery";
 import { runMediaRecoveryBatch } from "./media-recovery-batch";
-import type { createMediaRecoveryRpc } from "./media-recovery-rpc";
+import { createAccountMediaRecoveryRpc, type createMediaRecoveryRpc } from "./media-recovery-rpc";
 
 const key=z.string().regex(/^[a-f0-9]{64}$/);
 const lease=z.object({token:z.string().uuid(),after:key.nullable()}).strict();
@@ -16,7 +16,7 @@ type Result={kind:"busy"|"admission_unconfirmed"} |
   {kind:"cooldown"|"distributed_busy";retryAfterMs:number} |
   {kind:"page"|"sweep_complete"|"paused"|"unavailable";attempted:number;succeeded:number;failed:number;cancelled:number;deferred:number};
 
-// Explicit invocation only. The DB owns the global cursor and cooldown. A
+// Explicit invocation only. The selected DB lane owns its cursor and cooldown. A
 // process crash, unknown acquire or unknown completion is NOT permission to
 // take over. No token is returned in reports, and no new work is submitted.
 export function createDistributedMediaRecoveryController(ports:BatchPorts,admission:AdmissionPorts) {
@@ -62,4 +62,16 @@ type Rpc=ReturnType<typeof createMediaRecoveryRpc>;
 export function createExternalVideoDistributedRecoveryController(ports:WorkerPorts & Readonly<{rpc:Rpc}>) {
   return createDistributedMediaRecoveryController({list:ports.rpc.list,recover:createExternalVideoRecoveryWorker(ports)},
     {acquire:ports.rpc.acquireAdmission,complete:ports.rpc.completeAdmission});
+}
+
+// Normal-path candidate: each instance is permanently bound to the account
+// of a trusted persisted event. No global admission/list RPCs are called.
+// No runtime registration, schedule or paid submission. Never run the legacy
+// global pilot alongside account lanes for the same jobs.
+export function createExternalVideoAccountRecoveryController(ports: Omit<WorkerPorts,"rpc"> & Readonly<{
+  rpcConfig:Parameters<typeof createAccountMediaRecoveryRpc>[0]; userId:string;
+}>) {
+  const rpc=createAccountMediaRecoveryRpc(ports.rpcConfig,ports.userId);
+  return createDistributedMediaRecoveryController({list:rpc.list,recover:createExternalVideoRecoveryWorker({...ports,rpc})},
+    {acquire:rpc.acquireAdmission,complete:rpc.completeAdmission});
 }

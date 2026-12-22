@@ -389,6 +389,8 @@ set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select extensions.is(public.begin_shopee_media_dispatch(current_setting('luminar.test.cap_a1'),current_setting('luminar.test.cap_a1_token')::uuid,'synthetic'),true,'synthetic intent');
 select extensions.is(public.bind_shopee_media_dispatch(current_setting('luminar.test.cap_a1'),2,current_setting('luminar.test.cap_a1_token')::uuid,'synthetic','capacity-result'),true,'synthetic receipt bound');
+select extensions.ok(exists(select 1 from public.list_shopee_media_account_recovery_jobs('f1000000-0000-4000-8000-000000000001',100,null) where job_key=current_setting('luminar.test.cap_a1')),'bound job listed in own account');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_account_recovery_jobs('f1000000-0000-4000-8000-000000000002',100,null) where job_key=current_setting('luminar.test.cap_a1')),'foreign job excluded from account page');
 reset role;
 update luminar_media_internal.jobs set claim_expires_at=clock_timestamp()-interval '1 second' where job_key=current_setting('luminar.test.cap_a1');
 set local role service_role;
@@ -402,6 +404,37 @@ select extensions.ok((public.claim_shopee_media_job(current_setting('luminar.tes
 reset role;
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:30','only verified settlement releases original reservation');
 select extensions.ok((select count(*)=2 from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')),'capacity occupancy derives from durable states');
+
+
+-- Account recovery lanes: private provisioning, separate token/cursor/cooldown.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.account_recovery_admission'::regclass)
+ and not has_table_privilege('service_role','luminar_media_internal.account_recovery_admission','UPDATE')
+ and not has_function_privilege('authenticated','public.acquire_shopee_media_account_recovery_admission(uuid)','EXECUTE')
+ and not has_function_privilege('authenticated','public.get_shopee_media_account_recovery_snapshot(uuid,text)','EXECUTE')
+ and not has_function_privilege('anon','public.list_shopee_media_account_recovery_jobs(uuid,integer,text)','EXECUTE'),'account recovery is private');
+insert into luminar_media_internal.account_recovery_admission(user_id) values
+ ('f1000000-0000-4000-8000-000000000001'),('f1000000-0000-4000-8000-000000000002');
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'account recovery disabled by default');
+reset role;
+update luminar_media_internal.account_recovery_admission set enabled=true;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.account_a_token',public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001')->>'token',true);
+select extensions.ok(current_setting('luminar.test.account_a_token')::uuid is not null,'account A acquires');
+select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'same account cannot acquire twice');
+select set_config('luminar.test.account_b_token',public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002')->>'token',true);
+select extensions.ok(current_setting('luminar.test.account_b_token')::uuid is not null,'account B acquires independently despite held A and global pilot token');
+select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.account_a_token')::uuid,'sweep',null),false,'cross-account token cannot complete');
+select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.account_a_token')::uuid,'page',repeat('a',64)),true,'A advances only its cursor');
+select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.account_b_token')::uuid,'unavailable',null),true,'B keeps its cursor on unavailable');
+select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'A cooldown durable');
+select extensions.is(public.get_shopee_media_account_recovery_snapshot('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.cap_a1'))->>'kind','terminal','own settled snapshot visible');
+select extensions.ok(public.get_shopee_media_account_recovery_snapshot('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.cap_a1')) is null,'foreign snapshot hidden');
+reset role;
+select extensions.ok((select after_key=repeat('a',64) and failures=0 and token is null from luminar_media_internal.account_recovery_admission where user_id='f1000000-0000-4000-8000-000000000001'),'A cursor persisted');
+select extensions.ok((select after_key is null and failures=1 and token is null and next_eligible_at>clock_timestamp() from luminar_media_internal.account_recovery_admission where user_id='f1000000-0000-4000-8000-000000000002'),'B failure independent');
 
 select * from extensions.finish();
 rollback;

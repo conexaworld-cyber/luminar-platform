@@ -435,3 +435,25 @@ assert.equal(read("select count(*)||':'||count(distinct user_id) from luminar_me
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 console.log("Synthetic burst: 500 independent accounts with 500 simultaneous outstanding claims; no global gate, no provider calls, no debits.");
+
+// Each of these same 500 accounts has an independent durable recovery lane.
+// Acquire them through ten simultaneous DB connections; no provider or debits.
+fixture("insert into luminar_media_internal.account_recovery_admission(user_id,enabled) select user_id,true from luminar_media_internal.jobs where request_key='burst-fixture'");
+const recoveryUsers=read("select user_id from luminar_media_internal.jobs where request_key='burst-fixture' order by user_id").split("\n");
+assert.equal(recoveryUsers.length,500);
+const recoveryGroups=Array.from({length:10},(_,i)=>recoveryUsers.slice(i*50,(i+1)*50));
+const recoveryResults=await Promise.all(recoveryGroups.map((group,i)=>call(
+  `select count(public.acquire_shopee_media_account_recovery_admission(u)) from unnest(array[${group.map(u=>"'"+uuid(u)+"'").join(",")}]::uuid[]) as x(u)`,
+  "luminar-recovery-500-"+i
+)));
+assert.ok(recoveryResults.every(r=>r.ok&&r.value==="50"),"all recovery lanes must acquire");
+assert.equal(read("select count(*)||':'||count(distinct token) from luminar_media_internal.account_recovery_admission where token is not null"),"500:500");
+const ra=recoveryUsers[0],rb=recoveryUsers[1];
+const raToken=uuid(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${ra}'`));
+const rbToken=uuid(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${rb}'`));
+const accountComplete=(u,t)=>`select public.complete_shopee_media_account_recovery_admission('${u}','${t}','sweep',null)`;
+assert.deepEqual(await call(accountComplete(rb,raToken),"luminar-recovery-cross-account"),{ok:true,value:"f"});
+assert.deepEqual(await call(accountComplete(rb,rbToken),"luminar-recovery-b-complete"),{ok:true,value:"t"});
+assert.equal(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${ra}'`),raToken);
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Account recovery burst: 500 distinct durable tokens, B completes while A remains held, cross-account token rejected; no provider calls or debit.");

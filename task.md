@@ -1,5 +1,13 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+### 2026-12-22 — Estúdio: recuperação isolada por conta (PR #23)
+
+- Base validada `8dcbdd964433bbb5cb6c8e8f52252ab0c6a1c757`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51052783795), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51052783891), [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51052783812); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7950259948). 500 claims ativos de contas distintas comprovados no DB descartável.
+- Proposta rollback-only: lane privada por UUID de Auth, habilitação explícita pelo owner (desligada por padrão), token opaco durável, cursor e cooldown independentes. Sem singleton no caminho novo; sem takeover automático se resposta perdida. RPCs service-only com RLS, ACL e filtros de conta nas páginas e snapshots; a worker composition usa a conta do evento/job persistido, não dados do browser. Liquidação preserva CAS, verificações de prova e reserva original. Legado global continua dormente; não executar ambos para os mesmos jobs.
+- Testes novos: isolamento de listagem/snapshot, rejeição de token cruzado, cooldown e cursor separados, 500 lanes duráveis em 10 conexões do DB descartável e 500 ticks mockados com um usuário suspenso enquanto os 499 restantes terminam. Não representam 500 inferências ou SLA. Nenhuma API paga, GPU, migração remota, deploy ou merge. Gates desse incremento pendentes.
+- Próximo: provisão e recuperação de incidente por conta com trilha auditável, dispatcher por evento/job confiável, controle de ativação mutuamente exclusivo do legado, agendamento e entrega privada, testes de carga e capacidade de provedores antes de produção.
+
+
 ### 2026-12-22 — Estúdio: independência entre contas (decisão explícita do usuário, PR #23)
 
 - Base validada `8e7ffa2c110169c0cddc61da1cf56c0e03110f35`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51050337140), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51050337601) 616 pgTAP, [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51050337101); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7949847338). O usuário rejeitou explicitamente o limite global de 8 e a espera entre contas. Esta decisão substitui o piloto anterior: nenhuma fila global de capacidade, nenhum limite de workspace que bloqueie contas distintas.
