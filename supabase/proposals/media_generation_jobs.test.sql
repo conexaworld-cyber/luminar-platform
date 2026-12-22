@@ -545,8 +545,8 @@ reset role;
 select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'fixture closes mode');
 -- Private library: authenticating as a workspace member never reveals another account's asset.
 select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE')
- and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer)','EXECUTE')
- and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer)','EXECUTE')
+ and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer,text)','EXECUTE')
+ and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer,text)','EXECUTE')
  and not has_function_privilege('service_role','public.get_shopee_media_library_asset(uuid,uuid)','EXECUTE'),'library surface narrowly granted');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
@@ -554,6 +554,10 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-
 select extensions.is(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001')->>'assetId','fa200000-0000-4000-8000-000000000001','own captured artifact accessible');
 select extensions.ok(not (public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') ?| array['objectPath','claimToken','provider','requestId','signedUrl']),'descriptor excludes secrets and paths');
 select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'own settled artifact listed');
+select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'imagens') where "assetId"='fa200000-0000-4000-8000-000000000001'),'image filter includes own captured PNG');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'videos') where mime<>'video/mp4'),'video filter excludes images before limit');
+select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,1,'other')$q$,'22023',null,'invalid format filter rejected');
+select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,1,null)$q$,'22023',null,'null format filter rejected');
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000002','fa200000-0000-4000-8000-000000000001') is null,'workspace spoof denied');
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,51)$q$,'22023',null,'library page bounded');
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',now(),null,1)$q$,'22023',null,'partial cursor rejected');
@@ -564,6 +568,7 @@ select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002'
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'same workspace other member cannot read A asset');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace other member cannot list A asset');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'imagens') where "assetId"='fa200000-0000-4000-8000-000000000001'),'filtered history cannot expose another member asset');
 reset role;
 update auth.sessions set not_after=now()-interval '1 second' where id='f3000000-0000-4000-8000-000000000001';
 set local role authenticated;
