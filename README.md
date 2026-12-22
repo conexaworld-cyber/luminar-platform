@@ -1,5 +1,11 @@
 # Luminar Platform
 
+### 2026-12-21 — Sprint de Retomada 01: Auth/Storage privado (PR #23)
+
+- Base `319222161f64e425db48031325d2c371380bb6da`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50927346013) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50927346017) aprovados; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50927346011) falhou. O log anterior confirma 534 assertions pgTAP aprovadas e falha na preparação Auth do titular de mídia.
+- Fixture passa a criar titular via API Auth local e obter duas sessões reais independentes antes da corrida. O teste de Storage verifica a identidade do titular e de terceiro via Auth antes das negativas de leitura, assinatura e sobrescrita. Não altera RLS, migrations, dependências, produto ou créditos; mensagens de falha indicam HTTP sem credenciais. Stack descartável apenas.
+- Validação do novo head pendente: [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/workflows/database-tests.yml?query=branch%3Aintegration%2Fshopee-workspaces), [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/workflows/quality.yml?query=branch%3Aintegration%2Fshopee-workspaces) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/workflows/opendesign-cli.yml?query=branch%3Aintegration%2Fshopee-workspaces). Não avançar para Garimpo até aprovar. Sem merge, migração hospedada ou deploy de produção.
+
 ### 2026-12-21 — Garimpo: recuperação de paginação oficial (PR #23)
 
 - Base `38c6775613451c9dbb45df4dd6b55143afd0d38c`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50926447137) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50926447089) aprovados. Preview READY; busca Smart TV AOC 43: 10 ofertas oficiais, fallback de ordenação/limite. [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50926447155) falhou no teste de Storage privado de mídia (criação da conta local, linha 139); sem alteração do banco nesta etapa.

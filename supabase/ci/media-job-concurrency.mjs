@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 
 assert.equal(process.env.GITHUB_ACTIONS,"true");
@@ -19,14 +19,38 @@ function fixture(sql){
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
 fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\ncommit;");
 
-const user="ca100000-0000-4000-8000-000000000001";
+// Create the owner through local Auth, not by hand in auth.users.
+const value=key=>env.split("\n").find(line=>line.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
+const adminKey=value("SECRET_KEY") || value("SERVICE_ROLE_KEY");
+const anonKey=value("ANON_KEY") || value("PUBLISHABLE_KEY");
+assert.ok(adminKey && anonKey,"local Auth keys required");
+const adminHeaders={apikey:adminKey,...(!adminKey.startsWith("sb_secret_")?{Authorization:"Bearer "+adminKey}:{})};
+async function authRequest(path,headers,body){
+  const response=await fetch(api+path,{method:"POST",redirect:"error",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  assert.ok(response.ok,"Local Auth "+path+" HTTP "+response.status);
+  return response.json();
+}
+const credentials={email:"media-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
+const owner=await authRequest("/auth/v1/admin/users",adminHeaders,{...credentials,email_confirm:true});
+function uuid(id){
+  assert.ok(typeof id==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id),"invalid fixture UUID");
+  return id;
+}
+const user=uuid(owner.id);
+async function signIn(){
+  const session=await authRequest("/auth/v1/token?grant_type=password",{apikey:anonKey},credentials);
+  assert.ok(session.access_token && session.user.id===user && session.user.email_confirmed_at,"confirmed owner session required");
+  // Decode only to locate the real session row in this isolated DB; not authorization.
+  const claims=JSON.parse(Buffer.from(session.access_token.split(".")[1],"base64url").toString("utf8"));
+  const id=uuid(claims.session_id);
+  assert.equal(fixture(`select count(*) from auth.sessions where id='${id}' and user_id='${user}'`),"1");
+  return {id,token:session.access_token};
+}
+const first=await signIn(),second=await signIn();
+const sessionA=first.id,sessionB=second.id;
+assert.notEqual(sessionA,sessionB,"two independent Auth sessions required");
 const workspace="ca200000-0000-4000-8000-000000000001";
-const sessionA="ca300000-0000-4000-8000-000000000001";
-const sessionB="ca300000-0000-4000-8000-000000000002";
 fixture(`
-insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
-values ('${user}','authenticated','authenticated','media-concurrency@example.invalid','',now(),'{}','{}',now(),now(),false,false);
-insert into auth.sessions(id,user_id,created_at,updated_at) values ('${sessionA}','${user}',now(),now()),('${sessionB}','${user}',now(),now());
 insert into public.workspaces(id,created_by,name) values ('${workspace}','${user}','Media concurrency');
 insert into public.workspace_members(workspace_id,user_id,role,status) values ('${workspace}','${user}','owner','active');
 insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_code) values ('${workspace}','affiliate','active','test-plan');
@@ -152,7 +176,7 @@ assert.deepEqual(bind,{ok:true,value:"t"});
 // Keep all credentials local to the child test; no production parameters.
 fixture("notify pgrst, 'reload schema'");
 execFileSync("npm",["test","--","tests/unit/media-private-storage.test.ts"],{
-  env:{...process.env,LUMINAR_STORAGE_CI:"yes",LUMINAR_STORAGE_JOB:key,LUMINAR_STORAGE_CLAIM:payload.claimToken},
+  env:{...process.env,LUMINAR_STORAGE_CI:"yes",LUMINAR_STORAGE_JOB:key,LUMINAR_STORAGE_CLAIM:payload.claimToken,LUMINAR_STORAGE_OWNER_TOKEN:first.token},
   stdio:"inherit",timeout:90000
 });
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${key}'`),"capture_pending");

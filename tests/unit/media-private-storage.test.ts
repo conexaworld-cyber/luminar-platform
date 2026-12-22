@@ -133,18 +133,32 @@ describe.skipIf(process.env.LUMINAR_STORAGE_CI !== "yes")("disposable Supabase S
     const duplicate=await fetch(base+"/storage/v1/object/"+object,{method:"POST",redirect:"error",headers:{...credentialHeaders,"Content-Type":"image/png","x-upsert":"false"},body:new Uint8Array([1,2,3])});
     expect(duplicate.ok).toBe(false);
     expect(await storage.readPrivate(c,manifest.outputId,1024)).toMatchObject({bytes});
-    async function account(owner:boolean) {
-      const credentials={email:"media-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
-      const created=await api("/auth/v1/admin/users"+(owner?"/"+c.userId:""),owner?"PUT":"POST",{...credentials,email_confirm:true});
-      expect(created.ok).toBe(true);
-      const session=await api("/auth/v1/token?grant_type=password","POST",credentials,{apikey:anon});
-      expect(session.ok).toBe(true);
-      const user=await session.json();
-      expect(!!user.access_token).toBe(true);
-      if(owner) expect(user.user.id).toBe(c.userId);
-      return {apikey:anon,Authorization:"Bearer "+user.access_token};
+    // The owner was created and signed in before the concurrency fixture.
+    // Validate both actual identities before asserting Storage denials.
+    const ownerToken=process.env.LUMINAR_STORAGE_OWNER_TOKEN;
+    expect(typeof ownerToken==="string" && ownerToken.length>0,"missing owner session").toBe(true);
+    const owner={apikey:anon,Authorization:"Bearer "+ownerToken};
+    async function assertIdentity(headers: Record<string,string>, expectedId: string) {
+      const response=await api("/auth/v1/user","GET",undefined,headers);
+      expect(response.ok,"verify fixture identity HTTP "+response.status).toBe(true);
+      const identity=await response.json();
+      expect(identity.id).toBe(expectedId);
+      expect(Boolean(identity.email_confirmed_at)).toBe(true);
     }
-    const owner=await account(true), other=await account(false);
+    await assertIdentity(owner,c.userId);
+    const credentials={email:"media-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
+    const created=await api("/auth/v1/admin/users","POST",{...credentials,email_confirm:true});
+    expect(created.ok,"create other account HTTP "+created.status).toBe(true);
+    const otherIdentity=await created.json();
+    expect(otherIdentity.id).toMatch(/^[a-f0-9-]{36}$/);
+    expect(otherIdentity.id).not.toBe(c.userId);
+    const session=await api("/auth/v1/token?grant_type=password","POST",credentials,{apikey:anon});
+    expect(session.ok,"sign in other account HTTP "+session.status).toBe(true);
+    const otherSession=await session.json();
+    expect(Boolean(otherSession.access_token)).toBe(true);
+    expect(otherSession.user.id).toBe(otherIdentity.id);
+    const other={apikey:anon,Authorization:"Bearer "+otherSession.access_token};
+    await assertIdentity(other,otherIdentity.id);
     const accessHeaders: Array<Record<string,string>> = [{apikey:anon},owner,other];
     for (const headers of accessHeaders) {
       const denied=await api("/storage/v1/object/authenticated/"+object,"GET",undefined,headers);
