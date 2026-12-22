@@ -1,5 +1,9 @@
 # Avaliação de motores de mídia — candidatos, não integrados
 
+## Decisão atual — 21/12/2026
+
+A estratégia de vídeo aprovada migra para APIs cloud: [Grok Imagine Video 1.5 Lite](https://docs.x.ai/developers/models/grok-imagine-video-1-5-lite) por padrão e [MiniMax H3 Max via fal](https://fal.ai/models/minimax/h3-max/text-to-video/api) como opção explícita. 8s, 9:16, 480p, sem áudio no piloto texto→vídeo. A duração solicitada não garante a duração entregue; validar bytes antes de captura. Sem fallback automático, sem GPU própria, sem credenciais ou chamadas pagas nesta fase. ComfyUI permanece pesquisa. Evidência de idempotência/lookup, qualidade, moderação, custos, capacidade e privacidade ainda necessária. O restante é histórico da avaliação local.
+
 Data: 21/12/2026. Objetivo: reduzir dependência de APIs pagas e manter Luminar como SaaS independente. Não contratar GPU ou serviços, importar código, modelos ou configurar credenciais nesta etapa.
 
 | Projeto | Papel | Licença/risco | Decisão |

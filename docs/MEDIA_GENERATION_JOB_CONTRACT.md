@@ -1,5 +1,9 @@
 # Contrato interno de jobs de mídia — Shopee Afiliado
 
+## Decisão atual — 21/12/2026
+
+Grok Lite padrão econômico, MiniMax H3 Max via fal variante alternativa explicitamente escolhida. Contrato piloto: texto→vídeo, 8s, 9:16, 480p, sem áudio. A camada dormente `media-external-video.ts` exige claim de DB e intenção única antes do submit injetado; falha ou resposta incerta nunca dispara reenvio, fallback ou estorno. Status via GET de origem fixa não é comprovante. Não há POST HTTP real, gate comercial, preço novo, upload, liberação de saída ou worker ligado. Antes de ativação: idempotência/lookup ou reconciliação auditada, validação de custo, download privado e decoder/moderação. Abaixo, histórico do contrato; referências à variante não escolhida ficam superadas por esta decisão.
+
 ### 2026-12-21 — Estúdio: piloto próprio ComfyUI (PR #23)
 
 - Base validada `79aad74ad5c034f0706a80e8d34f2ada251655c9`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182843) 541 unitários, 9/9 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182878) 548 pgTAP, 11 Storage, 13 recuperação; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182840); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7932886382).

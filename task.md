@@ -1,5 +1,12 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+### 2026-12-21 — Estúdio: APIs de vídeo em nuvem (PR #23)
+
+- Decisão aprovada: não depender da GPU/computador do fundador. Grok Imagine Video 1.5 Lite é o padrão econômico, MiniMax H3 Max via fal é alternativa selecionada (nunca fallback automático). Saída final obrigatória: 8s, 9:16. Piloto de texto→vídeo a 480p, sem áudio; qualidade superior e imagem→vídeo ficam para incremento separado, com precificação e validação de ativos. ComfyUI fica preservado como pesquisa futura.
+- Base validada `434284a81dc3d6e31454096cc9deafb5d979bf54`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50944963057) 552 unitários, 9 decoder e 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50944963062) 548 pgTAP, 11 Storage, 13 recuperação; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50944963128). Gates deste novo incremento pendentes até execução no novo SHA.
+- `media-external-video.ts`: contrato de requisição fixo por variante, claim estrito, intenção durável anterior ao envio, apenas uma tentativa, bind da identidade do provedor. Transporte POST apenas injetado (testes sintéticos), sem implementação HTTP paga nem ligação com rota/worker; consulta GET autenticada com origem fixa, limite de bytes, deadline e sem redirects. Resposta de status não prova sucesso/falha e não expõe URL. Sem alterações de preço, créditos, banco, Garimpo ou UI.
+- Próximo: comprovar idempotência/consulta por chave de job (ou alternativa auditada de reconciliação), credenciais server-only e orçamento, download privado com allowlist/limites, decoder de 8s/9:16, moderação e benchmark real autorizado. Medir custo efetivo, taxa de falha, latência, limites e throughput antes de ativar o worker. Nenhuma chamada paga, merge, deploy ou alteração remota de DB.
+
 ### 2026-12-21 — Estúdio: piloto próprio ComfyUI (PR #23)
 
 - Base validada `79aad74ad5c034f0706a80e8d34f2ada251655c9`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182843) 541 unitários, 9/9 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182878) 548 pgTAP, 11 Storage, 13 recuperação; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50943182840); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7932886382).

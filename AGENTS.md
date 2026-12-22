@@ -46,7 +46,7 @@ Only Shopee Affiliate image and video generation may consume credits. All Seller
 
 ## Studio media contract
 
-The user confirmed the video contract: exactly 8 seconds of output in vertical 9:16. Do not change to 10 seconds or publish provider guarantees before a real benchmark. Local pilot: ComfyUI with FLUX.1 Schnell and Wan2.2 TI2V 5B as evaluation candidates. Preserve existing external variants; no automatic paid fallback. No model downloads, GPU rental, inference with user data, merge or production release without the relevant authorization and prerequisites.
+The user confirmed the video contract: exactly 8 seconds of output in vertical 9:16. Do not change to 10 seconds or publish provider guarantees before a real benchmark. Approved cloud path: Grok Imagine Video 1.5 Lite (economy default) and explicitly selected MiniMax H3 Max via fal. Start with 480p text-to-video only; no automatic paid fallback. ComfyUI with FLUX.1 Schnell and Wan2.2 TI2V 5B remains future research, not a dependency on the founder's PC. No paid POST until provider-side idempotency/lookup or audited reconciliation, cost approval, private artifact verification and release gates. No model downloads, GPU rental, inference with user data, merge or production release without the relevant authorization and prerequisites.
 
 ## Engineering guardrails
 
