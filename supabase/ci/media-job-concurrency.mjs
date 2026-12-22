@@ -696,3 +696,54 @@ assert.equal(read("select count(*) from luminar_media_delivery.account_slots a j
 assert.equal(read("select count(*) from luminar_media_delivery.account_slots a join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and a.token_a is not null and a.token_b is not null"),"2");
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 console.log("Delivery slots: 500 independent service admissions; B admitted while A held, one of two A contenders admitted, stale/foreign release denied, 498 unchanged; no credit mutation.");
+
+ // Admin recovery is serialized on A only; two incident replays converge.
+const pauseDelivery=(u,r,v)=>`select luminar_media_delivery.set_account_pause('${u}',${r},${v})`;
+assert.deepEqual(await call(pauseDelivery(slotA.actor,0,true),"luminar-recovery-pause",true),{ok:true,value:"t"});
+const healthy=read(`select token_b from luminar_media_delivery.account_slots where user_id='${slotA.actor}'`);
+const deliveryStopped=read("select clock_timestamp()");
+assert.match(deliveryStopped,/^[0-9.: +\-]+$/);
+const deliveryIncident=randomUUID(), deliveryHash=createHash("sha256").update(replacement).digest("hex");
+const recoverySql=`select luminar_media_delivery.recover_orphaned_slot('${slotA.actor}',1,'${deliveryIncident}','${deliveryHash}','${"a".repeat(64)}','worker_terminated','${deliveryStopped}')`;
+const deliveryHolder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
+let deliveryOutput="",deliveryPending=[];
+deliveryHolder.stdout.on("data",chunk=>{deliveryOutput+=chunk;});
+deliveryHolder.stderr.resume();
+deliveryHolder.stdin.on("error",()=>{});
+const deliveryEnded=new Promise((resolve,reject)=>{
+  deliveryHolder.on("error",reject);
+  deliveryHolder.on("exit",code=>code===0?resolve():reject(new Error("Recovery holder failed")));
+});
+deliveryEnded.catch(()=>{});
+try{
+  deliveryHolder.stdin.write(`begin; select 1 from luminar_media_delivery.account_slots where user_id='${slotA.actor}' for update;\n\\echo recovery-ready\n`);
+  for(let i=0;i<100&&!deliveryOutput.includes("recovery-ready");i++)await sleep(100);
+  assert.ok(deliveryOutput.includes("recovery-ready"));
+  deliveryPending=[call(recoverySql,"luminar-delivery-recovery-a1",true),call(recoverySql,"luminar-delivery-recovery-a2",true)];
+  for(const promise of deliveryPending)promise.catch(()=>{});
+  let waiting=false;
+  for(let i=0;i<100;i++){
+    if(read("select count(*) from pg_stat_activity where application_name in ('luminar-delivery-recovery-a1','luminar-delivery-recovery-a2') and wait_event_type='Lock'")==="2"){waiting=true;break;}
+    await sleep(100);
+  }
+  assert.ok(waiting);
+  assert.deepEqual(await call(releaseSlot(slotB.actor,sb2),"luminar-delivery-recovery-b"),{ok:true,value:"t"});
+  assert.deepEqual(await call(acquireSlot(slotB.actor,randomUUID()),"luminar-delivery-recovery-b2"),{ok:true,value:"t"});
+  deliveryHolder.stdin.end("commit;\n");
+  await deliveryEnded;
+  const results=await Promise.all(deliveryPending);
+  assert.ok(results.every(r=>r.ok));
+  assert.deepEqual(results.map(r=>r.value).sort(),["already_recovered","recovered"]);
+}finally{
+  if(!deliveryHolder.stdin.destroyed&&!deliveryHolder.stdin.writableEnded)deliveryHolder.stdin.end("rollback;\n");
+  await deliveryEnded.catch(()=>{});
+  await Promise.allSettled(deliveryPending);
+}
+assert.equal(read(`select (paused and token_a is null and token_b='${healthy}') from luminar_media_delivery.account_slots where user_id='${slotA.actor}'`),"t");
+assert.equal(read(`select count(*) from luminar_media_delivery.recovery_incidents where incident_id='${deliveryIncident}'`),"1");
+assert.deepEqual(await call(pauseDelivery(slotA.actor,1,false),"luminar-recovery-resume",true),{ok:true,value:"t"});
+assert.deepEqual(await call(acquireSlot(slotA.actor,replacement),"luminar-recovery-old"),{ok:true,value:"f"});
+assert.deepEqual(await call(acquireSlot(slotA.actor,randomUUID()),"luminar-recovery-new"),{ok:true,value:"t"});
+assert.equal(read("select count(*) from luminar_media_delivery.account_slots a join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and a.token_a is not null and a.token_b is null and not a.paused"),"498");
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Delivery recovery: one account paused, duplicate incident converged, B completed while A was locked, 498 other rows unaffected, no credit mutation.");

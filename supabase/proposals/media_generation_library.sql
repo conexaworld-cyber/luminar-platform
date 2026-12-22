@@ -160,6 +160,8 @@ revoke all on schema luminar_media_delivery from public,anon,authenticated,servi
 grant usage on schema luminar_media_delivery to service_role;
 create table luminar_media_delivery.account_slots (
   user_id uuid primary key references auth.users(id) on delete cascade,
+  paused boolean not null default false,
+  pause_revision bigint not null default 0 check (pause_revision>=0),
   token_a uuid, acquired_a timestamptz,
   token_b uuid, acquired_b timestamptz,
   check ((token_a is null)=(acquired_a is null)),
@@ -168,6 +170,39 @@ create table luminar_media_delivery.account_slots (
 );
 alter table luminar_media_delivery.account_slots enable row level security;
 revoke all on table luminar_media_delivery.account_slots from public,anon,authenticated,service_role;
+
+-- Owner-only append-only recovery evidence, never raw tokens.
+create table luminar_media_delivery.pause_events (
+  user_id uuid not null, revision bigint not null check (revision>0),
+  paused boolean not null, recorded_at timestamptz not null, database_actor name not null,
+  primary key(user_id,revision)
+);
+create table luminar_media_delivery.recovery_incidents (
+  incident_id uuid primary key, user_id uuid not null,
+  pause_revision bigint not null check (pause_revision>0),
+  slot_sha256 text not null check (slot_sha256 ~ '^[a-f0-9]{64}$'),
+  evidence_sha256 text not null check (evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  reason text not null check (reason in ('worker_terminated','lost_response_worker_terminated')),
+  slot_label text not null check (slot_label in ('a','b')),
+  acquired_at timestamptz not null, stopped_at timestamptz not null,
+  recorded_at timestamptz not null, database_actor name not null,
+  unique(user_id,slot_sha256),
+  foreign key(user_id,pause_revision) references luminar_media_delivery.pause_events(user_id,revision),
+  check (acquired_at<=stopped_at and stopped_at<=recorded_at)
+);
+alter table luminar_media_delivery.pause_events enable row level security;
+alter table luminar_media_delivery.recovery_incidents enable row level security;
+revoke all on table luminar_media_delivery.pause_events,luminar_media_delivery.recovery_incidents from public,anon,authenticated,service_role;
+create function luminar_media_delivery.reject_audit_mutation()
+returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  raise exception using errcode='55000',message='Delivery audit is append-only';
+end; $$;
+revoke all on function luminar_media_delivery.reject_audit_mutation() from public,anon,authenticated,service_role;
+create trigger delivery_pause_append_only before update or delete or truncate on luminar_media_delivery.pause_events
+  for each statement execute function luminar_media_delivery.reject_audit_mutation();
+create trigger delivery_incident_append_only before update or delete or truncate on luminar_media_delivery.recovery_incidents
+  for each statement execute function luminar_media_delivery.reject_audit_mutation();
 
 -- One short row lock for the account. No cross-account semaphore, no TTL
 -- takeover: an old process may still have buffered bytes or an active stream.
@@ -179,7 +214,9 @@ begin
   if p_user is null or p_token is null then raise exception using errcode='22023',message='Invalid delivery slot'; end if;
   insert into luminar_media_delivery.account_slots(user_id) values(p_user) on conflict(user_id) do nothing;
   select * into strict lane from luminar_media_delivery.account_slots where user_id=p_user for update;
-  if p_token=lane.token_a or p_token=lane.token_b then return false; end if;
+  if lane.paused or p_token=lane.token_a or p_token=lane.token_b then return false; end if;
+  if exists(select 1 from luminar_media_delivery.recovery_incidents i where i.user_id=p_user
+     and i.slot_sha256=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_token::text,'UTF8')),'hex')) then return false; end if;
   if lane.token_a is null then
     update luminar_media_delivery.account_slots set token_a=p_token,acquired_a=pg_catalog.clock_timestamp() where user_id=p_user;
     return true;
@@ -193,7 +230,7 @@ revoke all on function luminar_media_delivery.acquire_slot(uuid,uuid) from publi
 grant execute on function luminar_media_delivery.acquire_slot(uuid,uuid) to service_role;
 
 -- Exact account+token CAS. Stale release cannot clear a replacement slot.
--- No automatic expiration, administrative takeover or credit mutation.
+-- No automatic expiration or credit mutation.
 create function luminar_media_delivery.release_slot(p_user uuid,p_token uuid)
 returns boolean language plpgsql volatile security definer set search_path='' as $$
 declare lane luminar_media_delivery.account_slots%rowtype;
@@ -221,3 +258,79 @@ create function public.release_shopee_media_delivery_slot(p_user uuid,p_token uu
 returns boolean language sql volatile security invoker set search_path='' as $$ select luminar_media_delivery.release_slot($1,$2); $$;
 revoke all on function public.release_shopee_media_delivery_slot(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.release_shopee_media_delivery_slot(uuid,uuid) to service_role;
+
+-- Direct database administration only. Never expose these functions through
+-- a public wrapper or service role. Each transition is a revision CAS and
+-- an immutable audit event, with no lock on any other account.
+create function luminar_media_delivery.set_account_pause(p_user uuid,p_expected_revision bigint,p_paused boolean)
+returns boolean language plpgsql volatile security invoker set search_path='' as $$
+declare next_revision bigint;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception using errcode='42501',message='Database administration required'; end if;
+  if pg_catalog.current_setting('transaction_isolation')<>'read committed' then
+    raise exception using errcode='25001',message='Delivery administration requires READ COMMITTED'; end if;
+  if p_user is null or p_expected_revision is null or p_expected_revision<0 or p_paused is null then
+    raise exception using errcode='22023',message='Invalid delivery pause'; end if;
+  update luminar_media_delivery.account_slots set paused=p_paused,pause_revision=pause_revision+1
+    where user_id=p_user and pause_revision=p_expected_revision and paused is distinct from p_paused
+    returning pause_revision into next_revision;
+  if not found then return false; end if;
+  insert into luminar_media_delivery.pause_events(user_id,revision,paused,recorded_at,database_actor)
+    values(p_user,next_revision,p_paused,pg_catalog.clock_timestamp(),current_user);
+  return true;
+end; $$;
+revoke all on function luminar_media_delivery.set_account_pause(uuid,bigint,boolean) from public,anon,authenticated,service_role;
+
+-- Operator attestation is NOT proof of termination. The runbook must verify
+-- the exact worker/stream and any pending I/O before recovering or resuming.
+-- A normal completion can win the same row lock. Recovery clears only the
+-- attested token, leaves the other slot untouched and keeps admission paused.
+create function luminar_media_delivery.recover_orphaned_slot(
+  p_user uuid,p_pause_revision bigint,p_incident uuid,p_slot_sha256 text,p_evidence_sha256 text,p_reason text,p_stopped_at timestamptz
+) returns text language plpgsql volatile security invoker set search_path='' as $$
+declare lane luminar_media_delivery.account_slots%rowtype;
+  previous luminar_media_delivery.recovery_incidents%rowtype;
+  matched_slot text; matched_acquired timestamptz; observed_at timestamptz;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception using errcode='42501',message='Database administration required'; end if;
+  if pg_catalog.current_setting('transaction_isolation')<>'read committed' then
+    raise exception using errcode='25001',message='Delivery administration requires READ COMMITTED'; end if;
+  if p_user is null or p_pause_revision is null or p_pause_revision<=0 or p_incident is null
+    or p_slot_sha256 is null or p_slot_sha256 !~ '^[a-f0-9]{64}$'
+    or p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$'
+    or p_reason is null or p_reason not in ('worker_terminated','lost_response_worker_terminated')
+    or p_stopped_at is null or not pg_catalog.isfinite(p_stopped_at) then
+    raise exception using errcode='22023',message='Invalid delivery recovery incident'; end if;
+  select * into lane from luminar_media_delivery.account_slots where user_id=p_user for update;
+  if not found then return 'stale'; end if;
+  select * into previous from luminar_media_delivery.recovery_incidents where incident_id=p_incident;
+  if found then
+    if previous.user_id=p_user and previous.pause_revision=p_pause_revision and previous.slot_sha256=p_slot_sha256
+      and previous.evidence_sha256=p_evidence_sha256 and previous.reason=p_reason and previous.stopped_at=p_stopped_at then
+      return 'already_recovered';
+    end if;
+    raise exception using errcode='22023',message='Delivery incident replay conflict';
+  end if;
+  if lane.token_a is not null and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(lane.token_a::text,'UTF8')),'hex')=p_slot_sha256 then
+    matched_slot:='a'; matched_acquired:=lane.acquired_a;
+  elsif lane.token_b is not null and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(lane.token_b::text,'UTF8')),'hex')=p_slot_sha256 then
+    matched_slot:='b'; matched_acquired:=lane.acquired_b;
+  else return 'stale'; end if;
+  if not lane.paused or lane.pause_revision<>p_pause_revision then
+    raise exception using errcode='55000',message='Pause matching delivery revision first'; end if;
+  observed_at:=pg_catalog.clock_timestamp();
+  if p_stopped_at<matched_acquired or p_stopped_at>observed_at then
+    raise exception using errcode='22023',message='Invalid delivery termination time'; end if;
+  insert into luminar_media_delivery.recovery_incidents(incident_id,user_id,pause_revision,slot_sha256,evidence_sha256,
+    reason,slot_label,acquired_at,stopped_at,recorded_at,database_actor)
+    values(p_incident,p_user,p_pause_revision,p_slot_sha256,p_evidence_sha256,p_reason,matched_slot,matched_acquired,p_stopped_at,observed_at,current_user);
+  if matched_slot='a' then
+    update luminar_media_delivery.account_slots set token_a=null,acquired_a=null where user_id=p_user;
+  else
+    update luminar_media_delivery.account_slots set token_b=null,acquired_b=null where user_id=p_user;
+  end if;
+  return 'recovered';
+end; $$;
+revoke all on function luminar_media_delivery.recover_orphaned_slot(uuid,bigint,uuid,text,text,text,timestamptz) from public,anon,authenticated,service_role;

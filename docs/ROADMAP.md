@@ -340,3 +340,8 @@ Nenhuma funcionalidade será considerada concluída sem testes e evidências. De
 - [x] Integrar em branch de teste as mudanças compartilhadas de hubs, catálogo, testes e documentação das PRs #20 e #22.
 - [ ] Reexecutar Quality e Database Tests e validar o preview combinado.
 - [ ] Após autorização expressa, promover o código validado para main e conferir a publicação na Vercel. Preservar as flags de Auth e Shopee até a validação real.
+
+
+### Recuperação de entrega privada — Sprint de Retomada
+
+Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.

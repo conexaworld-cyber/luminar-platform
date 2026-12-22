@@ -487,3 +487,8 @@ Não confundir os testes pgTAP atuais com E2E autenticado HTTP. pgTAP configura 
 - Não fazer merge, deploy, upgrade de plano ou alteração remota sem pedido explícito.
 
 
+
+
+### Recuperação de entrega privada — Sprint de Retomada
+
+Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.

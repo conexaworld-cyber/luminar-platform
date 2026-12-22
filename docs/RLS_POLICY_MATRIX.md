@@ -256,3 +256,8 @@ A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o
 ## Favoritos Garimpo — proposta isolada (não aplicada)
 
 `public.affiliate_favorites`: SELECT somente para o próprio `auth.uid()` com membership ativa e papel owner/admin/member, conta confirmada não anônima, aceite legal vigente e entitlement Affiliate ativo. Sem SELECT anon ou escrita direta para authenticated/service_role. RPC pública invoker `set_shopee_affiliate_favorite` chama função definer em schema interno não exposto, revalida identidade, locks e autorização, e só altera registros próprios. Limite por 20 slots únicos no banco. Sem uso de carteiras. Validação rollback-only; não representa uma tabela existente no ambiente hospedado.
+
+
+### Recuperação de entrega privada — Sprint de Retomada
+
+Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.

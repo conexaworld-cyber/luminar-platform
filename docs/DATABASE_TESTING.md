@@ -203,3 +203,8 @@ A proposta de favoritos Shopee permanece fora de `supabase/migrations`. A CI con
 ### Sessões simultâneas e interface dos favoritos
 
 Depois de pgTAP e do CRUD Seller via REST, `supabase/ci/seller-session.mjs` confirma a proposta ainda ausente, aplica o SQL apenas no contêiner local verificado e solicita reload do schema PostgREST. Usa duas contas sintéticas e duas sessões distintas da primeira; verifica concorrência do mesmo ID e 23 gravações simultâneas, limite, isolamento entre membros/workspaces, remoção e ausência de créditos. O mesmo navegador local autenticado testa listagem, reload e remoção. A stack é eliminada pela etapa final `supabase stop --no-backup`, inclusive em falhas. O gate de UI exige contexto CI descartável e loopback, jamais Vercel. Não usar esse script em ambientes hospedados.
+
+
+### Recuperação de entrega privada — Sprint de Retomada
+
+Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.

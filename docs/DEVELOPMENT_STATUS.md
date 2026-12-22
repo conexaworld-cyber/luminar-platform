@@ -604,3 +604,8 @@ Atualizado em 2026-12-18.
 - Nada foi aplicado ao Supabase live; Auth continua desabilitado; sem merge ou deploy.
 
 
+
+
+### Recuperação de entrega privada — Sprint de Retomada
+
+Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.
