@@ -17,7 +17,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
 
 // Create the owner through local Auth, not by hand in auth.users.
 const value=key=>env.split("\n").find(line=>line.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
@@ -259,3 +259,47 @@ assert.equal(read(`select reserved_credits::text||':'||balance_credits::text fro
 console.log("Media video pipeline: two synthetic provider outputs stored/captured once; short output held; wallet consistent.");
 
 // The workflow always discards the entire stack; no live tables, APIs or providers.
+
+// Independent worker connections contend for the global recovery cursor.
+// Only local fixtures alter the clock/gate; no forced takeover endpoint.
+fixture("update luminar_media_internal.recovery_admission set enabled=true");
+const acquire="select public.acquire_shopee_media_recovery_admission()";
+const slotRace=await barrierRace(acquire,acquire,"select 1 from luminar_media_internal.recovery_admission where singleton for update");
+assert.ok(slotRace.every(x=>x.ok));
+assert.equal(slotRace.filter(x=>x.value).length,1);
+const slot=JSON.parse(slotRace.find(x=>x.value).value);
+assert.equal(slot.after,null);
+uuid(slot.token);
+fixture("update luminar_media_internal.recovery_admission set acquired_at=clock_timestamp()-interval '2 days'");
+assert.deepEqual(await call(acquire,"luminar-recovery-no-takeover"),{ok:true,value:""});
+const complete=(token,outcome,after)=>`select public.complete_shopee_media_recovery_admission('${uuid(token)}','${outcome}',${after===null?"null":"'"+after+"'"})`;
+const cursor="a".repeat(64);
+assert.deepEqual(await call(complete(slot.token,"page",cursor),"luminar-recovery-complete"),{ok:true,value:"t"});
+assert.deepEqual(await call(acquire,"luminar-recovery-cooldown"),{ok:true,value:""});
+fixture("update luminar_media_internal.recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second'");
+const secondSlot=JSON.parse((await call(acquire,"luminar-recovery-next")).value);
+assert.equal(secondSlot.after,cursor);
+assert.notEqual(secondSlot.token,slot.token);
+assert.deepEqual(await call(complete(slot.token,"sweep",null),"luminar-recovery-stale"),{ok:true,value:"f"});
+assert.deepEqual(await call(complete(secondSlot.token,"sweep",null),"luminar-recovery-sweep"),{ok:true,value:"t"});
+assert.equal(read("select count(*) from luminar_media_internal.recovery_admission where token is null and after_key is null and failures=0"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Distributed recovery admission: two contended connections, one grant; durable cursor and cooldown; stale token rejected; wallet unchanged.");
+
+// Check real PostgREST signatures and privileges, not just direct SQL.
+fixture("update luminar_media_internal.recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second'; notify pgrst, 'reload schema';");
+async function admissionRpc(name,body,headers=adminHeaders){
+  return fetch(api+"/rest/v1/rpc/"+name,{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(10000)});
+}
+const denied=await admissionRpc("acquire_shopee_media_recovery_admission",{},{apikey:anonKey,Authorization:"Bearer "+first.token});
+assert.ok(!denied.ok,"authenticated workspace owner must not access worker admission");
+await denied.body?.cancel();
+const grantedRpc=await admissionRpc("acquire_shopee_media_recovery_admission",{});
+assert.ok(grantedRpc.ok,"local service acquire RPC HTTP "+grantedRpc.status);
+const restSlot=await grantedRpc.json();
+assert.equal(restSlot.after,null);
+const completeRpc=await admissionRpc("complete_shopee_media_recovery_admission",{p_token:uuid(restSlot.token),p_outcome:"sweep",p_after:null});
+assert.ok(completeRpc.ok,"local service complete RPC HTTP "+completeRpc.status);
+assert.equal(await completeRpc.json(),true);
+console.log("Distributed recovery admission: real local REST grant and completion; authenticated owner denied.");

@@ -229,5 +229,69 @@ reset role;
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','both no-output cases preserve balance and release credit hold');
 select extensions.is((select count(*)::integer from luminar_media_internal.outcomes),3,'one proof per claimed completed job');
 
+-- Global recovery admission is trusted-only, disabled and private.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.recovery_admission'::regclass)
+ and not has_table_privilege('service_role','luminar_media_internal.recovery_admission','SELECT')
+ and not has_table_privilege('service_role','luminar_media_internal.recovery_admission','UPDATE')
+ and not has_table_privilege('authenticated','luminar_media_internal.recovery_admission','SELECT'),'admission row private even for service role');
+select extensions.ok(not has_function_privilege('anon','public.acquire_shopee_media_recovery_admission()','EXECUTE')
+ and not has_function_privilege('authenticated','public.acquire_shopee_media_recovery_admission()','EXECUTE')
+ and not has_function_privilege('authenticated','public.complete_shopee_media_recovery_admission(uuid,text,text)','EXECUTE')
+ and has_function_privilege('service_role','public.acquire_shopee_media_recovery_admission()','EXECUTE'),'trusted admission RPC grants');
+set local role authenticated;
+select extensions.throws_ok($q$select public.acquire_shopee_media_recovery_admission()$q$,'42501',null,'browser cannot acquire');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.acquire_shopee_media_recovery_admission() is null,'disabled admission denies');
+reset role;
+update luminar_media_internal.recovery_admission set enabled=true;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.admission_token',public.acquire_shopee_media_recovery_admission()->>'token',true);
+select extensions.ok(current_setting('luminar.test.admission_token')::uuid is not null,'first worker admitted');
+select extensions.ok(public.acquire_shopee_media_recovery_admission() is null,'second worker excluded');
+select extensions.is(public.complete_shopee_media_recovery_admission('f9000000-0000-4000-8000-000000000001','sweep',null),false,'foreign token cannot release');
+select extensions.throws_ok($q$select public.complete_shopee_media_recovery_admission(current_setting('luminar.test.admission_token')::uuid,'page',null)$q$,'22023',null,'page must advance cursor');
+reset role;
+update luminar_media_internal.recovery_admission set acquired_at=clock_timestamp()-interval '2 days';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.acquire_shopee_media_recovery_admission() is null,'elapsed time never authorizes takeover');
+select extensions.is(public.complete_shopee_media_recovery_admission(current_setting('luminar.test.admission_token')::uuid,'page',repeat('a',64)),true,'exact token persists page cursor and releases');
+select extensions.ok(public.acquire_shopee_media_recovery_admission() is null,'global cooldown blocks acquisition');
+reset role;
+select extensions.ok((select token is null and after_key=repeat('a',64) and next_eligible_at>clock_timestamp() from luminar_media_internal.recovery_admission),'cursor and cooldown committed together');
+update luminar_media_internal.recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.admission_next',public.acquire_shopee_media_recovery_admission()::text,true);
+select extensions.is(current_setting('luminar.test.admission_next')::jsonb->>'after',repeat('a',64),'next worker resumes persisted cursor');
+select extensions.ok((current_setting('luminar.test.admission_next')::jsonb->>'token')<>current_setting('luminar.test.admission_token'),'fresh token fences earlier worker');
+select extensions.is(public.complete_shopee_media_recovery_admission(current_setting('luminar.test.admission_token')::uuid,'sweep',null),false,'stale worker cannot release current slot');
+select extensions.throws_ok($q$select public.complete_shopee_media_recovery_admission((current_setting('luminar.test.admission_next')::jsonb->>'token')::uuid,'page',repeat('a',64))$q$,'22023',null,'cursor cannot regress or repeat');
+select extensions.throws_ok($q$select public.complete_shopee_media_recovery_admission((current_setting('luminar.test.admission_next')::jsonb->>'token')::uuid,'unavailable',null)$q$,'22023',null,'unavailability cannot skip cursor');
+select extensions.is(public.complete_shopee_media_recovery_admission((current_setting('luminar.test.admission_next')::jsonb->>'token')::uuid,'unavailable',repeat('a',64)),true,'unknown page retains cursor with backoff');
+reset role;
+select extensions.ok((select failures=1 and after_key=repeat('a',64) and next_eligible_at>clock_timestamp()+interval '20 seconds' from luminar_media_internal.recovery_admission),'first failure backoff persisted');
+update luminar_media_internal.recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second',failures=5;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.admission_last',public.acquire_shopee_media_recovery_admission()->>'token',true);
+select extensions.is(public.complete_shopee_media_recovery_admission(current_setting('luminar.test.admission_last')::uuid,'unavailable',repeat('a',64)),true,'backoff saturates');
+reset role;
+select extensions.ok((select failures=5 and next_eligible_at<=clock_timestamp()+interval '300 seconds' and next_eligible_at>clock_timestamp()+interval '290 seconds' from luminar_media_internal.recovery_admission),'backoff capped at five minutes');
+update luminar_media_internal.recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.admission_end',public.acquire_shopee_media_recovery_admission()->>'token',true);
+reset role;
+update luminar_media_internal.recovery_admission set enabled=false;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.complete_shopee_media_recovery_admission(current_setting('luminar.test.admission_end')::uuid,'sweep',null),true,'owner can complete after gate closes');
+reset role;
+select extensions.ok((select token is null and after_key is null and failures=0 and not enabled and next_eligible_at>clock_timestamp()+interval '50 seconds' from luminar_media_internal.recovery_admission),'completed sweep resets cursor and failure count');
+
 select * from extensions.finish();
 rollback;

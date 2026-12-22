@@ -6,6 +6,8 @@ const key = z.string().regex(/^[a-f0-9]{64}$/);
 const page = z.array(z.object({job_key: key}).strict()).max(100);
 type Proof = Parameters<MediaRecoveryPorts["record"]>[0];
 type RecoveryRpc = Pick<MediaRecoveryPorts,"load"|"record"|"settle"> & {
+  acquireAdmission: () => Promise<unknown>;
+  completeAdmission: (token:string,outcome:"page"|"sweep"|"unavailable",after:string|null) => Promise<unknown>;
   list: (limit: number, after?: string | null) => Promise<string[]>;
 };
 
@@ -31,6 +33,10 @@ export function createMediaRecoveryRpc(config: {projectUrl: string; serviceCrede
     record: (proof: Proof) => rpc("record_verified_shopee_media_outcome",proof),
     settle: (jobKey,revision) => rpc("settle_shopee_media_job",{
       p_key:key.parse(jobKey),p_revision:z.number().int().min(2).max(4).parse(revision)
+    }),
+    acquireAdmission:()=>rpc("acquire_shopee_media_recovery_admission",{}),
+    completeAdmission:async(token,outcome,after)=>rpc("complete_shopee_media_recovery_admission",{
+      p_token:z.string().uuid().parse(token),p_outcome:z.enum(["page","sweep","unavailable"]).parse(outcome),p_after:key.nullable().parse(after)
     }),
     async list(limit,after=null) {
       const bounded=z.number().int().min(1).max(100).parse(limit);
