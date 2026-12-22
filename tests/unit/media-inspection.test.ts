@@ -27,7 +27,7 @@ describe.skipIf(!enabled)("real FFmpeg decoder and fail-closed policy",()=>{
   const fixture=(name:string,args:string[])=>{
     const path=join(dir,name);
     execFileSync("/usr/bin/ffmpeg",["-v","error","-nostdin",...args,path],{
-      timeout:20_000,stdio:"pipe",env:{PATH:"/usr/bin:/bin",LANG:"C"}
+      timeout:20_000,stdio:"pipe",env:{PATH:"/usr/bin:/bin",LANG:"C",NODE_ENV:"test"}
     });
     return new Uint8Array(readFileSync(path));
   };

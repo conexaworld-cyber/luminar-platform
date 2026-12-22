@@ -61,7 +61,7 @@ async function tool(binary: "ffprobe"|"ffmpeg", args: string[], cwd: string) {
     const result = await run("/usr/bin/prlimit", [
       "--as=1073741824","--cpu=15","--nofile=64","--fsize=0","--core=0","--",
       "/usr/bin/"+binary,...args
-    ], {cwd,env:{PATH:"/usr/bin:/bin",LANG:"C",LC_ALL:"C"},timeout:20_000,
+    ], {cwd,env:{PATH:"/usr/bin:/bin",LANG:"C",LC_ALL:"C",NODE_ENV:"production"},timeout:20_000,
       killSignal:"SIGKILL",maxBuffer:256*1024,encoding:"utf8",windowsHide:true});
     if (result.stderr.trim()) throw rejected();
     return result.stdout;
