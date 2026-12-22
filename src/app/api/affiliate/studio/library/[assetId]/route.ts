@@ -1,5 +1,5 @@
 import { resolveMediaLibrary } from "@/lib/affiliate/media-library-access";
-import { MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
+import { MediaDeliveryBusyError, MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
 import { libraryAssetId } from "@/lib/affiliate/media-library-page";
 
 export const runtime = "nodejs";
@@ -21,6 +21,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ass
     response.headers.set("Referrer-Policy", "no-referrer");
     return response;
   } catch (error) {
+    if (error instanceof MediaDeliveryBusyError) return new Response("Há downloads em andamento nesta conta. Tente novamente em instantes.", {
+      status: 429, headers: {"Retry-After":"5","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
+        "Content-Type":"text/plain; charset=utf-8","Referrer-Policy":"no-referrer"}
+    });
     if (error instanceof MediaDownloadLimitError) return new Response("Limite temporário de downloads. Tente novamente em até um minuto.", {
       status: 429, headers: {"Retry-After":"60","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
         "Content-Type":"text/plain; charset=utf-8","Referrer-Policy":"no-referrer"}

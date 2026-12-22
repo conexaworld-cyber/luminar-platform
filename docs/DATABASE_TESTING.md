@@ -1,5 +1,13 @@
 # Testes de banco de dados
 
+### 2026-12-22 — Estúdio: duas entregas em voo por conta (PR #23)
+
+- Base validada `0534c7edd1fb5209fa007c1f004f8dc4822d3e59`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118581) 693 unitários, 10 decoder, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118242) 724 pgTAP, HTTP 200/429/404 e 500 contas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118201); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965378200).
+- Proposta rollback-only/service-only: duas vagas de entrega de aplicação por UUID de conta, tokens aleatórios gerados exclusivamente no servidor, schema privado RLS e CAS de liberação por conta/token. Sem fila/lock global, sem TTL/takeover por idade. JWT de usuário e descritor próprio antes de obter vaga; orçamento de bytes continua independente e só é consumido depois da admissão. Falha antes de entregar libera vaga confirmada; stream em fatias de 64 KiB libera ao drenar/cancelar; revalidação antes da entrega dos bytes. 429 no-store/Retry-After 5 para vaga ocupada, 404 alheio. Sem créditos. Resposta ambígua ou processo morto pode deixar vaga órfã; recuperação administrativa com atestação ainda pendente, não liberar por tempo. Não mede recebimento da última parcela pelo cliente nem memória global, pois Next/proxy/rede podem bufferizar; arquivo completo segue verificado em memória antes de entrega. Limite técnico experimental, não de assinatura.
+- Testes previstos: EOF/cancelamento/falhas, cota não consumida quando ocupado, ACL e CAS, navegação autenticada real, 500 vagas distintas, B progride durante lock A e terceiro A rejeitado. Gates pendentes no novo SHA. Não há migration hospedada, API paga, GPU, merge ou deploy.
+- Próximo: evidência de recuperação de vaga órfã (pausa/atestação/auditoria), benchmark sintético de memória/transferência e retenção; filtro completo e wake independente.
+
+
 ### 2026-12-22 — Estúdio: orçamento de downloads por conta (PR #23)
 
 - Base validada `613b7359184cc31d46f6f99905c2182e5494a6a2`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51151230418), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51151230654) 704 pgTAP, E2E real local da biblioteca e 500 contas sintéticas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51151230433); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965090806).

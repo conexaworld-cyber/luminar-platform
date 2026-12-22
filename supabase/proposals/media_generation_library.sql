@@ -151,3 +151,73 @@ create function public.admit_shopee_media_library_download(p_workspace uuid,p_as
 returns text language sql volatile security invoker set search_path='' as $$ select luminar_media_library.admit_download($1,$2); $$;
 revoke all on function public.admit_shopee_media_library_download(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.admit_shopee_media_library_download(uuid,uuid) to authenticated;
+
+-- Delivery admission is service-only, distinct from authenticated byte budget.
+-- No asset access is granted by a slot. The server must authorize the asset
+-- under the user JWT before acquisition and revalidate before releasing bytes.
+create schema luminar_media_delivery;
+revoke all on schema luminar_media_delivery from public,anon,authenticated,service_role;
+grant usage on schema luminar_media_delivery to service_role;
+create table luminar_media_delivery.account_slots (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  token_a uuid, acquired_a timestamptz,
+  token_b uuid, acquired_b timestamptz,
+  check ((token_a is null)=(acquired_a is null)),
+  check ((token_b is null)=(acquired_b is null)),
+  check (token_a is null or token_b is null or token_a<>token_b)
+);
+alter table luminar_media_delivery.account_slots enable row level security;
+revoke all on table luminar_media_delivery.account_slots from public,anon,authenticated,service_role;
+
+-- One short row lock for the account. No cross-account semaphore, no TTL
+-- takeover: an old process may still have buffered bytes or an active stream.
+create function luminar_media_delivery.acquire_slot(p_user uuid,p_token uuid)
+returns boolean language plpgsql volatile security definer set search_path='' as $$
+declare lane luminar_media_delivery.account_slots%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted delivery required'; end if;
+  if p_user is null or p_token is null then raise exception using errcode='22023',message='Invalid delivery slot'; end if;
+  insert into luminar_media_delivery.account_slots(user_id) values(p_user) on conflict(user_id) do nothing;
+  select * into strict lane from luminar_media_delivery.account_slots where user_id=p_user for update;
+  if p_token=lane.token_a or p_token=lane.token_b then return false; end if;
+  if lane.token_a is null then
+    update luminar_media_delivery.account_slots set token_a=p_token,acquired_a=pg_catalog.clock_timestamp() where user_id=p_user;
+    return true;
+  elsif lane.token_b is null then
+    update luminar_media_delivery.account_slots set token_b=p_token,acquired_b=pg_catalog.clock_timestamp() where user_id=p_user;
+    return true;
+  end if;
+  return false;
+end; $$;
+revoke all on function luminar_media_delivery.acquire_slot(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_delivery.acquire_slot(uuid,uuid) to service_role;
+
+-- Exact account+token CAS. Stale release cannot clear a replacement slot.
+-- No automatic expiration, administrative takeover or credit mutation.
+create function luminar_media_delivery.release_slot(p_user uuid,p_token uuid)
+returns boolean language plpgsql volatile security definer set search_path='' as $$
+declare lane luminar_media_delivery.account_slots%rowtype;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted delivery required'; end if;
+  if p_user is null or p_token is null then return false; end if;
+  select * into lane from luminar_media_delivery.account_slots where user_id=p_user for update;
+  if not found then return false; end if;
+  if p_token=lane.token_a then
+    update luminar_media_delivery.account_slots set token_a=null,acquired_a=null where user_id=p_user;
+    return true;
+  elsif p_token=lane.token_b then
+    update luminar_media_delivery.account_slots set token_b=null,acquired_b=null where user_id=p_user;
+    return true;
+  end if;
+  return false;
+end; $$;
+revoke all on function luminar_media_delivery.release_slot(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_delivery.release_slot(uuid,uuid) to service_role;
+create function public.acquire_shopee_media_delivery_slot(p_user uuid,p_token uuid)
+returns boolean language sql volatile security invoker set search_path='' as $$ select luminar_media_delivery.acquire_slot($1,$2); $$;
+revoke all on function public.acquire_shopee_media_delivery_slot(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.acquire_shopee_media_delivery_slot(uuid,uuid) to service_role;
+create function public.release_shopee_media_delivery_slot(p_user uuid,p_token uuid)
+returns boolean language sql volatile security invoker set search_path='' as $$ select luminar_media_delivery.release_slot($1,$2); $$;
+revoke all on function public.release_shopee_media_delivery_slot(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.release_shopee_media_delivery_slot(uuid,uuid) to service_role;

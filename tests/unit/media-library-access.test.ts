@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isMediaLibraryLocalEnabled } from "@/lib/supabase/config";
 import { resolveMediaLibrary } from "@/lib/affiliate/media-library-access";
-import { MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
+import { MediaDeliveryBusyError, MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
 import { GET, HEAD } from "@/app/api/affiliate/studio/library/[assetId]/route";
 
 const id="ca500000-0000-4000-8000-000000000001";
@@ -72,6 +72,13 @@ describe("private library route gate",()=>{
     const r=await GET(req,context);
     expect(r.status).toBe(429);
     expect(r.headers.get("retry-after")).toBe("60");
+    expect(r.headers.get("cache-control")).toBe("private, no-store");
+  });
+  it("returns a distinct account busy response",async()=>{
+    enable();client();mocks.download.mockRejectedValue(new MediaDeliveryBusyError());
+    const r=await GET(req,context);
+    expect(r.status).toBe(429);
+    expect(r.headers.get("retry-after")).toBe("5");
     expect(r.headers.get("cache-control")).toBe("private, no-store");
   });
   it("HEAD never reads the asset or consumes allowance",()=>{

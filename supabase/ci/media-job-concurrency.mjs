@@ -637,3 +637,62 @@ assert.equal(read("select count(*) from luminar_media_library.download_budget b 
 assert.equal(read("select count(*) from luminar_media_library.download_budget b join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and b.requests=2 and b.admitted_bytes=104857600"),"2");
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 console.log("Download budget: 500 independent account rows; B admitted while A held, exactly one of two A requests admitted, 498 untouched, no credit mutation.");
+
+// 500 service-only application delivery slots. No provider/Storage load claim.
+const slotRows=burstRows.map(({actor})=>({actor,token:randomUUID()}));
+const slotGroups=Array.from({length:10},(_,i)=>slotRows.slice(i*50,(i+1)*50));
+const slotValues=group=>group.map(({actor,token})=>"('"+uuid(actor)+"'::uuid,'"+uuid(token)+"'::uuid)").join(",");
+const slotAcquired=await Promise.all(slotGroups.map((group,i)=>call(
+  `select count(*) filter(where public.acquire_shopee_media_delivery_slot(u,t)) from (values ${slotValues(group)}) as x(u,t)`,
+  "luminar-delivery-slot-"+i)));
+assert.ok(slotAcquired.every(r=>r.ok&&r.value==="50"));
+assert.equal(read("select count(*) from luminar_media_delivery.account_slots a join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and a.token_a is not null and a.token_b is null"),"500");
+const slotA=slotRows[0],slotB=slotRows[1];
+const sa2=randomUUID(),sa3=randomUUID(),sb2=randomUUID();
+const acquireSlot=(u,t)=>`select public.acquire_shopee_media_delivery_slot('${u}','${t}')`;
+const releaseSlot=(u,t)=>`select public.release_shopee_media_delivery_slot('${u}','${t}')`;
+// Both A candidates wait on A's own row; B commits before the lock is lifted.
+const slotHolder=spawn("docker",args,{stdio:["pipe","pipe","pipe"]});
+let slotOutput="";
+slotHolder.stdout.on("data",chunk=>{slotOutput+=chunk;});
+slotHolder.stderr.resume();
+slotHolder.stdin.on("error",()=>{});
+const slotEnded=new Promise((resolve,reject)=>{
+  slotHolder.on("error",reject);
+  slotHolder.on("exit",code=>code===0?resolve():reject(new Error("Delivery slot holder failed")));
+});
+slotEnded.catch(()=>{});
+let slotPending=[];
+try{
+  slotHolder.stdin.write(`begin; select 1 from luminar_media_delivery.account_slots where user_id='${slotA.actor}' for update;\n\\echo slot-ready\n`);
+  for(let i=0;i<100&&!slotOutput.includes("slot-ready");i++)await sleep(100);
+  assert.ok(slotOutput.includes("slot-ready"));
+  slotPending=[call(acquireSlot(slotA.actor,sa2),"luminar-slot-a1"),call(acquireSlot(slotA.actor,sa3),"luminar-slot-a2")];
+  for(const promise of slotPending)promise.catch(()=>{});
+  let waiting=false;
+  for(let i=0;i<100;i++){
+    if(read("select count(*) from pg_stat_activity where application_name in ('luminar-slot-a1','luminar-slot-a2') and wait_event_type='Lock'")==="2"){waiting=true;break;}
+    await sleep(100);
+  }
+  assert.ok(waiting);
+  assert.deepEqual(await call(acquireSlot(slotB.actor,sb2),"luminar-slot-b"),{ok:true,value:"t"});
+  assert.equal(read(`select token_b is null from luminar_media_delivery.account_slots where user_id='${slotA.actor}'`),"t");
+  slotHolder.stdin.end("commit;\n");
+  await slotEnded;
+  const results=await Promise.all(slotPending);
+  assert.ok(results.every(r=>r.ok));
+  assert.deepEqual(results.map(r=>r.value).sort(),["f","t"]);
+}finally{
+  if(!slotHolder.stdin.destroyed&&!slotHolder.stdin.writableEnded)slotHolder.stdin.end("rollback;\n");
+  await slotEnded.catch(()=>{});
+  await Promise.allSettled(slotPending);
+}
+assert.deepEqual(await call(releaseSlot(slotB.actor,slotA.token),"luminar-slot-foreign"),{ok:true,value:"f"});
+assert.deepEqual(await call(releaseSlot(slotA.actor,slotA.token),"luminar-slot-release"),{ok:true,value:"t"});
+const replacement=randomUUID();
+assert.deepEqual(await call(acquireSlot(slotA.actor,replacement),"luminar-slot-replace"),{ok:true,value:"t"});
+assert.deepEqual(await call(releaseSlot(slotA.actor,slotA.token),"luminar-slot-stale"),{ok:true,value:"f"});
+assert.equal(read("select count(*) from luminar_media_delivery.account_slots a join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and a.token_a is not null and a.token_b is null"),"498");
+assert.equal(read("select count(*) from luminar_media_delivery.account_slots a join luminar_media_internal.jobs j using(user_id) where j.request_key='burst-fixture' and a.token_a is not null and a.token_b is not null"),"2");
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Delivery slots: 500 independent service admissions; B admitted while A held, one of two A contenders admitted, stale/foreign release denied, 498 unchanged; no credit mutation.");

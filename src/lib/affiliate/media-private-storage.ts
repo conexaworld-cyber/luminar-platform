@@ -1,6 +1,6 @@
 import "server-only";
-import { createHash } from "node:crypto";
-import { MediaDownloadLimitError } from "./media-library-errors";
+import { createHash, randomUUID } from "node:crypto";
+import { MediaDeliveryBusyError, MediaDownloadLimitError } from "./media-library-errors";
 import { z } from "zod";
 import type { MediaVerificationContext, MediaVerificationPorts } from "./media-outcome-verifier";
 
@@ -176,6 +176,29 @@ const libraryDescriptor=z.object({assetId:uuid,workspaceId:uuid,userId:uuid,jobK
 const libraryItem=z.object({assetId:uuid,productName:z.string().min(1).max(100),mime,
   byteLength:z.number().int().positive().max(52428800),registeredAt:z.iso.datetime({offset:true})}).strict();
 const libraryCursor=z.object({registeredAt:z.iso.datetime({offset:true}),assetId:uuid}).strict().nullable();
+// Retain the exact slot until the application body is drained or cancelled.
+ // This measures application delivery, not last-byte receipt by the client:
+ // Next/proxies/OS may buffer downstream after the stream is consumed.
+function deliveryBody(bytes: Uint8Array, release: () => Promise<void>): ReadableStream<Uint8Array> {
+  let payload: Uint8Array | null = bytes;
+  let offset = 0;
+  let cancelled = false;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (!payload || cancelled) return;
+      const end = Math.min(offset + 64 * 1024, payload.byteLength);
+      controller.enqueue(payload.slice(offset, end));
+      offset = end;
+      if (offset === payload.byteLength) {
+        payload = null;
+        await release();
+        if (!cancelled) controller.close();
+      }
+    },
+    async cancel() { cancelled = true; payload = null; await release(); }
+  }, { highWaterMark: 0 });
+}
+
 export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;publishableKey:string;accessToken:string;serviceCredential:string}>) {
   const origin=new URL(config.projectUrl);
   if((origin.protocol!=="https:"&&!(origin.protocol==="http:"&&["127.0.0.1","localhost"].includes(origin.hostname)))||
@@ -192,6 +215,12 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
     if(!response.ok||response.redirected){await response.body?.cancel().catch(()=>{});throw new Error("Media library unavailable");}
     return response.json() as Promise<unknown>;
   }
+  async function slotRpc(name:string,user:string,token:string) {
+    const response=await request("/rest/v1/rpc/"+name,{method:"POST",
+      headers:{...serviceHeaders,"Content-Type":"application/json"},body:JSON.stringify({p_user:user,p_token:token})});
+    if(!response.ok||response.redirected){await response.body?.cancel().catch(()=>{});throw new Error("Private delivery unavailable");}
+    return z.boolean().parse(await response.json());
+  }
   async function descriptor(workspace:string,asset:string){
     const parsed=libraryDescriptor.parse(await userRpc("get_shopee_media_library_asset",{p_workspace:workspace,p_asset:asset}));
     if(parsed.workspaceId!==workspace||parsed.assetId!==asset)throw new Error("Media library unavailable");
@@ -206,9 +235,20 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
       return rows;
     },
     async download(rawWorkspace:unknown,rawAsset:unknown):Promise<Response>{
+      let release: (()=>Promise<void>)|undefined;
+      let handedOff=false;
       try{
         const workspace=uuid.parse(rawWorkspace),asset=uuid.parse(rawAsset);
         const a=await descriptor(workspace,asset);
+        const token=randomUUID();
+        // Only the trusted adapter may acquire/release a slot. If the
+        // acquisition acknowledgement is ambiguous, do not start I/O or
+        // attempt to recycle a possibly committed slot automatically.
+        if(!await slotRpc("acquire_shopee_media_delivery_slot",a.userId,token))throw new MediaDeliveryBusyError();
+        let releasePromise:Promise<void>|undefined;
+        release=()=>releasePromise??=slotRpc("release_shopee_media_delivery_slot",a.userId,token)
+          .then(ok=>{if(!ok)throw new Error("Private delivery release uncertain");})
+          .catch(()=>{ /* fail closed: a possibly held slot is never reused by age */ });
         // Reserve the exact registered byte allowance before any privileged
         // Storage request. An uncertain RPC response fails closed, no retry.
         const admission=z.enum(["allowed","limited","denied"]).parse(await userRpc("admit_shopee_media_library_download",{p_workspace:workspace,p_asset:asset}));
@@ -229,10 +269,15 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
         // bytes cannot be recalled. Never cache authorization or output.
         const current=await descriptor(workspace,asset);
         if(JSON.stringify(current)!==JSON.stringify(a))throw new Error("Private media unavailable");
-        return new Response(new Uint8Array(bytes),{headers:{"Content-Type":a.mime,"Content-Length":String(a.byteLength),
+        const result=new Response(deliveryBody(bytes,release),{headers:{"Content-Type":a.mime,"Content-Length":String(a.byteLength),
           "Content-Disposition":'attachment; filename="luminar-'+a.assetId+'.'+ext+'"',
           "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
-      }catch(error){if(error instanceof MediaDownloadLimitError)throw error;throw new Error("Private media unavailable");}
+        handedOff=true;
+        return result;
+      }catch(error){
+        if(error instanceof MediaDownloadLimitError||error instanceof MediaDeliveryBusyError)throw error;
+        throw new Error("Private media unavailable");
+      }finally{if(release&&!handedOff)await release();}
     }
   };
 }

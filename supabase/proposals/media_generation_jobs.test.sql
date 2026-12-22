@@ -633,5 +633,41 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-
 select extensions.is(public.admit_shopee_media_library_download('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001'),'denied','malformed session denied even when quota exhausted');
 reset role;
 
+
+-- Application delivery slots: only trusted service can open/close, two per account.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_delivery.account_slots'::regclass)
+  and not has_schema_privilege('authenticated','luminar_media_delivery','USAGE')
+  and not has_table_privilege('service_role','luminar_media_delivery.account_slots','SELECT,INSERT,UPDATE,DELETE')
+  and not has_function_privilege('authenticated','public.acquire_shopee_media_delivery_slot(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('authenticated','public.release_shopee_media_delivery_slot(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('anon','public.acquire_shopee_media_delivery_slot(uuid,uuid)','EXECUTE')
+  and has_function_privilege('service_role','public.acquire_shopee_media_delivery_slot(uuid,uuid)','EXECUTE'),'delivery service-only RPC and protected rows');
+set local role authenticated;
+select extensions.throws_ok($q$select public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000001')$q$,'42501',null,'authenticated cannot acquire service slot');
+select extensions.throws_ok($q$select public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000001')$q$,'42501',null,'authenticated cannot release service slot');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000001'),true,'first delivery slot');
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000001'),false,'duplicate active token rejected');
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000002'),true,'second delivery slot');
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000003'),false,'third delivery denied for A only');
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000002','dc000000-0000-4000-8000-000000000004'),true,'B independent of A capacity');
+select extensions.is(public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000002','dc000000-0000-4000-8000-000000000001'),false,'foreign token cannot release B');
+reset role;
+update luminar_media_delivery.account_slots set acquired_a=clock_timestamp()-interval '1 day',acquired_b=clock_timestamp()-interval '1 day' where user_id='f1000000-0000-4000-8000-000000000001';
+set local role service_role;
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000003'),false,'old slots never recycled by time');
+select extensions.is(public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000001'),true,'exact token releases slot');
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000003'),true,'replacement admitted');
+select extensions.is(public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000001'),false,'stale release does not clear replacement');
+select extensions.is(public.acquire_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000005'),false,'replacement still occupies slot');
+select extensions.is(public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000003'),true,'release replacement');
+select extensions.is(public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000002'),true,'release second slot');
+select extensions.is(public.release_shopee_media_delivery_slot('f1000000-0000-4000-8000-000000000001','dc000000-0000-4000-8000-000000000002'),false,'repeat release harmless');
+reset role;
+select extensions.is((select (token_a is null and token_b is null) from luminar_media_delivery.account_slots where user_id='f1000000-0000-4000-8000-000000000001'),true,'A drained');
+select extensions.is((select token_a::text from luminar_media_delivery.account_slots where user_id='f1000000-0000-4000-8000-000000000002'),'dc000000-0000-4000-8000-000000000004','B remains held');
+select extensions.is((select requests from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000001'),12,'slots do not mutate byte budget');
 select * from extensions.finish();
 rollback;
