@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { dispatchExternalVideo, readExternalVideoStatus } from "./media-external-video";
+import { dispatchExternalVideo, readExternalVideoStatus } from "@/lib/affiliate/media-external-video";
 
 const claim = {
   jobKey: "a".repeat(64), revision: 2, claimToken: "a4b58118-5190-4d0a-9b2f-81cf3b42bb00",
