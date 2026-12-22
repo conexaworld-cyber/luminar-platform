@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
-import { createMediaInspector, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
+import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
 import { createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
 
@@ -52,6 +52,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
         return new Uint8Array(readFileSync(path));
       };
       const valid=fixture("valid.mp4","8","blue"),short=fixture("short.mp4","2","red");
+      expect(await inspectMediaBytes(valid)).toEqual({mime:"video/mp4",width:432,height:768,durationSeconds:8});
       const allowed=new Set([sha(valid),sha(short)]);
       // This approval is exclusively for the exact generated color fixtures;
       // it is not a content moderation service or a production rights decision.
@@ -88,13 +89,23 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
           if(p===fal&&url===falPath)return Response.json({video:{url:cdn,content_type:"video/mp4",file_size:bytes.length}});
           throw new Error("Unexpected external fixture URL");
         });
-        const config={rpc,storage,inspect,credentials:{grokKey:"fixture-only",falKey:"fixture-only"},fetcher};
+        const stages:string[]=[];
+        const config={rpc,storage:{...storage,store:async (...args:Parameters<typeof storage.store>)=>{
+          stages.push("store_started");
+          try{const result=await storage.store(...args);stages.push("store_ok");return result;}
+          catch(error){stages.push("store_rejected:"+(error instanceof Error?error.message:"unknown"));throw error;}
+        }},inspect:async(bytes:Uint8Array)=>{
+          stages.push("inspect_started");
+          try{const result=await inspect(bytes);stages.push("inspect_ok");return result;}
+          catch(error){stages.push("inspect_rejected");throw error;}
+        },credentials:{grokKey:"fixture-only",falKey:"fixture-only"},fetcher};
         if(index===0){
           const lost=createExternalVideoRecoveryWorker({...config,rpc:{...rpc,record:async proof=>{
             expect(await rpc.record(proof)).toBe("capture_pending");
             throw new Error("Simulated lost response after committed proof");
           }}});
-          expect(await lost(c.jobKey)).toEqual({kind:"deferred",reason:"record_unconfirmed"});
+          const outcome=await lost(c.jobKey);
+          expect(outcome,"fixture stages: "+stages.join(",")+"; mock GETs="+fetcher.mock.calls.length).toEqual({kind:"deferred",reason:"record_unconfirmed"});
           expect(await rpc.load(c.jobKey)).toMatchObject({kind:"settle",job:{status:"capture_pending",revision:3}});
         }
         const worker=createExternalVideoRecoveryWorker(config);
@@ -103,7 +114,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
           expect(await rpc.load(c.jobKey)).toMatchObject({kind:"verify",context:{status:"dispatching",revision:2}});
           expect(await rpcCall("get_shopee_media_asset_context",{p_key:c.jobKey,p_claim:c.claimToken})).toBeNull();
         }else{
-          expect(await worker(c.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
+          expect(await worker(c.jobKey),"fixture stages: "+stages.join(",")).toEqual({kind:"confirmed",status:"succeeded"});
           expect(await worker(c.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
           expect(await rpc.load(c.jobKey)).toMatchObject({kind:"terminal",job:{status:"succeeded",revision:4}});
           const stored=z.object({objectPath:z.string(),sha256:z.string(),byteLength:z.number(),mime:z.string()})
