@@ -646,18 +646,60 @@ describe("single-owner hosted Shopee pilot", () => {
       expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(3);
     } finally {vi.mocked(Date.now).mockRestore();}
   });
+  it.each([{page:3},{pageSize:50},{searchSort:1}])("rejects a mismatched persistent page contract %j",async override=>{
+    setup();
+    const pages=new Map<string,Record<string,unknown>>();
+    mocks.adminRpc.mockImplementation(async(name:string,args:{p_key:string,p_page?:Record<string,unknown>})=>{
+      if(name==="luminar_put_garimpo_cache" && args.p_page){pages.set(args.p_key,args.p_page);return {data:true,error:null};}
+      return {data:pages.get(args.p_key)??null,error:null};
+    });
+    const response={productOfferV2:{
+      nodes:[{itemId:"501",shopId:"777",productName:"Teclado Gamer",productLink:"",imageUrl:"https://cf.shopee.com.br/file/image",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20}],
+      pageInfo:{page:2,limit:10,hasNextPage:true}
+    }};
+    const input={keyword:"teclado",page:2,pageSize:10,searchSort:2};
+    mocks.searchShopeeAffiliateProducts.mockResolvedValue(response);
+    const first=await searchShopeeGarimpo(input);
+    expect(first).toMatchObject({status:"success",page:2,pageSize:10,searchSort:2});
+    expect(pages.size).toBe(1);
+    for(const [key,value] of pages) pages.set(key,{...value,...override});
+    clearGarimpoPages();
+    expect(await searchShopeeGarimpo(input)).toMatchObject({status:"success",page:2,pageSize:10,searchSort:2});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+  });
+  it("reuses a negotiated initial page across instances without changing subsequent page size or sort",async()=>{
+    setup();
+    const pages=new Map<string,unknown>();
+    mocks.adminRpc.mockImplementation(async(name:string,args:{p_key:string,p_page?:unknown})=>{
+      if(name==="luminar_put_garimpo_cache"){pages.set(args.p_key,args.p_page);return {data:true,error:null};}
+      return {data:pages.get(args.p_key)??null,error:null};
+    });
+    const nodes=[{itemId:"501",shopId:"777",productName:"Teclado Gamer",productLink:"",imageUrl:"https://cf.shopee.com.br/file/image",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20}];
+    mocks.searchShopeeAffiliateProducts.mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockRejectedValueOnce(new ShopeeAffiliateApiError("private",10000,"graphql"))
+      .mockResolvedValueOnce({productOfferV2:{nodes,pageInfo:{page:1,limit:10,hasNextPage:true}}})
+      .mockResolvedValueOnce({productOfferV2:{nodes,pageInfo:{page:2,limit:10,hasNextPage:false}}});
+    const first=await searchShopeeGarimpo({keyword:"teclado"});
+    expect(first).toMatchObject({status:"success",page:1,pageSize:10,searchSort:2});
+    clearGarimpoPages();
+    expect(await searchShopeeGarimpo({keyword:"teclado"})).toEqual({...first,cacheStatus:"saved"});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(3);
+    expect(await searchShopeeGarimpo({keyword:"teclado",page:2,pageSize:10,searchSort:2})).toMatchObject({status:"success",page:2,pageSize:10,searchSort:2});
+    expect(mocks.searchShopeeAffiliateProducts).toHaveBeenLastCalledWith({keyword:"teclado",page:2,limit:10,sortType:2},false);
+  });
   it("allows one separately authorized secondary lookup only after transient initial search failure", async()=>{
     setup();
     vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED","true");
     vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_APPROVED_HOST","catalog.example.com");
     vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_URL","https://catalog.example.com/search");
     vi.stubEnv("LUMINAR_SHOPEE_SECONDARY_API_KEY","secondary-key");
-    const fetch=vi.fn(async()=>new Response(JSON.stringify({page:1,products:[{shopId:"777",itemId:"501",title:"Caixa de som Bluetooth",shopName:"Loja",priceMin:100,priceMax:100,currency:"BRL"}]})));
+    const fetch=vi.fn(async(_url:URL, _init:RequestInit)=>{ void _url; void _init; return new Response(JSON.stringify({page:1,products:[{shopId:"777",itemId:"501",title:"Caixa de som Bluetooth",shopName:"Loja",priceMin:100,priceMax:100,currency:"BRL"}]})); });
     vi.stubGlobal("fetch",fetch);
     try {
       mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
       const result=await searchShopeeGarimpo({keyword:"caixa de som"});
-      expect(result).toMatchObject({status:"success",page:1,hasNextPage:false,products:[{offerLink:"",normalizedOffer:{source:{channel:"approved_partner_api"}}}]});
+      expect(result).toMatchObject({status:"success",page:1,pageSize:10,hasNextPage:false,products:[{offerLink:"",normalizedOffer:{source:{channel:"approved_partner_api"}}}]});
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({keyword:"caixa de som",page:1,limit:10});
       expect(result).not.toHaveProperty("linkWorkspaceId");
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(mocks.rpc).toHaveBeenCalledTimes(4);

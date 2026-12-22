@@ -195,6 +195,16 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     "relevance-v2", access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
     keyword, page, size, sort, initial
   ]);
+  // A resolved cache entry must match the requested pagination contract. Only
+  // a fresh first page can reuse a previously negotiated size/order.
+  function matchesRequestedPage(value: {page:number;pageSize?:50|10;searchSort?:1|2}): boolean {
+    if (value.page !== page) return false;
+    if (keyword === null) return value.searchSort === undefined &&
+      (value.pageSize === pageSize || (fresh && value.pageSize === 10));
+    if (!fresh) return value.pageSize === pageSize && value.searchSort === searchSort;
+    return (value.pageSize === 50 && (value.searchSort === 1 || value.searchSort === 2)) ||
+      (value.pageSize === 10 && value.searchSort === 2);
+  }
   // Cache only the official page, before joining. At most one product and one
   // campaign lookup, each separately quota-checked; never discard a valid page.
   type SuccessfulPage = Extract<ShopeeGarimpoSearchResult,{status:"success"}>;
@@ -213,9 +223,10 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   }
   const initialKey = cacheKey(pageSize, searchSort, fresh);
   const cached = getGarimpoPage(initialKey);
-  if (cached) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined });
+  if (cached && matchesRequestedPage(cached)) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined });
 
-  const saved = ownerPilot ? await readPersistentGarimpoPage(initialKey) : null;
+  const stored = ownerPilot ? await readPersistentGarimpoPage(initialKey) : null;
+  const saved = stored && matchesRequestedPage(stored) ? stored : null;
   function savedResult(value: PersistentGarimpoPage, stale: boolean): SuccessfulPage {
     return {status:"success", products:formatNormalizedProducts(value.offers.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.product.title ?? "",p.shop.name ?? ""))), page:value.page,
       pageSize:value.pageSize, searchSort:value.searchSort, hasNextPage:value.hasNextPage,
@@ -277,7 +288,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       // No fallback after authorization, throttling or malformed requests.
       // A partner-only first page is terminal rather than inventing pagination.
       if (transient && ownerPilot && page === 1 && isShopeeSecondaryConfigured()) {
-        const fallback = await supplement({status:"success",products:[],page:1,pageSize:50,hasNextPage:false});
+        const fallback = await supplement({status:"success",products:[],page:1,pageSize,hasNextPage:false});
         if (fallback.products.length) return fallback;
       }
       if (isInternalError(error)) return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes.",...(pageSize === 50 && page > 1 ? { retrySmallerPage: true as const } : {})};

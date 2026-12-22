@@ -1,5 +1,11 @@
 # ECC Plan — Garimpo de produtos para Afiliados (Shopee)
 
+### 2026-12-21 — Sprint de Retomada 02: contrato de paginação e fallback (PR #23)
+
+- Base `243f9b3acf296e6032f3f545e7375dacfd92b00b` validada: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450245), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450424) (534 pgTAP, 11/11 Storage privado, concorrência e Auth) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450665) aprovados. [Evidência da Sprint 01](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7931216054).
+- O Garimpo rejeita cache local/persistente cujo número, tamanho ou ordenação divergem do contrato; somente primeira página nova admite as combinações negociadas previstas. Cache válido mantém ordem e tamanho nas páginas seguintes. Fallback complementar terminal respeita o último limite oficial tentado, inclusive 10, sem inventar paginação ou consumir créditos. Negativas e quotas permanecem inalteradas. Testes de regressão cobrem divergência de página/tamanho/ordem, reuso negociado e limite da consulta complementar.
+- Novo CI e validação real no Preview pendentes. Sem dependências, migrations, alteração de credencial, merge ou deploy de produção.
+
 ### 2026-12-21 — Evidência real e recuperação de paginação
 
 - Head `7d1073b17bcadb961fd0c3f7ebf69fe23e2cedc8`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50833817587) aprovado; [preview READY](https://vercel.com/conexa-ia/luminar-platform-app/ERitdNp4b7x5CymgzyybiqikZQj3). Teste autenticado: 50 destaques, ventilador retornou 10 por vendas (uma oferta de cílios indevida), caixa de som retornou 47 em página de até 50 por vendas (um adaptador indevido). Página 2 de caixa de som falhou; log Vercel confirmou GraphQL código 10000, sort 2, página 2, limite 50. A API continua instável; não declarar validação integral.

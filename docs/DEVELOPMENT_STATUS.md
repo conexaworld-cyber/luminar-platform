@@ -1,5 +1,11 @@
 # Estado do desenvolvimento
 
+### 2026-12-21 — Sprint de Retomada 02: contrato de paginação e fallback (PR #23)
+
+- Base `243f9b3acf296e6032f3f545e7375dacfd92b00b` validada: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450245), [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450424) (534 pgTAP, 11/11 Storage privado, concorrência e Auth) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50931450665) aprovados. [Evidência da Sprint 01](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7931216054).
+- O Garimpo rejeita cache local/persistente cujo número, tamanho ou ordenação divergem do contrato; somente primeira página nova admite as combinações negociadas previstas. Cache válido mantém ordem e tamanho nas páginas seguintes. Fallback complementar terminal respeita o último limite oficial tentado, inclusive 10, sem inventar paginação ou consumir créditos. Negativas e quotas permanecem inalteradas. Testes de regressão cobrem divergência de página/tamanho/ordem, reuso negociado e limite da consulta complementar.
+- Novo CI e validação real no Preview pendentes. Sem dependências, migrations, alteração de credencial, merge ou deploy de produção.
+
 ### 2026-12-21 — Sprint de Retomada 01: Auth/Storage privado (PR #23)
 
 - Base `319222161f64e425db48031325d2c371380bb6da`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50927346013) e [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50927346017) aprovados; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/50927346011) falhou. O log anterior confirma 534 assertions pgTAP aprovadas e falha na preparação Auth do titular de mídia.
