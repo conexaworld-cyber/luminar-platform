@@ -47,12 +47,12 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
     try{
       const fixture=(name:string,seconds:string,color:string)=>{
         const path=join(dir,name);
-        execFileSync("/usr/bin/ffmpeg",["-v","error","-nostdin","-f","lavfi","-i","color=c="+color+":s=432x768:r=10",
+        execFileSync("/usr/bin/ffmpeg",["-v","error","-nostdin","-f","lavfi","-i","color=c="+color+":s=90x160:r=10",
           "-t",seconds,"-c:v","libx264","-pix_fmt","yuv420p","-threads","1",path],{timeout:20000,stdio:"pipe",env:{PATH:"/usr/bin:/bin",LANG:"C",NODE_ENV:"test"}});
         return new Uint8Array(readFileSync(path));
       };
       const valid=fixture("valid.mp4","8","blue"),short=fixture("short.mp4","2","red");
-      expect(await inspectMediaBytes(valid)).toEqual({mime:"video/mp4",width:432,height:768,durationSeconds:8});
+      expect(await inspectMediaBytes(valid)).toEqual({mime:"video/mp4",width:90,height:160,durationSeconds:8});
       const allowed=new Set([sha(valid),sha(short)]);
       // This approval is exclusively for the exact generated color fixtures;
       // it is not a content moderation service or a production rights decision.

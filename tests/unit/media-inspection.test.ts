@@ -51,6 +51,28 @@ describe.skipIf(!enabled)("real FFmpeg decoder and fail-closed policy",()=>{
     expect(await inspectMediaBytes(video)).toEqual({mime:"video/mp4",width:90,height:160,durationSeconds:8});
     expect(await inspectMediaBytes(short)).toEqual({mime:"video/mp4",width:90,height:160,durationSeconds:2});
   },60_000);
+  it("accepts a larger vertical H.264 fixture with bounded decoder resources",async()=>{
+    const bytes=fixture("larger.mp4",movie("432x768","8"));
+    try {
+      expect(await inspectMediaBytes(bytes)).toEqual({mime:"video/mp4",width:432,height:768,durationSeconds:8});
+    } catch (error) {
+      // Diagnostics restricted to this locally generated color fixture.
+      const file=join(dir,"larger.mp4");
+      const input=["-max_alloc","67108864","-max_pixels","16777216","-protocol_whitelist","file","-threads","1","-err_detect","crccheck+explode","-f","mov","-enable_drefs","0","-use_absolute_path","0"];
+      const probe=[ "-v","error",...input,"-show_frames","-show_entries","frame=width,height:stream=codec_type,codec_name,width,height,sample_aspect_ratio,duration,nb_frames:stream_side_data=side_data_type:stream_tags=rotate:format=duration","-of","json",file];
+      const decode=["-v","error","-nostdin","-xerror",...input,"-i",file,"-map","0:v:0","-an","-sn","-dn","-threads","1","-filter_threads","1","-fps_mode","passthrough","-frames:v","601","-t","13","-progress","pipe:1","-f","null","-"];
+      for (const [binary,args] of [["ffprobe",probe],["ffmpeg",decode]] as const) {
+        try {
+          const output=execFileSync("/usr/bin/prlimit",["--as=1073741824","--cpu=15","--nofile=64","--fsize=0","--core=0","--","/usr/bin/"+binary,...args],{cwd:dir,env:{PATH:"/usr/bin:/bin",LANG:"C",LC_ALL:"C",NODE_ENV:"production"},timeout:20000,maxBuffer:256*1024,encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+          console.log("Synthetic decoder diagnostic "+binary, binary==="ffprobe"?JSON.stringify(JSON.parse(output).streams):output.trim().split(/\r?\n/).slice(-14).join(";"));
+        } catch (failure) {
+          const detail=failure as {status?:number;signal?:string;stderr?:string};
+          console.log("Synthetic decoder diagnostic "+binary,detail.status,detail.signal,String(detail.stderr??"").replaceAll(dir,"<fixture>").slice(0,1000));
+        }
+      }
+      throw error;
+    }
+  },60_000);
   it("rejects landscape and audio streams outside the pilot policy",async()=>{
     await expect(inspectMediaBytes(landscape)).rejects.toThrow();
     await expect(inspectMediaBytes(audio)).rejects.toThrow();
