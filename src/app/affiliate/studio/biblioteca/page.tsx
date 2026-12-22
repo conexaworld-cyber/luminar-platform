@@ -20,11 +20,11 @@ export default async function LibraryRoute({ searchParams }: { searchParams: Pro
   let rows: LibraryItem[] = [];
   let status: "closed" | "denied" | "unavailable" | "ready" = access.status;
   if (access.status === "ready" && query) {
-    try { rows = await access.library.list(access.workspaceId, query.cursor, LIBRARY_PAGE_SIZE + 1); }
+    try { rows = await access.library.list(access.workspaceId, query.cursor, LIBRARY_PAGE_SIZE + 1, query.filter); }
     catch { status = "unavailable"; }
   }
   const kind = query?.filter ?? "todos";
-  const page = libraryPage(rows, kind);
+  const page = libraryPage(rows);
   const ready = status === "ready" && !!query;
   const message = !query ? ["Página inválida", "Volte ao início da biblioteca para continuar."] :
     status === "closed" ? ["Biblioteca em preparação", "Seus arquivos ficarão disponíveis aqui após a liberação da geração e a validação de segurança."] :
@@ -44,10 +44,10 @@ export default async function LibraryRoute({ searchParams }: { searchParams: Pro
         </header>
         <section className={styles.libraryPanel} aria-label="Arquivos da biblioteca">
           {ready && <div className={styles.libraryToolbar}>
-            <nav aria-label="Filtrar esta página" className={styles.libraryFilters}>
-              {filters.map(item => <Link key={item.id} aria-current={kind === item.id ? "page" : undefined} href={libraryHref(item.id, query.cursor)} prefetch={false}>{item.label}</Link>)}
+            <nav aria-label="Filtrar biblioteca" className={styles.libraryFilters}>
+              {filters.map(item => <Link key={item.id} aria-current={kind === item.id ? "page" : undefined} href={libraryHref(item.id)} prefetch={false}>{item.label}</Link>)}
             </nav>
-            <span>Filtro desta página</span>
+            <span>Todo o histórico</span>
           </div>}
           {!ready || page.items.length === 0 ? <div className={styles.libraryEmpty}>
             <span className={styles.libraryEmptyIcon}>{ready ? <FolderOpen size={26} aria-hidden="true" /> : <LockKeyhole size={26} aria-hidden="true" />}</span>
