@@ -1,5 +1,14 @@
 # Contrato interno de jobs de mídia — Shopee Afiliado
 
+### 2026-12-22 — Estúdio: wake independente e reparo de entrega (PR #23)
+
+- Base validada `64faf7e96e0a0769b3a1aa8a887ab8b30ed1c71d`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51097441280) 659 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51097441356) 689 pgTAP, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51097441215); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957110045).
+- Novo módulo server-only: publicação de wake versionado por UUID derivado do contexto persistido após reserva confirmada, consumidor valida o envelope inteiro e chama tick somente da conta. Publicação ACK confirma aceitação de invocação independente, nunca conclusão de geração. ACK ambíguo não muda reserva, token, saldo ou autorização; deadline provisório de 5s, abort cooperativo, sem retry automático. O job reserved é a fonte durável, não o wake.
+- Reparo opcional usa descoberta existente por keyset, páginas de até 100 contas estritamente ordenadas, fan-out paralelo de avisos, espera somente ACK limitado e avança cursor mesmo se houver ACK ambíguo. Uma varredura posterior desde null reencontra jobs ainda reserved; após claim não há reenvio ao provider. Normal path não depende da varredura. Cursor apenas interno; envelope sem job, prompt, token, crédito ou segredo.
+- Testes simulados incluem 500 wakes em cinco páginas, 499 contas concluindo enquanto a primeira fica suspensa, perda de aviso/ACK, duplicidade, cursor/página inválidos e ACK travado. Sem alteração SQL, sem runtime registrado, sem rota, sem transportador real, sem API paga, GPU, migração remota, merge ou deploy. Gates deste incremento pendentes.
+- Próximo: biblioteca/entrega privada de mídia por conta e prova de autorização; depois integrar transporte autenticado de wake com agendamento independente e checkpoint de varredura, somente em ambiente isolado. Capacidade/SLA reais dos providers e infraestrutura ainda não demonstrados.
+
+
 ### 2026-12-22 — Estúdio: incidentes de recuperação por conta (PR #23)
 
 - Base validada `ef237593b0e798d21e7af1e118931d14a15f7690`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060393992) 659 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060394030) 644 pgTAP, 500 eventos duráveis, perda de resposta e não reentrega após claim aprovados; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060394035); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7956454293).
