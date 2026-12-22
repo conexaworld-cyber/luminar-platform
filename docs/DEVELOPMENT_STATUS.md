@@ -1,5 +1,15 @@
 # Estado do desenvolvimento
 
+## Garimpo público — modalidade de consulta de catálogo (22/12/2026)
+
+A conta comum confirmada, com aceite vigente e workspace pessoal próprio, pode usar a modalidade de leitura do Garimpo sem assinatura, carteira ou crédito quando a liberação oficial e a política de descoberta pública forem aprovadas. Não há convite nem entitlement amplo; uma suspensão explícita do hub, workspace estrangeiro, ausência de aceites ou política técnica indisponível impedem a consulta. API oficial de leitura apenas, URL canônica sem atribuição pessoal, limite técnico provisório de 50 páginas por busca; parceiro e cache persistente do piloto não são habilitados. Operação usa o RPC existente com action key `affiliate.shopee.garimpo.public_search`, bucket por conta/workspace e política server-owned. Nenhum preço, schema, migration, flag ou crédito hospedado alterado nesta etapa. O teste local configura política de uma consulta por janela apenas para provar isolamento; não é quota comercial aprovada. Próximo: verificar CI e contrato de uso de catálogo para terceiros, configuração Auth/legal de produção e política real de quota antes da liberação autorizada. Ver [plano de lançamento](https://github.com/conexaworld-cyber/luminar-platform/blob/feat/garimpo-release-readiness/docs/BETA_SHOPEE_RELEASE_PLAN.md).
+
+
+## Direção atual — lançamento público inicial Shopee Afiliado (22/12/2026)
+
+Main consolidada em `e327b4b6a0f661dcccfb89228609fe882c2686c8` (PR #23; #20 e #22 incorporadas), produção READY e CI da main verde ([Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51160739345), [DB](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51160739263)). Novo trabalho em `feat/garimpo-release-readiness`, base na main publicada. Site e cadastro públicos, sem convites ou lista de testadores; divulgação inicial apenas aos amigos escolhidos pelo fundador, fora do sistema. Foco Garimpo e Estúdio, feedback privado. Auth/Garimpo/geração ainda fechados em produção; 200 nas páginas públicas não prova fluxo autenticado. Próximo incremento: reutilizar e validar cadastro/login normal e preparar Garimpo para acesso de contas comuns; integrar briefing e depois mídia real só após aprovação de custo. Nenhum desenvolvimento de convites ou aprovação manual. Ver [plano de beta](BETA_SHOPEE_RELEASE_PLAN.md) para escopo, evidências e critérios de saída. Os checkpoints históricos abaixo não são a fila atual. Nenhuma migration, flag, geração paga ou deploy adicional nesta alteração documental.
+
+
 ### 2026-12-22 — Estúdio: duas entregas em voo por conta (PR #23)
 
 - Base validada `0534c7edd1fb5209fa007c1f004f8dc4822d3e59`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118581) 693 unitários, 10 decoder, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118242) 724 pgTAP, HTTP 200/429/404 e 500 contas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118201); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965378200).
