@@ -66,7 +66,7 @@ export type ShopeeGarimpoSearchResult =
   | { status: "success"; products: ProductResult[]; page: number; hasNextPage: boolean; previewPageSize?: 1 | 12; pageSize?: 50 | 10; searchSort?: 1 | 2; linkWorkspaceId?: string; cacheStatus?: "saved" | "stale" }
   | { status: "error"; message: string; retrySmallerPage?: true };
 
-async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
+async function authorizeAffiliateWorkspace(ownerPilot = false, publicCatalog = false): Promise<
   | { status: "ready"; workspaceId: string; userId: string; client: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> }
   | { status: "error"; message: string }
 > {
@@ -118,6 +118,24 @@ async function authorizeAffiliateWorkspace(ownerPilot = false): Promise<
       return { status: "error", message: "Você não tem permissão para pesquisar neste workspace." };
     }
 
+    if (publicCatalog) {
+      // Public catalog discovery is not a paid hub entitlement. It is
+      // available only inside the confirmed user's own personal workspace.
+      // No wallet, subscription, provider connection or credit is provisioned.
+      if (membership.role !== "owner") return { status: "error", message: "Use seu workspace pessoal para pesquisar." };
+      const { data: owned, error: ownerError } = await client.from("workspaces")
+        .select("id").eq("id", selectedId).eq("created_by", user.id).eq("workspace_type", "personal");
+      if (ownerError || owned?.length !== 1 || owned[0]?.id !== selectedId) {
+        return { status: "error", message: "Workspace pessoal não confirmado." };
+      }
+      const { data: suspended, error: suspensionError } = await client.from("workspace_hub_entitlements")
+        .select("status").eq("workspace_id", selectedId).eq("hub_key", "affiliate").eq("status", "suspended");
+      if (suspensionError || !suspended || suspended.length !== 0) {
+        return { status: "error", message: "O acesso ao hub Afiliado está indisponível neste workspace." };
+      }
+      return { status: "ready", workspaceId: selectedId, userId: user.id, client };
+    }
+
     const { data: plans, error: planError } = await client
       .from("workspace_hub_entitlements")
       .select("plan_code, starts_at, ends_at")
@@ -162,8 +180,14 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     };
   }
 
-  if (ownerPilot && (parsed.data.page ?? 1) > 50) return { status: "error", message: "Limite de páginas do piloto atingido." };
-  const access = await authorizeAffiliateWorkspace(ownerPilot);
+  // Independent opt-in for catalog-only access by ordinary registered accounts.
+  // The existing official release gate above and a server-owned active rate
+  // policy both remain mandatory. The owner pilot always keeps its old scope.
+  const publicCatalog = !ownerPilot && process.env.LUMINAR_AFFILIATE_PUBLIC_CATALOG_RELEASED === "true";
+  if ((ownerPilot || publicCatalog) && (parsed.data.page ?? 1) > 50) {
+    return { status: "error", message: ownerPilot ? "Limite de páginas do piloto atingido." : "Limite de páginas atingido. Refine a busca." };
+  }
+  const access = await authorizeAffiliateWorkspace(ownerPilot, publicCatalog);
   if (access.status !== "ready") return access;
 
   // Each explicitly attempted page-size request gets its own quota. There is
@@ -174,7 +198,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       "consume_hub_action_rate_limit",
       {
         p_workspace_id: access.workspaceId, p_hub_key: "affiliate",
-        p_action_key: "affiliate.shopee.garimpo.search", p_request_id: randomUUID()
+        p_action_key: publicCatalog ? "affiliate.shopee.garimpo.public_search" : "affiliate.shopee.garimpo.search", p_request_id: randomUUID()
       }
     );
     return rateLimitError
@@ -192,7 +216,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   const fresh = page === 1 && parsed.data.pageSize === undefined &&
     (!("searchSort" in parsed.data) || parsed.data.searchSort === undefined);
   const cacheKey = (size: 50 | 10, sort: 1 | 2, initial: boolean) => JSON.stringify([
-    "relevance-v2", access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
+    publicCatalog ? "relevance-v2-public" : "relevance-v2", access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
     keyword, page, size, sort, initial
   ]);
   // A resolved cache entry must match the requested pagination contract. Only
@@ -223,7 +247,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   }
   const initialKey = cacheKey(pageSize, searchSort, fresh);
   const cached = getGarimpoPage(initialKey);
-  if (cached && matchesRequestedPage(cached)) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: ownerPilot || isAffiliateLinksLocalEnabled() ? access.workspaceId : undefined });
+  if (cached && matchesRequestedPage(cached)) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? access.workspaceId : undefined });
 
   const stored = ownerPilot ? await readPersistentGarimpoPage(initialKey) : null;
   const saved = stored && matchesRequestedPage(stored) ? stored : null;
@@ -314,7 +338,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   if (result.status === "success") {
     result.pageSize = pageSize;
     if (keyword !== null) result.searchSort = searchSort;
-    if (ownerPilot) result.hasNextPage = result.hasNextPage && result.page < 50;
+    if (ownerPilot || publicCatalog) result.hasNextPage = result.hasNextPage && result.page < 50;
     // Only normalized, attribution-free successful results. Never cache errors or empty pages.
     if (result.products.length) {
       putGarimpoPage(initialKey, result);
@@ -326,7 +350,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
         await Promise.all([...new Set([initialKey,resolvedKey])].map(key => writePersistentGarimpoPage(key,value)));
       }
     }
-    if (ownerPilot || isAffiliateLinksLocalEnabled()) result.linkWorkspaceId = access.workspaceId;
+    if (!publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled())) result.linkWorkspaceId = access.workspaceId;
     return supplement(result);
   }
   return result;

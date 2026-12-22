@@ -68,6 +68,8 @@ type Membership = {
 type WorkspaceOptions = {
   memberships?: Membership[];
   inactive?: boolean;
+  suspended?: boolean;
+  foreignPersonal?: boolean;
   selectedWorkspaceId?: string | null;
 };
 
@@ -93,8 +95,9 @@ function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}
   });
   mocks.from.mockImplementation((table: string) => {
     const data = (table === "user_legal_acceptances" ? acceptances :
+      table === "workspaces" ? [{id:"workspace-1",created_by:options.foreignPersonal ? "another-user" : "user-1",workspace_type:"personal"}] :
       table === "workspace_hub_entitlements" ? (options.inactive ? [] : [{
-        workspace_id: "workspace-1", hub_key: "affiliate", status: "active", plan_code: "test"
+        workspace_id: "workspace-1", hub_key: "affiliate", status: options.suspended ? "suspended" : "active", plan_code: "test"
       }]) : memberships) as Array<Record<string, unknown>>;
     const filters: Array<{
       column: string;
@@ -390,6 +393,87 @@ describe("Shopee Garimpo release gate and authorization", () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
     expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
     expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+
+  describe("public catalog for ordinary registered accounts", () => {
+    function releaseCatalog() {
+      vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED", "true");
+      vi.stubEnv("LUMINAR_AFFILIATE_PUBLIC_CATALOG_RELEASED", "true");
+      vi.stubEnv("LUMINAR_SHOPEE_OWNER_PILOT", "false");
+    }
+    it("admits a confirmed owner without an entitlement or wallet, using only its own search allowance", async () => {
+      releaseCatalog();
+      prepareAuthorizedWorkspace("owner", {inactive:true});
+      mocks.isAffiliateLinksLocalEnabled.mockReturnValue(true);
+      mocks.rpc.mockResolvedValue({data:true,error:null});
+      mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[{
+        itemId:123,shopId:456,productName:"Fone Bluetooth teste",
+        productLink:"https://shopee.com.br/product/456/123",offerLink:"https://shopee.com.br/attributed",
+        imageUrl:"",priceMin:"10",priceMax:"12",priceDiscountRate:"",sales:null,ratingStar:null,
+        commissionRate:"0.05",commission:"0.60",periodStartTime:null,periodEndTime:null
+      }],pageInfo:{page:1,limit:50,hasNextPage:false}}});
+      const result=await searchShopeeGarimpo({keyword:"fone bluetooth"});
+      expect(result.status).toBe("success");
+      if(result.status!=="success") throw new Error("Expected success");
+      expect(result.linkWorkspaceId).toBeUndefined();
+      expect(result.products[0]).toMatchObject({offerLink:"",productLink:"https://shopee.com.br/product/456/123"});
+      expect(result.products[0].normalizedOffer.attribution.affiliateUrl).toBeNull();
+      expect(mocks.rpc).toHaveBeenCalledTimes(1);
+      expect(mocks.rpc).toHaveBeenCalledWith("consume_hub_action_rate_limit",expect.objectContaining({
+        p_workspace_id:"workspace-1",p_hub_key:"affiliate",p_action_key:"affiliate.shopee.garimpo.public_search"
+      }));
+      expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
+      expect(mocks.generateShopeeAffiliateShortLink).not.toHaveBeenCalled();
+    });
+    it("requires the independent official release flag", async()=>{
+      releaseCatalog();
+      vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED","false");
+      expect((await searchShopeeGarimpo({keyword:"fone"})).status).toBe("error");
+      expect(mocks.createSupabaseServerClient).not.toHaveBeenCalled();
+    });
+    it.each([
+      ["member", {inactive:true}], ["owner",{foreignPersonal:true}], ["owner",{suspended:true}],
+      ["owner",{selectedWorkspaceId:"workspace-2"}]
+    ] as const)("denies unauthorized scope or suspended access (%s)",async(role,options)=>{
+      releaseCatalog();
+      prepareAuthorizedWorkspace(role,options);
+      expect((await searchShopeeGarimpo({keyword:"fone"})).status).toBe("error");
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it("denies missing legal consent",async()=>{
+      releaseCatalog();
+      prepareAuthorizedWorkspace("owner",{inactive:true});
+      mocks.getCurrentLegalDocuments.mockResolvedValue(null);
+      expect((await searchShopeeGarimpo({keyword:"fone"})).status).toBe("error");
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it("denies an unconfirmed account",async()=>{
+      releaseCatalog();
+      prepareAuthorizedWorkspace("owner",{inactive:true});
+      mocks.getUser.mockResolvedValue({data:{user:{id:"user-1",email_confirmed_at:null}},error:null});
+      expect((await searchShopeeGarimpo({keyword:"fone"})).status).toBe("error");
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it.each([{data:false,error:null},{data:null,error:{message:"missing policy"}}])("does not call the provider if quota is rejected",async(quota)=>{
+      releaseCatalog();
+      prepareAuthorizedWorkspace("owner",{inactive:true});
+      mocks.rpc.mockResolvedValue(quota);
+      expect((await searchShopeeGarimpo({keyword:"fone"})).status).toBe("error");
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it("caps catalog browsing at page fifty",async()=>{
+      releaseCatalog();
+      prepareAuthorizedWorkspace("owner",{inactive:true});
+      expect((await searchShopeeGarimpo({keyword:"fone",page:51})).status).toBe("error");
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+      mocks.rpc.mockResolvedValue({data:true,error:null});
+      mocks.searchShopeeAffiliateProducts.mockResolvedValue({productOfferV2:{nodes:[],pageInfo:{page:50,limit:50,hasNextPage:true}}});
+      expect(await searchShopeeGarimpo({keyword:"fone",page:50})).toMatchObject({status:"success",hasNextPage:false});
+    });
   });
 
 });
