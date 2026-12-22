@@ -503,6 +503,30 @@ assert.equal(read(`select token from luminar_media_internal.account_recovery_adm
 assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
 console.log("Account recovery burst: 500 distinct durable tokens, B completes while A remains held, cross-account token rejected; no provider calls or debit.");
 
+// Recover a single orphaned lane using an attested incident. The 498 other
+// held lanes are not modified. Two independent owner calls contend on A only.
+const laneHash=createHash("sha256").update(raToken).digest("hex");
+const laneIncident=randomUUID();
+const laneStopped=fixture("select clock_timestamp()::text");
+assert.match(laneStopped,/^[0-9:. +-]+$/);
+const laneRecovery=`select luminar_media_internal.recover_orphaned_account_admission('${ra}','${laneIncident}','${laneHash}','${"e".repeat(64)}','worker_terminated','${laneStopped}'::timestamptz)`;
+assert.deepEqual(await call(laneRecovery,"luminar-lane-worker-denied"),{ok:false,code:"42501"});
+assert.deepEqual(await call(laneRecovery,"luminar-lane-must-pause",true),{ok:false,code:"55000"});
+fixture(`update luminar_media_internal.account_recovery_admission set enabled=false,after_key=repeat('d',64),failures=2,next_eligible_at=clock_timestamp()+interval '5 minutes' where user_id='${ra}'`);
+const laneRace=await barrierRace(laneRecovery,laneRecovery,`select 1 from luminar_media_internal.account_recovery_admission where user_id='${ra}' for update`,true);
+assert.ok(laneRace.every(r=>r.ok));
+assert.deepEqual(laneRace.map(r=>r.value).sort(),["already_recovered","recovered"]);
+assert.equal(read(`select count(*) from luminar_media_internal.account_recovery_admission_incidents where incident_id='${laneIncident}' and user_id='${ra}' and slot_sha256='${laneHash}'`),"1");
+assert.equal(read(`select count(*) from luminar_media_internal.account_recovery_admission where user_id='${ra}' and token is null and not enabled and after_key=repeat('d',64) and failures=2 and next_eligible_at>clock_timestamp()+interval '4 minutes'`),"1");
+assert.equal(read("select count(*) from luminar_media_internal.account_recovery_admission where token is not null and enabled"),"498");
+assert.deepEqual(await call(accountComplete(ra,raToken),"luminar-lane-stale-completion"),{ok:true,value:"f"});
+const rc=recoveryUsers[2];
+const rcToken=uuid(read(`select token from luminar_media_internal.account_recovery_admission where user_id='${rc}'`));
+assert.deepEqual(await call(accountComplete(rc,rcToken),"luminar-lane-other-completes"),{ok:true,value:"t"});
+assert.equal(read("select count(*) from public.workspace_hub_credit_accounts a join luminar_media_internal.jobs j on j.workspace_id=a.workspace_id where j.request_key='burst-fixture' and a.hub_key='affiliate' and balance_credits=10 and reserved_credits=10"),"500");
+console.log("Account incident isolation: two contended owner calls, one immutable incident, 498 other live lanes unaffected, separate account completes, no wallet mutation.");
+
+
 // Persist synthetic intent and receipt for all 500 scoped claims. No provider
 // HTTP requests. This disposable registry is removed with the CI stack.
 const dispatchRows=read("select user_id||'|'||job_key||'|'||claim_token from luminar_media_internal.jobs where request_key='burst-fixture' order by job_key").split("\n").map(line=>{

@@ -412,8 +412,9 @@ select extensions.ok((select relrowsecurity from pg_class where oid='luminar_med
  and not has_function_privilege('authenticated','public.acquire_shopee_media_account_recovery_admission(uuid)','EXECUTE')
  and not has_function_privilege('authenticated','public.get_shopee_media_account_recovery_snapshot(uuid,text)','EXECUTE')
  and not has_function_privilege('anon','public.list_shopee_media_account_recovery_jobs(uuid,integer,text)','EXECUTE'),'account recovery is private');
-insert into luminar_media_internal.account_recovery_admission(user_id) values
- ('f1000000-0000-4000-8000-000000000001'),('f1000000-0000-4000-8000-000000000002');
+select extensions.is(luminar_media_internal.provision_account_recovery_lane('f1000000-0000-4000-8000-000000000001'),true,'owner provisions account A disabled');
+select extensions.is(luminar_media_internal.provision_account_recovery_lane('f1000000-0000-4000-8000-000000000002'),true,'owner provisions account B disabled');
+select extensions.is(luminar_media_internal.provision_account_recovery_lane('f1000000-0000-4000-8000-000000000001'),false,'provision idempotent');
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'account recovery disabled by default');
@@ -460,5 +461,46 @@ select extensions.throws_ok($q$select * from public.take_due_shopee_account_vide
 select extensions.throws_ok($q$select * from public.take_due_shopee_account_video_events('f1000000-0000-4000-8000-000000000002',11)$q$,'22023',null,'oversized due page rejected');
 select extensions.throws_ok($q$select * from public.list_due_shopee_video_accounts(null,0)$q$,'22023',null,'invalid discovery page rejected');
 reset role;
+
+-- Account-only administrative recovery: never expose the token or reset a
+-- different lane. No expiry-based takeover, no paid work, no credit action.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.account_recovery_admission_incidents'::regclass)
+ and not has_table_privilege('service_role','luminar_media_internal.account_recovery_admission_incidents','SELECT')
+ and not has_function_privilege('service_role','luminar_media_internal.recover_orphaned_account_admission(uuid,uuid,text,text,text,timestamptz)','EXECUTE')
+ and not has_function_privilege('service_role','luminar_media_internal.provision_account_recovery_lane(uuid)','EXECUTE'),'incident and provisioning owner-only');
+update luminar_media_internal.account_recovery_admission set next_eligible_at=clock_timestamp()-interval '1 second';
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.lane_orphan_token',public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001')->>'token',true);
+select set_config('luminar.test.lane_other_token',public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002')->>'token',true);
+select extensions.ok(current_setting('luminar.test.lane_orphan_token')::uuid is not null and current_setting('luminar.test.lane_other_token')::uuid is not null,'both accounts hold independent tokens');
+reset role;
+select set_config('luminar.test.lane_orphan_hash',encode(sha256(convert_to(current_setting('luminar.test.lane_orphan_token')::uuid::text,'UTF8')),'hex'),true);
+select set_config('luminar.test.lane_orphan_stopped',clock_timestamp()::text,true);
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz)$q$,'55000',null,'must pause only target account first');
+select extensions.is(luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000002','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz),'stale','foreign account token cannot be recovered');
+update luminar_media_internal.account_recovery_admission set enabled=false,failures=2,next_eligible_at=clock_timestamp()+interval '5 minutes' where user_id='f1000000-0000-4000-8000-000000000001';
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated',clock_timestamp()+interval '1 day')$q$,'22023',null,'future account termination rejected');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated','2000-01-01'::timestamptz)$q$,'22023',null,'pre-acquisition termination rejected');
+select extensions.is(luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',repeat('b',64),repeat('e',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz),'stale','incorrect digest does not reset account');
+select extensions.is(luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz),'recovered','only paused account recovered');
+select extensions.is(luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz),'already_recovered','exact incident replay');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000001','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('f',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz)$q$,'22023',null,'changed evidence rejected');
+select extensions.throws_ok($q$select luminar_media_internal.recover_orphaned_account_admission('f1000000-0000-4000-8000-000000000002','f9100000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_orphan_hash'),repeat('e',64),'worker_terminated',current_setting('luminar.test.lane_orphan_stopped')::timestamptz)$q$,'22023',null,'incident ID cannot be replayed against different account');
+select extensions.ok((select token is null and acquired_at is null and not enabled and after_key=repeat('a',64) and failures=2 and next_eligible_at>clock_timestamp()+interval '4 minutes' from luminar_media_internal.account_recovery_admission where user_id='f1000000-0000-4000-8000-000000000001'),'A cursor/failure/longer cooldown preserved, remains closed');
+select extensions.ok((select token=current_setting('luminar.test.lane_other_token')::uuid and enabled and failures=1 from luminar_media_internal.account_recovery_admission where user_id='f1000000-0000-4000-8000-000000000002'),'B token and state unmodified');
+select extensions.ok((select user_id='f1000000-0000-4000-8000-000000000001' and slot_sha256=current_setting('luminar.test.lane_orphan_hash') and evidence_sha256=repeat('e',64) and database_actor='postgres' and preserved_after_key=repeat('a',64) from luminar_media_internal.account_recovery_admission_incidents where incident_id='f9100000-0000-4000-8000-000000000002'),'audit binds exact account and evidence');
+select extensions.throws_ok($q$update luminar_media_internal.account_recovery_admission_incidents set reason='lost_response_worker_terminated'$q$,'55000',null,'account incident update blocked');
+select extensions.throws_ok($q$delete from luminar_media_internal.account_recovery_admission_incidents$q$,'55000',null,'account incident delete blocked');
+select extensions.throws_ok($q$truncate luminar_media_internal.account_recovery_admission_incidents$q$,'55000',null,'account incident truncate blocked');
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001',current_setting('luminar.test.lane_orphan_token')::uuid,'sweep',null),false,'old account token cannot complete');
+select extensions.is(public.complete_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000002',current_setting('luminar.test.lane_other_token')::uuid,'sweep',null),true,'B completes while A paused');
+select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f1000000-0000-4000-8000-000000000001') is null,'A stays closed');
+reset role;
+select extensions.is(luminar_media_internal.provision_account_recovery_lane('f1000000-0000-4000-8000-000000000001'),false,'provision never reopens existing account');
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:30','account incident leaves wallet untouched');
+
 select * from extensions.finish();
 rollback;

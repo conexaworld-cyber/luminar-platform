@@ -15,6 +15,17 @@ Um slot global pode permanecer ocupado após queda do processo ou resposta de aq
 5. Executar `luminar_media_internal.recover_orphaned_admission(incident_id, slot_sha256, evidence_sha256, reason, stopped_at)` com parâmetros do incidente revisado. Resultado `recovered`: grava evento e libera somente o slot exato na mesma transação. `already_recovered`: replay exato sem alteração. `stale`: outro estado venceu, voltar a investigar. Conflitos de evidência, gate aberto, timestamp anterior à aquisição ou futuro falham. Qualquer erro/resultado incerto mantém o gate fechado.
 6. Conferir a linha append-only, cursor preservado, cooldown (mínimo de 60s), créditos e estados duráveis. Revisar jobs ambíguos por procedimento próprio; não inferir ausência de custo. A única reabertura aceitável é uma decisão operacional separada e autorizada, depois de confirmar encerramento e consistência. Nenhuma reabertura automática.
 
+
+## Recuperação individual por conta — caminho proposto para o Estúdio
+
+O procedimento anterior é exclusivamente o piloto global dormente. Para a arquitetura individual, nunca pausar ou recuperar as demais contas devido a uma lane órfã.
+
+1. Em SQL administrativo direto, provisionar uma lane ausente com `luminar_media_internal.provision_account_recovery_lane(user_id)`; retorna true somente na criação, desligada. Replay não altera gate, token, cursor ou cooldown. Nenhuma ativação automática.
+2. Parar novas admissões **somente na conta afetada**, confirmar encerramento efetivo de todos os processos candidatos e ausência de I/O vivo, seguindo os passos de atestação acima. Se não houver confirmação, manter a lane fechada.
+3. Registrar um UUID de incidente único e evidência vinculada à conta afetada e ao digest do token atual (sem copiar o token). Chamar privadamente `luminar_media_internal.recover_orphaned_account_admission(user_id, incident_id, slot_sha256, evidence_sha256, reason, stopped_at)`, somente com sessão e papel de banco `postgres` no piloto. Sem RPC pública, sem service_role.
+4. Conferir a linha em `luminar_media_internal.account_recovery_admission_incidents`, o cursor, as falhas, o cooldown (mínimo 60s ou o maior anterior) e gate fechado. Repetição exata retorna `already_recovered`; token alheio/stale não altera nada; UUID do incidente com outra conta ou evidência alterada é conflito. O histórico é append-only por trigger, não um log inviolável contra o owner.
+5. Conferir que outras contas seguem capazes de adquirir/concluir. Nunca repetir geração externa ou liberar créditos por causa do incidente. Reabertura separada após aprovação e revisão do modo legado. Antes de liberar, implantar identidade administrativa individual, segregação de funções, evidência externa imutável, e exclusão mútua dos dois modos. Nenhum teste hospedado ou ativação autorizados nesta etapa.
+
 ## Limites
 
 O registro interno impede UPDATE, DELETE e TRUNCATE acidentais, mas o proprietário do banco pode modificar o schema. Não é um log externo inviolável; antes de produção, integrar evidência durável externa, identidade administrativa individual, aprovação segregada e observabilidade do worker. A proposta não cria novos privilégios de API, não credita ou debita e não resolve a capacidade global de um slot. Testes usam apenas incidentes sintéticos com conexões independentes na stack CI.

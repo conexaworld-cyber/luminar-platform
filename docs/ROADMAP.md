@@ -1,5 +1,13 @@
 # Roadmap de implantação
 
+### 2026-12-22 — Estúdio: incidentes de recuperação por conta (PR #23)
+
+- Base validada `ef237593b0e798d21e7af1e118931d14a15f7690`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060393992) 659 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060394030) 644 pgTAP, 500 eventos duráveis, perda de resposta e não reentrega após claim aprovados; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51060394035); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7956454293).
+- Proposta rollback-only: provisionamento idempotente de lane por UUID apenas pelo owner SQL, começa desabilitada, não promove nem sobrescreve. Incidente administrativo por conta registra UUID do incidente/conta, digest do token e da evidência, responsável de banco, horários e cursor preservado, RLS e histórico append-only. Uma linha de conta é bloqueada, nunca todas. Exige pausa e atestação de encerramento efetivo, sem takeover por idade, sem wrapper REST e sem role de serviço/browser. Replay exato idempotente; conflito ou token alheio rejeitados; preserva backoff maior e gate fechado. Sem estado de job, preço, crédito ou ledger alterado, sem reenvio de provider.
+- Testes incluem autorização, pausa, escopo, imutabilidade, replay, concorrência de dois administradores do mesmo incidente com 498 lanes restantes intactas e conclusão independente de outra conta. Gates deste incremento pendentes.
+- Próximo: exclusão mútua entre modo legado e conta, instância de agendamento/wake confiável (somente simulação até liberação), entrega/biblioteca privadas, auditoria operacional externa e capacidade real de providers. Atestação é humana e não prova término por si só. Sem API paga, GPU, migração remota, merge ou deploy.
+
+
 ### 2026-12-22 — Estúdio: fonte durável de eventos por conta (PR #23)
 
 - Base validada `5a4d48aff430f74a759ed70180be024733e8d396`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51057708972) 655 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51057708936) 638 pgTAP, 500 claims, recovery lanes e recibos sintéticos; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51057708939); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7951020184).

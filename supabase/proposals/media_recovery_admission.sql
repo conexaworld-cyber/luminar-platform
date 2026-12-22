@@ -231,3 +231,94 @@ $$;
 revoke all on function public.complete_shopee_media_account_recovery_admission(uuid,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.complete_shopee_media_account_recovery_admission(uuid,uuid,text,text) to service_role;
 
+
+-- Administrative account provisioning and orphan recovery. This is only
+-- direct owner SQL, with no public wrapper or service-role execution. New
+-- entries are disabled; provisioning is never an implicit toggle or reset.
+create function luminar_media_internal.provision_account_recovery_lane(p_user uuid)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception using errcode='42501',message='Database administration required';
+  end if;
+  if p_user is null then raise exception using errcode='22023',message='Invalid recovery account'; end if;
+  insert into luminar_media_internal.account_recovery_admission(user_id) values(p_user)
+    on conflict(user_id) do nothing;
+  return found;
+end; $$;
+revoke all on function luminar_media_internal.provision_account_recovery_lane(uuid) from public,anon,authenticated,service_role;
+
+-- The incident is bound to the exact account and token digest. Independent
+-- accounts do not share a row lock; no elapsed-time takeover or auto reopen.
+create table luminar_media_internal.account_recovery_admission_incidents (
+  incident_id uuid primary key,
+  user_id uuid not null references luminar_media_internal.account_recovery_admission(user_id) on delete restrict,
+  slot_sha256 text not null unique check (slot_sha256 ~ '^[a-f0-9]{64}$'),
+  evidence_sha256 text not null check (evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  reason text not null check (reason in ('worker_terminated','lost_response_worker_terminated')),
+  slot_acquired_at timestamptz not null,
+  stopped_at timestamptz not null,
+  recorded_at timestamptz not null,
+  database_actor name not null,
+  preserved_after_key text check (preserved_after_key is null or preserved_after_key ~ '^[a-f0-9]{64}$'),
+  check (slot_acquired_at<=stopped_at and stopped_at<=recorded_at)
+);
+alter table luminar_media_internal.account_recovery_admission_incidents enable row level security;
+revoke all on luminar_media_internal.account_recovery_admission_incidents from public,anon,authenticated,service_role;
+
+-- Defense in depth against accidental changes; the database owner can still
+-- alter the schema. This is not a tamper-proof external audit repository.
+create trigger account_recovery_incidents_append_only
+before update or delete or truncate on luminar_media_internal.account_recovery_admission_incidents
+for each statement execute function luminar_media_internal.reject_recovery_incident_mutation();
+
+create function luminar_media_internal.recover_orphaned_account_admission(
+  p_user uuid,p_incident_id uuid,p_slot_sha256 text,p_evidence_sha256 text,p_reason text,p_stopped_at timestamptz
+) returns text language plpgsql security invoker set search_path='' as $$
+declare a luminar_media_internal.account_recovery_admission%rowtype;
+  previous luminar_media_internal.account_recovery_admission_incidents%rowtype;
+  recovered_at timestamptz;
+begin
+  -- A service role key or tenant admin cannot attest to infrastructure
+  -- termination. Direct owner SQL only, not a security definer or public RPC.
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception using errcode='42501',message='Database administration required';
+  end if;
+  if p_user is null or p_incident_id is null or p_slot_sha256 is null or p_slot_sha256 !~ '^[a-f0-9]{64}$'
+    or p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$'
+    or p_reason is null or p_reason not in ('worker_terminated','lost_response_worker_terminated')
+    or p_stopped_at is null or not pg_catalog.isfinite(p_stopped_at) then
+    raise exception using errcode='22023',message='Invalid recovery incident';
+  end if;
+  -- Same row lock as normal completion. A concurrent completion or recovery
+  -- wins once; an old incident can never release a new worker's token.
+  select * into a from luminar_media_internal.account_recovery_admission where user_id=p_user for update;
+  if not found then return 'stale'; end if;
+  select * into previous from luminar_media_internal.account_recovery_admission_incidents where incident_id=p_incident_id;
+  if found then
+    if previous.user_id=p_user and previous.slot_sha256=p_slot_sha256 and previous.evidence_sha256=p_evidence_sha256
+      and previous.reason=p_reason and previous.stopped_at=p_stopped_at then
+      return 'already_recovered';
+    end if;
+    raise exception using errcode='22023',message='Recovery incident replay conflict';
+  end if;
+  if a.token is null or pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(a.token::text,'UTF8')),'hex')<>p_slot_sha256 then
+    return 'stale';
+  end if;
+  if a.enabled then raise exception using errcode='55000',message='Pause recovery admission first'; end if;
+  recovered_at:=pg_catalog.clock_timestamp();
+  if p_stopped_at<a.acquired_at or p_stopped_at>recovered_at then
+    raise exception using errcode='22023',message='Invalid worker termination time';
+  end if;
+  insert into luminar_media_internal.account_recovery_admission_incidents(
+    incident_id,user_id,slot_sha256,evidence_sha256,reason,slot_acquired_at,stopped_at,recorded_at,database_actor,preserved_after_key
+  ) values (p_incident_id,p_user,p_slot_sha256,p_evidence_sha256,p_reason,a.acquired_at,p_stopped_at,recovered_at,current_user,a.after_key);
+  -- No job, proof, reservation, ledger, provider, failure count or cursor
+  -- mutation. Keep gate closed and preserve any longer existing cooldown.
+  update luminar_media_internal.account_recovery_admission
+    set token=null,acquired_at=null,next_eligible_at=greatest(a.next_eligible_at,recovered_at+interval '60 seconds')
+    where user_id=p_user;
+  return 'recovered';
+end; $$;
+revoke all on function luminar_media_internal.recover_orphaned_account_admission(uuid,uuid,text,text,text,timestamptz) from public,anon,authenticated,service_role;
+
