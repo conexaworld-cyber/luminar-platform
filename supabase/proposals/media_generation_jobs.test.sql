@@ -338,5 +338,68 @@ select extensions.ok((select token=current_setting('luminar.test.after_orphan'):
 select extensions.is((select count(*)::integer from luminar_media_internal.recovery_admission_incidents),1,'single durable incident');
 select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:0','administrative reset does not alter credits');
 
+
+-- Capacity controls are pilot-wide, not subscription catalog values.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.generation_capacity'::regclass)
+  and not has_table_privilege('service_role','luminar_media_internal.generation_capacity','SELECT')
+  and not has_table_privilege('service_role','luminar_media_internal.generation_capacity','UPDATE')
+  and not has_table_privilege('authenticated','luminar_media_internal.generation_capacity','SELECT'),'capacity policy is private and server-owned');
+select extensions.ok((select global_limit=8 and workspace_limit=4 and user_limit=3 from luminar_media_internal.generation_capacity),'conservative pilot defaults');
+select extensions.throws_ok($q$update luminar_media_internal.generation_capacity set workspace_limit=9$q$,'23514',null,'workspace cap bounded by global cap');
+select extensions.throws_ok($q$update luminar_media_internal.generation_capacity set user_limit=0$q$,'23514',null,'user cap positive');
+-- Same actor in two workspaces, two actors in each workspace.
+update public.workspace_members set role='owner' where workspace_id='f2000000-0000-4000-8000-000000000002' and user_id='f1000000-0000-4000-8000-000000000002';
+insert into public.workspace_members(workspace_id,user_id,role,status) values
+ ('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000001','member','active'),
+ ('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000002','member','active');
+update public.workspace_hub_action_rate_policies set max_requests=100 where action_key='affiliate.shopee.image.generate';
+update luminar_media_internal.generation_capacity set global_limit=8,workspace_limit=2,user_limit=1;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.cap_a1',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','cap-test-a1','Produto ficticio','Beneficio sintetico','TikTok','image',null),true);
+select set_config('luminar.test.cap_a2',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','cap-test-a2','Produto ficticio','Beneficio sintetico','TikTok','image',null),true);
+select set_config('luminar.test.cap_b1',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000002','f3000000-0000-4000-8000-000000000002','cap-test-b1','Produto ficticio','Beneficio sintetico','TikTok','image',null),true);
+select set_config('luminar.test.cap_b2',public.create_shopee_affiliate_media_job('f2000000-0000-4000-8000-000000000002','f1000000-0000-4000-8000-000000000002','f3000000-0000-4000-8000-000000000002','cap-test-b2','Produto ficticio','Beneficio sintetico','TikTok','image',null),true);
+reset role;
+delete from luminar_media_internal.generation_capacity;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_a1'),1) is null,'missing capacity policy fails closed');
+reset role;
+insert into luminar_media_internal.generation_capacity(global_limit,workspace_limit,user_limit) values (8,2,1);
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select set_config('luminar.test.cap_a1_token',public.claim_shopee_media_job(current_setting('luminar.test.cap_a1'),1)->>'claimToken',true);
+select extensions.ok(current_setting('luminar.test.cap_a1_token')::uuid is not null,'first actor admitted');
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_a2'),1) is null,'same user capped across workspaces despite free workspace');
+reset role;
+update luminar_media_internal.generation_capacity set workspace_limit=1;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_b1'),1) is null,'different user capped in occupied workspace');
+select extensions.ok((public.claim_shopee_media_job(current_setting('luminar.test.cap_b2'),1)->>'claimToken') is not null,'different workspace proceeds independently');
+reset role;
+select extensions.ok((select count(*)=2 from luminar_media_internal.jobs where job_key in (current_setting('luminar.test.cap_a2'),current_setting('luminar.test.cap_b1')) and status='reserved' and revision=1 and claim_token is null),'saturated jobs remain queued unchanged');
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:60','admission never debits or releases reserved credits');
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000002' and hub_key='affiliate'),'100:60','other workspace reservation unchanged');
+update luminar_media_internal.generation_capacity set workspace_limit=2;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.begin_shopee_media_dispatch(current_setting('luminar.test.cap_a1'),current_setting('luminar.test.cap_a1_token')::uuid,'synthetic'),true,'synthetic intent');
+select extensions.is(public.bind_shopee_media_dispatch(current_setting('luminar.test.cap_a1'),2,current_setting('luminar.test.cap_a1_token')::uuid,'synthetic','capacity-result'),true,'synthetic receipt bound');
+reset role;
+update luminar_media_internal.jobs set claim_expires_at=clock_timestamp()-interval '1 second' where job_key=current_setting('luminar.test.cap_a1');
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.expire_shopee_media_claim(current_setting('luminar.test.cap_a1'),2),true,'expired job moves to reconciliation');
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_a2'),1) is null,'expired unresolved claim still consumes capacity');
+select extensions.is(public.record_verified_shopee_media_outcome(current_setting('luminar.test.cap_a1'),3,current_setting('luminar.test.cap_a1_token')::uuid,'fa100000-0000-4000-8000-000000000099','verified_no_output',repeat('e',64),null),'release_pending','synthetic no-output proof recorded');
+select extensions.ok(public.claim_shopee_media_job(current_setting('luminar.test.cap_a2'),1) is null,'claimed release pending still consumes capacity');
+select extensions.is(public.settle_shopee_media_job(current_setting('luminar.test.cap_a1'),4),'failed','terminal settlement frees capacity');
+select extensions.ok((public.claim_shopee_media_job(current_setting('luminar.test.cap_a2'),1)->>'claimToken') is not null,'previously blocked user resumes after terminal settlement');
+reset role;
+select extensions.is((select balance_credits::text||':'||reserved_credits::text from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),'70:30','only verified settlement releases original reservation');
+select extensions.ok((select count(*)=2 from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')),'capacity occupancy derives from durable states');
+
 select * from extensions.finish();
 rollback;

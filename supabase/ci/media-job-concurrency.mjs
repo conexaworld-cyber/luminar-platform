@@ -324,3 +324,42 @@ assert.deepEqual(await call(complete(orphan.token,"sweep",null),"luminar-recover
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
 console.log("Recovery incident: concurrent owner calls recorded one immutable incident, old token rejected, cursor and credits unchanged, gate closed.");
+
+// Distributed capacity: separate users AND workspaces contend for one
+// remaining global slot; neither transaction shares the entitlement lock.
+const capacityCredentials={email:"capacity-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
+const capacityOwner=await authRequest("/auth/v1/admin/users",adminHeaders,{...capacityCredentials,email_confirm:true});
+const capacityUser=uuid(capacityOwner.id);
+const capacityAuth=await authRequest("/auth/v1/token?grant_type=password",{apikey:anonKey},capacityCredentials);
+assert.ok(capacityAuth.access_token && capacityAuth.user.id===capacityUser && capacityAuth.user.email_confirmed_at);
+const capacitySession=uuid(JSON.parse(Buffer.from(capacityAuth.access_token.split(".")[1],"base64url").toString("utf8")).session_id);
+const capacityWorkspace=randomUUID();
+fixture(`
+insert into public.workspaces(id,created_by,name) values ('${capacityWorkspace}','${capacityUser}','Capacity concurrency');
+insert into public.workspace_members(workspace_id,user_id,role,status) values ('${capacityWorkspace}','${capacityUser}','owner','active');
+insert into public.workspace_hub_entitlements(workspace_id,hub_key,status,plan_code) values ('${capacityWorkspace}','affiliate','active','test-plan');
+insert into public.workspace_hub_credit_accounts(workspace_id,hub_key,balance_credits) values ('${capacityWorkspace}','affiliate',40);
+insert into public.user_legal_acceptances(user_id,document_version_id,action_type,locale)
+select '${capacityUser}',d.id,case when d.document_type='terms_of_use' then 'accepted_terms' else 'acknowledged_privacy' end,'pt-BR'
+from public.legal_document_versions d where d.status='published' and d.is_current;
+update luminar_media_internal.generation_capacity set global_limit=2,workspace_limit=2,user_limit=2;
+`);
+const capacityCreate=(w,u,s,r)=>`select public.create_shopee_affiliate_media_job('${w}','${u}','${s}','${r}','Produto ficticio','Beneficio sintetico','TikTok','video','grok_lite')`;
+const ca=await call(capacityCreate(workspace,user,sessionA,"capacity-fixture-a"),"luminar-capacity-create-a");
+const cb=await call(capacityCreate(capacityWorkspace,capacityUser,capacitySession,"capacity-fixture-b"),"luminar-capacity-create-b");
+assert.ok(ca.ok && cb.ok);
+assert.match(ca.value,/^[a-f0-9]{64}$/);
+assert.match(cb.value,/^[a-f0-9]{64}$/);
+assert.equal(read("select count(*) from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')"),"1");
+const capacityRace=await barrierRace(claim(ca.value),claim(cb.value),"select 1 from luminar_media_internal.generation_capacity where singleton for update");
+assert.ok(capacityRace.every(x=>x.ok));
+assert.equal(capacityRace.filter(x=>x.value).length,1);
+const capWinner=JSON.parse(capacityRace.find(x=>x.value).value);
+const capLoser=capWinner.jobKey===ca.value?cb.value:ca.value;
+assert.equal(read(`select status||':'||revision from luminar_media_internal.jobs where job_key='${capLoser}'`),"reserved:1");
+assert.deepEqual(await call(claim(capLoser),"luminar-capacity-retry"),{ok:true,value:""});
+assert.equal(read("select count(*) from luminar_media_internal.jobs where claim_token is not null and status in ('dispatching','reconciliation_required','capture_pending','release_pending')"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"20:40");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:40");
+console.log("Generation capacity: independent users/workspaces contended for one global slot; exactly one admitted, loser reserved, balances and dispatch count unchanged.");
