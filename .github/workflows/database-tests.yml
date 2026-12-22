@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/media_generation_jobs.sql supabase/proposals/media_generation_queue.sql supabase/proposals/media_generation_registry.sql supabase/proposals/media_generation_storage.sql supabase/proposals/media_generation_settlement.sql supabase/proposals/media_generation_recovery.sql supabase/proposals/media_recovery_admission.sql supabase/proposals/media_generation_jobs.test.sql; } > supabase/tests/media_generation_jobs_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/media_generation_jobs.sql supabase/proposals/media_generation_queue.sql supabase/proposals/media_generation_registry.sql supabase/proposals/media_generation_storage.sql supabase/proposals/media_generation_settlement.sql supabase/proposals/media_generation_library.sql supabase/proposals/media_generation_recovery.sql supabase/proposals/media_recovery_admission.sql supabase/proposals/media_generation_jobs.test.sql; } > supabase/tests/media_generation_jobs_proposal.generated.test.sql
 
       - name: Assemble rollback-only Garimpo cache proposal test
         shell: bash

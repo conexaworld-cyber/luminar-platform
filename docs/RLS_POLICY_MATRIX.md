@@ -1,5 +1,14 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-22 — Estúdio: biblioteca privada e entrega autorizada (PR #23)
+
+- Base validada `cc75c1f8b3bd9e4dd0fb6740289b2422f5d4e3c5`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772729) 666 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772762) 689 pgTAP, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772767); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957591039).
+- Proposta rollback-only: schema privado separado para funções de leitura, wrappers invoker authenticated-only sem grants diretos ao registry nem Storage. Sessão atual válida, usuário confirmado, membership ativa, role autorizada, entitlement Affiliate e aceites legais atuais; política provisória de acesso à biblioteca, inclusive para ex-assinantes (a decidir). Escopo workspace e UUID de conta; mesmo workspace não autoriza mídia alheia. Somente job succeeded + outcome do asset + reserva captured e ledger coerentes, sem creditar/cobrar na leitura. Listagem keyset reversa por data/UUID, até 50; descritor próprio sem caminho/segredos/URL de provider.
+- Adaptador server-only consulta descritor com JWT do usuário antes e depois de ler bytes pelo servidor, verifica bucket privado, caminho derivado, MIME, tamanho máximo e SHA-256; entrega attachment no-store/nosniff. Sem URL assinada, rota pública, preview UI, streaming ou cache. Revogação durante I/O é reavaliada, bytes já entregues não podem ser revogados; memória limitada por arquivo (10 MiB imagem, 50 MiB vídeo), capacidade de downloads reais ainda não demonstrada.
+- Testes negativos de escopo, sessão, role, captura pendente, cursor, conteúdo corrompido, bucket público e revogação; CI usa JWT real e Storage local com PNG sintético. Gates deste incremento pendentes. Sem API paga, GPU, migration hospedada, merge ou deploy.
+- Próximo: UI de biblioteca e rota autenticada de download com rate/bandwidth e avaliação de UX; transporte autenticado de wake em ambiente descartável. Não conceder acesso comercial antes de revisar retenção, revogação, capacidade, custo e regras legais.
+
+
 ### 2026-12-22 — Estúdio: exclusão dos modos de recuperação (PR #23)
 
 - Base validada `b3876a880923ffdd9da3db8b240d06d0a4aa6faa`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51094563619) 659 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51094563621) 669 pgTAP e 500 contas sintéticas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51094563606); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7956727047).

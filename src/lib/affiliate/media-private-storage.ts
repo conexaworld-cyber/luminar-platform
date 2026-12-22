@@ -163,3 +163,70 @@ export function createPrivateMediaStore(config: Readonly<{projectUrl: string; se
   };
   return {store, readPrivate};
 }
+
+
+// Read-only library coordinator. Use the CURRENT authenticated JWT for each
+// descriptor call, never a service JWT or client-supplied asset manifest.
+// The privileged read is exact, bounded and verified; authorization is checked
+// again immediately before returning bytes. No signed URLs or live route.
+const libraryDescriptor=z.object({assetId:uuid,workspaceId:uuid,userId:uuid,jobKey:digest,sha256:digest,
+  byteLength:z.number().int().positive().max(52428800),mime}).strict()
+  .refine(a=>a.mime==="video/mp4"||a.byteLength<=10485760);
+const libraryItem=z.object({assetId:uuid,productName:z.string().min(1).max(100),mime,
+  byteLength:z.number().int().positive().max(52428800),registeredAt:z.iso.datetime({offset:true})}).strict();
+const libraryCursor=z.object({registeredAt:z.iso.datetime({offset:true}),assetId:uuid}).strict().nullable();
+export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;publishableKey:string;accessToken:string;serviceCredential:string}>) {
+  const origin=new URL(config.projectUrl);
+  if((origin.protocol!=="https:"&&!(origin.protocol==="http:"&&["127.0.0.1","localhost"].includes(origin.hostname)))||
+    origin.pathname!=="/"||origin.username||origin.password||origin.search||origin.hash||
+    [config.publishableKey,config.accessToken,config.serviceCredential].some(v=>!v||/\s/.test(v))||
+    config.publishableKey.startsWith("sb_secret_")||config.publishableKey===config.serviceCredential||
+    config.accessToken===config.serviceCredential)throw new Error("Invalid media library configuration");
+  const sessionHeaders={apikey:config.publishableKey,Authorization:"Bearer "+config.accessToken,"Content-Type":"application/json"};
+  const serviceHeaders:Record<string,string>={apikey:config.serviceCredential};
+  if(!config.serviceCredential.startsWith("sb_secret_"))serviceHeaders.Authorization="Bearer "+config.serviceCredential;
+  const request=(path:string,init:RequestInit)=>fetch(origin.origin+path,{...init,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30_000)});
+  async function userRpc(name:string,body:object){
+    const response=await request("/rest/v1/rpc/"+name,{method:"POST",headers:sessionHeaders,body:JSON.stringify(body)});
+    if(!response.ok||response.redirected){await response.body?.cancel().catch(()=>{});throw new Error("Media library unavailable");}
+    return response.json() as Promise<unknown>;
+  }
+  async function descriptor(workspace:string,asset:string){
+    const parsed=libraryDescriptor.parse(await userRpc("get_shopee_media_library_asset",{p_workspace:workspace,p_asset:asset}));
+    if(parsed.workspaceId!==workspace||parsed.assetId!==asset)throw new Error("Media library unavailable");
+    return parsed;
+  }
+  return {
+    async list(rawWorkspace:unknown,rawCursor:unknown=null,rawLimit:unknown=20){
+      const workspace=uuid.parse(rawWorkspace),cursor=libraryCursor.parse(rawCursor),limit=z.number().int().min(1).max(50).parse(rawLimit);
+      const rows=z.array(libraryItem).max(limit).parse(await userRpc("list_shopee_media_library",{
+        p_workspace:workspace,p_before:cursor?.registeredAt??null,p_before_id:cursor?.assetId??null,p_limit:limit}));
+      if(new Set(rows.map(r=>r.assetId)).size!==rows.length)throw new Error("Media library unavailable");
+      return rows;
+    },
+    async download(rawWorkspace:unknown,rawAsset:unknown):Promise<Response>{
+      try{
+        const workspace=uuid.parse(rawWorkspace),asset=uuid.parse(rawAsset);
+        const a=await descriptor(workspace,asset);
+        const bucket=await request("/storage/v1/bucket/"+MEDIA_BUCKET,{headers:serviceHeaders});
+        if(!bucket.ok||bucket.redirected){await bucket.body?.cancel().catch(()=>{});throw new Error("Private bucket unavailable");}
+        z.object({id:z.literal(MEDIA_BUCKET),public:z.literal(false)}).parse(await bucket.json());
+        const ext=a.mime==="image/png"?"png":a.mime==="image/jpeg"?"jpg":"mp4";
+        const path=[a.workspaceId,a.userId,a.jobKey,a.sha256+"."+ext].join("/");
+        const response=await request("/storage/v1/object/authenticated/"+MEDIA_BUCKET+"/"+path,{headers:serviceHeaders});
+        if(response.redirected||response.headers.get("content-type")?.split(";")[0]?.trim()!==a.mime){
+          await response.body?.cancel().catch(()=>{});throw new Error("Private media unavailable");
+        }
+        const bytes=await readBounded(response,a.byteLength);
+        if(hash(bytes)!==a.sha256)throw new Error("Private media unavailable");
+        // Revocation during I/O is checked before release; already downloaded
+        // bytes cannot be recalled. Never cache authorization or output.
+        const current=await descriptor(workspace,asset);
+        if(JSON.stringify(current)!==JSON.stringify(a))throw new Error("Private media unavailable");
+        return new Response(new Uint8Array(bytes),{headers:{"Content-Type":a.mime,"Content-Length":String(a.byteLength),
+          "Content-Disposition":'attachment; filename="luminar-'+a.assetId+'.'+ext+'"',
+          "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+      }catch{throw new Error("Private media unavailable");}
+    }
+  };
+}

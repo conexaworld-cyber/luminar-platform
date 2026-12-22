@@ -17,7 +17,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_library.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
 
 assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('disabled','legacy')"),"t");
 
@@ -201,6 +201,17 @@ assert.deepEqual(releases,[{ok:true,value:"cancelled"},{ok:true,value:"cancelled
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"1");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 console.log("Media settlement: two contended pairs, one capture and one release; wallet and ledger consistent.");
+// Actual post-settlement user JWT + private Storage read, isolated data only.
+const libraryOtherCredentials={email:"media-library-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
+const libraryOther=await authRequest("/auth/v1/admin/users",adminHeaders,{...libraryOtherCredentials,email_confirm:true});
+const libraryOtherSession=await authRequest("/auth/v1/token?grant_type=password",{apikey:anonKey},libraryOtherCredentials);
+assert.ok(libraryOtherSession.access_token&&libraryOtherSession.user.id===libraryOther.id&&libraryOther.id!==user);
+execFileSync("npm",["test","--","tests/unit/media-library.test.ts"],{
+  env:{...process.env,LUMINAR_LIBRARY_CI:"yes",LUMINAR_LIBRARY_OWNER_TOKEN:first.token,LUMINAR_LIBRARY_OTHER_TOKEN:libraryOtherSession.access_token},
+  stdio:"inherit",timeout:90000
+});
+console.log("Media library: authenticated owner can download verified bytes after capture; different account denied, no signed URL.");
+
 
 // Distinct reserved job: deny dispatch, then lose the committed release response.
 const remaining=competing.find(x=>x.ok).value;

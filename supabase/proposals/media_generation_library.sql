@@ -1,0 +1,94 @@
+-- ROLLBACK-ONLY PROPOSAL. No bucket grants, hosted migration or browser route.
+-- Separate non-exposed schema preserves the worker-only ACL of the registry.
+create schema luminar_media_library;
+revoke all on schema luminar_media_library from public,anon,authenticated,service_role;
+grant usage on schema luminar_media_library to authenticated;
+
+-- Current session, membership, entitlement and legal checks. The workspace is
+-- only a selector; the authenticated account is derived from signed claims.
+create function luminar_media_library.authorized_actor(p_workspace uuid)
+returns uuid language plpgsql stable security invoker set search_path='' as $$
+declare actor uuid:=auth.uid(); sid text:=auth.jwt()->>'session_id';
+begin
+  if coalesce(auth.jwt()->>'role','')<>'authenticated' or actor is null or p_workspace is null
+    or sid is null or sid !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return null; end if;
+  if not exists(select 1 from auth.users u where u.id=actor and u.email_confirmed_at is not null and not u.is_anonymous)
+    or not exists(select 1 from auth.sessions s where s.id=sid::uuid and s.user_id=actor and (s.not_after is null or s.not_after>pg_catalog.now()))
+    or not exists(select 1 from public.workspace_members m where m.workspace_id=p_workspace and m.user_id=actor and m.status='active' and m.role in ('owner','admin','member'))
+    or not exists(select 1 from public.workspace_hub_entitlements e where e.workspace_id=p_workspace and e.hub_key='affiliate' and e.status='active' and e.plan_code is not null
+      and (e.starts_at is null or e.starts_at<=pg_catalog.now()) and (e.ends_at is null or e.ends_at>pg_catalog.now()))
+    or (select pg_catalog.count(*) from public.legal_document_versions d where d.status='published' and d.is_current and d.document_type in ('terms_of_use','privacy_notice'))<>2
+    or (select pg_catalog.count(distinct d.document_type) from public.legal_document_versions d join public.user_legal_acceptances l on l.document_version_id=d.id and l.user_id=actor
+      where d.status='published' and d.is_current and ((d.document_type='terms_of_use' and l.action_type='accepted_terms') or (d.document_type='privacy_notice' and l.action_type='acknowledged_privacy')))<>2
+    then return null; end if;
+  return actor;
+end; $$;
+revoke all on function luminar_media_library.authorized_actor(uuid) from public,anon,authenticated,service_role;
+
+create index media_jobs_library_owner_idx on luminar_media_internal.jobs(user_id,workspace_id,job_key) where status='succeeded';
+
+-- Only called by the narrowly scoped definer functions below. An asset is
+-- visible after verified output AND atomic capture, never during reconciliation.
+create function luminar_media_library.visible_assets(p_workspace uuid,p_asset uuid,p_before timestamptz,p_before_id uuid,p_limit integer)
+returns table(asset_id uuid,product_name text,mime text,byte_length bigint,registered_at timestamptz,
+  job_key text,user_id uuid,sha256 text)
+language sql stable security invoker set search_path='' as $$
+  select a.asset_id,j.product_name,a.mime,a.byte_length,a.registered_at,j.job_key,j.user_id,a.sha256
+  from luminar_media_internal.jobs j join luminar_media_internal.assets a using(job_key)
+  join luminar_media_internal.outcomes o on o.job_key=j.job_key and o.asset_id=a.asset_id and o.outcome='verified_output_stored'
+  join public.workspace_hub_credit_reservations r on r.id=j.reservation_id and r.workspace_id=j.workspace_id
+    and r.created_by=j.user_id and r.hub_key='affiliate' and r.status='captured'
+    and r.amount_credits=j.price_credits and r.idempotency_key='media:'||j.job_key
+  where j.workspace_id=p_workspace and j.user_id=(select luminar_media_library.authorized_actor(p_workspace))
+    and j.status='succeeded' and j.revision=o.source_revision+2
+    and (p_asset is null or a.asset_id=p_asset)
+    and (p_before is null or (a.registered_at,a.asset_id)<(p_before,p_before_id))
+    and a.object_path=j.workspace_id::text||'/'||j.user_id::text||'/'||j.job_key||'/'||a.sha256||
+      case a.mime when 'image/png' then '.png' when 'image/jpeg' then '.jpg' else '.mp4' end
+    and exists(select 1 from public.workspace_hub_credit_ledger l where l.reservation_id=r.id and l.workspace_id=j.workspace_id
+      and l.hub_key='affiliate' and l.entry_type='capture' and l.amount_credits=-j.price_credits and l.idempotency_key='capture:'||r.id::text)
+  order by a.registered_at desc,a.asset_id desc limit p_limit;
+$$;
+revoke all on function luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer) from public,anon,authenticated,service_role;
+
+create function luminar_media_library.list_assets(p_workspace uuid,p_before timestamptz,p_before_id uuid,p_limit integer)
+returns table("assetId" uuid,"productName" text,mime text,"byteLength" bigint,"registeredAt" timestamptz)
+language plpgsql stable security definer set search_path='' as $$
+begin
+  if p_limit is null or p_limit not between 1 and 50 or (p_before is null)<>(p_before_id is null)
+    or (p_before is not null and not pg_catalog.isfinite(p_before)) then
+    raise exception using errcode='22023',message='Invalid library page';
+  end if;
+  return query select a.asset_id,a.product_name,a.mime,a.byte_length,a.registered_at
+    from luminar_media_library.visible_assets(p_workspace,null,p_before,p_before_id,p_limit) a
+    order by a.registered_at desc,a.asset_id desc;
+end; $$;
+revoke all on function luminar_media_library.list_assets(uuid,timestamptz,uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_library.list_assets(uuid,timestamptz,uuid,integer) to authenticated;
+
+-- Own immutable descriptor, not a bearer capability; no object path, receipt,
+-- claim, provider URL or signed URL. Direct Storage remains blocked.
+create function luminar_media_library.asset_descriptor(p_workspace uuid,p_asset uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+  if p_asset is null then return null; end if;
+  select pg_catalog.jsonb_build_object('assetId',a.asset_id,'workspaceId',p_workspace,'userId',a.user_id,
+    'jobKey',a.job_key,'sha256',a.sha256,'byteLength',a.byte_length,'mime',a.mime) into result
+  from luminar_media_library.visible_assets(p_workspace,p_asset,null,null,1) a;
+  return result;
+end; $$;
+revoke all on function luminar_media_library.asset_descriptor(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_library.asset_descriptor(uuid,uuid) to authenticated;
+
+create function public.list_shopee_media_library(p_workspace uuid,p_before timestamptz,p_before_id uuid,p_limit integer)
+returns table("assetId" uuid,"productName" text,mime text,"byteLength" bigint,"registeredAt" timestamptz)
+language sql stable security invoker set search_path='' as $$
+  select * from luminar_media_library.list_assets($1,$2,$3,$4);
+$$;
+revoke all on function public.list_shopee_media_library(uuid,timestamptz,uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function public.list_shopee_media_library(uuid,timestamptz,uuid,integer) to authenticated;
+create function public.get_shopee_media_library_asset(p_workspace uuid,p_asset uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$ select luminar_media_library.asset_descriptor($1,$2); $$;
+revoke all on function public.get_shopee_media_library_asset(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.get_shopee_media_library_asset(uuid,uuid) to authenticated;

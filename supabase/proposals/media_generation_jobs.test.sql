@@ -201,6 +201,13 @@ select extensions.is(public.record_verified_shopee_media_outcome('7e937aa4b383a6
 select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('b',64),'fa200000-0000-4000-8000-000000000001')$q$,'22023','Media outcome conflicts with recorded proof','changed proof is rejected');
 reset role;
 select extensions.is((select balance_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),100::bigint,'recording proof alone does not capture');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'library denies registered but unsettled artifact');
+select extensions.is((select count(*) from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50)),0::bigint,'library omits pending capture');
+reset role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select extensions.is(public.settle_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',4),'succeeded','capture settles job and ledger atomically');
 select extensions.is(public.get_shopee_media_recovery_snapshot('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),jsonb_build_object('kind','terminal','job',jsonb_build_object('jobKey','7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9','status','succeeded','revision',5)),'terminal snapshot for ledger replay');
@@ -536,5 +543,48 @@ select extensions.ok(public.acquire_shopee_media_account_recovery_admission('f10
 select extensions.throws_ok($q$select public.list_shopee_media_account_recovery_jobs('f1000000-0000-4000-8000-000000000002',10,null)$q$,'55000',null,'legacy mode denies account scan');
 reset role;
 select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'fixture closes mode');
+-- Private library: authenticating as a workspace member never reveals another account's asset.
+select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE')
+ and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer)','EXECUTE')
+ and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer)','EXECUTE')
+ and not has_function_privilege('service_role','public.get_shopee_media_library_asset(uuid,uuid)','EXECUTE'),'library surface narrowly granted');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.is(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001')->>'assetId','fa200000-0000-4000-8000-000000000001','own captured artifact accessible');
+select extensions.ok(not (public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') ?| array['objectPath','claimToken','provider','requestId','signedUrl']),'descriptor excludes secrets and paths');
+select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'own settled artifact listed');
+select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000002','fa200000-0000-4000-8000-000000000001') is null,'workspace spoof denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,51)$q$,'22023',null,'library page bounded');
+select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',now(),null,1)$q$,'22023',null,'partial cursor rejected');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',(select "registeredAt" from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'fa200000-0000-4000-8000-000000000001',50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'cursor excludes previously delivered asset');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
+select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'same workspace other member cannot read A asset');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace other member cannot list A asset');
+reset role;
+update auth.sessions set not_after=now()-interval '1 second' where id='f3000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'expired session denied');
+reset role;
+update auth.sessions set not_after=null where id='f3000000-0000-4000-8000-000000000001';
+update public.workspace_members set role='analyst' where workspace_id='f2000000-0000-4000-8000-000000000001' and user_id='f1000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'analyst role denied');
+reset role;
+update public.workspace_members set role='owner' where workspace_id='f2000000-0000-4000-8000-000000000001' and user_id='f1000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"invalid"}',true);
+select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'malformed session denied without exception');
+reset role;
+
 select * from extensions.finish();
 rollback;
