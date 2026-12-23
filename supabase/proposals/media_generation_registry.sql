@@ -1097,7 +1097,7 @@ grant execute on function public.begin_shopee_account_video_dispatch(uuid,text,u
 end; $;
 revoke all on function luminar_media_internal.reconcile_dispatch(text,uuid,text,text,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_internal.reconcile_dispatch(text,uuid,text,text,uuid,text,text) to service_role;
-create function public.reconcile_shopee_media_dispatch(text,uuid,text,text,uuid,text,text)
+create function public.reconcile_shopee_media_dispatch(p_key text,p_claim uuid,p_provider text,p_request text,p_review uuid,p_evidence text,p_source text)
 returns boolean language sql security invoker set search_path='' as $ select luminar_media_internal.reconcile_dispatch($1,$2,$3,$4,$5,$6,$7); $;
 revoke all on function public.reconcile_shopee_media_dispatch(text,uuid,text,text,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.reconcile_shopee_media_dispatch(text,uuid,text,text,uuid,text,text) to service_role;
