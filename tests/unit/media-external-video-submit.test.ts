@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from "vitest";
+import { dispatchExternalVideo, type ExternalVideoDispatchPorts } from "@/lib/affiliate/media-external-video";
+import { createSyntheticExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
+
+const claim = {
+  jobKey: "a".repeat(64), revision: 2, claimToken: "a4b58118-5190-4d0a-9b2f-81cf3b42bb00",
+  claimExpiresAt: "2099-01-01T00:00:00Z", actionKey: "affiliate.shopee.video.grok_lite.generate",
+  productName: "Produto", benefit: "Benefício", channel: "shopee",
+};
+const alt = "affiliate.shopee.video.minimax.generate";
+function ports(fixture: (request: Request) => Promise<Response>) {
+  return {begin: vi.fn(async () => true), bind: vi.fn(async () => true),
+    submit: createSyntheticExternalVideoSubmit(fixture)};
+}
+
+describe("offline engine HTTP submission", () => {
+  it.each([false, true])("serializes exact selected engine contract; alternate=%s", async alternate => {
+    const fixture = vi.fn(async (request: Request) => {
+      expect(request.url).toBe(alternate ? "https://queue.fal.run/minimax/h3-max/text-to-video" : "https://api.grok.com/v1/videos/generations");
+      expect(request.method).toBe("POST");
+      expect(request.redirect).toBe("error");
+      expect(request.credentials).toBe("omit");
+      expect(request.cache).toBe("no-store");
+      expect(request.headers.get("authorization")).toBe(alternate ? "Key fixture-only" : "Bearer fixture-only");
+      expect(request.headers.get("content-type")).toBe("application/json");
+      const body: unknown = await request.json();
+      expect(body).toEqual({
+        prompt: expect.stringContaining("Produto"), duration: 8, aspect_ratio: "9:16",
+        resolution: alternate ? "480P" : "480p", generate_audio: false,
+        ...(alternate ? {enable_safety_checker: true, prompt_expansion_mode: "disabled", sync_mode: false} :
+          {model: "grok-imagine-video-1.5-lite"}),
+      });
+      return Response.json({request_id: "fixture-id", response_url: "https://untrusted.invalid"});
+    });
+    const p = ports(fixture);
+    expect(await dispatchExternalVideo({...claim, actionKey: alternate ? alt : claim.actionKey}, p)).toEqual({
+      kind: "bound", provider: alternate ? "fal-minimax-h3-max" : "grok-imagine-video-1.5-lite", requestId: "fixture-id",
+    });
+    expect(fixture).toHaveBeenCalledOnce();
+    expect(p.bind).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    () => new Response("", {status: 429}),
+    () => new Response("", {status: 503}),
+    () => Response.redirect("https://untrusted.invalid"),
+    () => Response.json({request_id: "../unsafe"}),
+    () => new Response("x".repeat(65537)),
+    () => new Response("{invalid-json"),
+  ])("fails closed on ambiguous provider response without retry or fallback", async reply => {
+    const fixture = vi.fn(async () => reply());
+    const p = ports(fixture);
+    p.begin.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await dispatchExternalVideo(claim, p)).toEqual({kind: "deferred", reason: "submission_unconfirmed"});
+    expect(await dispatchExternalVideo(claim, p)).toEqual({kind: "deferred", reason: "existing_intent"});
+    expect(fixture).toHaveBeenCalledOnce();
+    expect(p.bind).not.toHaveBeenCalled();
+  });
+
+  it("rejects changed destinations and payload before invoking fixture", async () => {
+    const fixture = vi.fn(async () => Response.json({request_id: "id"}));
+    const submit = createSyntheticExternalVideoSubmit(fixture);
+    const captured = vi.fn<ExternalVideoDispatchPorts["submit"]>(async () => ({request_id: "id"}));
+    await dispatchExternalVideo(claim, {...ports(fixture), submit: captured});
+    const plan = captured.mock.calls[0][0];
+    await expect(submit({...plan, url: "https://untrusted.invalid"})).rejects.toThrow();
+    await expect(submit({...plan, body: {...plan.body, duration: 10}})).rejects.toThrow();
+    await expect(submit({...plan, body: {...plan.body, extra: true}})).rejects.toThrow();
+    expect(fixture).not.toHaveBeenCalled();
+  });
+
+  it("allows 500 independent synthetic submissions to enter the transport before any completes", async () => {
+    let entered = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>(resolve => { release = resolve; });
+    const jobs = Array.from({length: 500}, (_, i) => {
+      const key = i.toString(16).padStart(64, "0");
+      const p = ports(async () => {
+        entered++;
+        if (entered === 500) release();
+        await barrier;
+        return Response.json({request_id: "fixture-" + i});
+      });
+      return dispatchExternalVideo({...claim, jobKey: key, actionKey: i % 2 ? alt : claim.actionKey}, p);
+    });
+    const results = await Promise.all(jobs);
+    expect(entered).toBe(500);
+    expect(results.every(result => result.kind === "bound")).toBe(true);
+    expect(new Set(results.map(result => result.kind === "bound" ? result.requestId : "")).size).toBe(500);
+  }, 10_000);
+});
