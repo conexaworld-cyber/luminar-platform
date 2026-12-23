@@ -290,3 +290,83 @@ create function public.bind_shopee_account_video_dispatch(p_user uuid,p_key text
 returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.bind_account_video_dispatch($1,$2,$3,$4,$5,$6); $$;
 revoke all on function public.begin_shopee_account_video_dispatch(uuid,text,uuid,text),public.bind_shopee_account_video_dispatch(uuid,text,integer,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.begin_shopee_account_video_dispatch(uuid,text,uuid,text),public.bind_shopee_account_video_dispatch(uuid,text,integer,uuid,text,text) to service_role;
+
+-- One-shot administrative authorization for the exact serialized request.
+-- No issuance RPC: only privileged offline provisioning, never a user flag.
+create table luminar_media_internal.video_submission_grants (
+  job_key text primary key references luminar_media_internal.jobs(job_key) on delete restrict,
+  provider text not null check (provider in ('grok-imagine-video-1.5-lite','fal-minimax-h3-max')),
+  request_sha256 text not null check (request_sha256 ~ '^[a-f0-9]{64}$'),
+  approved_at timestamptz not null default pg_catalog.clock_timestamp(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  check (expires_at>approved_at)
+);
+create table luminar_media_internal.video_submission_receipts (
+  job_key text primary key references luminar_media_internal.video_submission_grants(job_key) on delete restrict,
+  provider text not null check (provider in ('grok-imagine-video-1.5-lite','fal-minimax-h3-max')),
+  request_id text not null check (request_id ~ '^[A-Za-z0-9_-]{1,160}$'),
+  request_sha256 text not null check (request_sha256 ~ '^[a-f0-9]{64}$'),
+  response_sha256 text not null check (response_sha256 ~ '^[a-f0-9]{64}$'),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  unique(provider,request_id)
+);
+alter table luminar_media_internal.video_submission_grants enable row level security;
+alter table luminar_media_internal.video_submission_receipts enable row level security;
+revoke all on table luminar_media_internal.video_submission_grants,luminar_media_internal.video_submission_receipts from public,anon,authenticated,service_role;
+
+create function luminar_media_internal.consume_video_submission_grant(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request_sha text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare j luminar_media_internal.jobs%rowtype;
+begin
+  perform luminar_media_internal.assert_account_video_provider(p_user,p_key,p_provider);
+  select * into j from luminar_media_internal.jobs where job_key=p_key for update;
+  if not found or p_claim is null or j.claim_token is distinct from p_claim
+    or j.status<>'dispatching' or j.revision<>2 or j.claim_expires_at<=pg_catalog.clock_timestamp() then return false; end if;
+  perform 1 from luminar_media_internal.dispatches where job_key=p_key and provider=p_provider and request_id is null;
+  if not found then return false; end if;
+  perform 1 from luminar_media_internal.release_gates where action_key=j.action_key and enabled for share;
+  if not found then return false; end if;
+  update luminar_media_internal.video_submission_grants set consumed_at=pg_catalog.clock_timestamp()
+    where job_key=p_key and provider=p_provider and request_sha256=p_request_sha
+      and consumed_at is null and expires_at>pg_catalog.clock_timestamp();
+  return found;
+end; $$;
+
+-- Journal and bind atomically. Late evidence is retained but never binds
+-- without the separate audited reconciliation flow. No credit changes here.
+create function luminar_media_internal.record_video_submission_receipt(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request text,p_request_sha text,p_response_sha text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare j luminar_media_internal.jobs%rowtype; d luminar_media_internal.dispatches%rowtype; r luminar_media_internal.video_submission_receipts%rowtype;
+begin
+  perform luminar_media_internal.assert_account_video_provider(p_user,p_key,p_provider);
+  if p_request is null or p_request !~ '^[A-Za-z0-9_-]{1,160}$'
+    or p_response_sha is null or p_response_sha !~ '^[a-f0-9]{64}$' then return false; end if;
+  select * into j from luminar_media_internal.jobs where job_key=p_key for update;
+  if not found or p_claim is null or j.claim_token is distinct from p_claim then return false; end if;
+  perform 1 from luminar_media_internal.video_submission_grants where job_key=p_key and provider=p_provider
+    and request_sha256=p_request_sha and consumed_at is not null;
+  if not found then return false; end if;
+  select * into d from luminar_media_internal.dispatches where job_key=p_key and provider=p_provider;
+  if not found or (d.request_id is not null and d.request_id<>p_request) then return false; end if;
+  select * into r from luminar_media_internal.video_submission_receipts where job_key=p_key;
+  if found then
+    return r.provider=p_provider and r.request_id=p_request and r.request_sha256=p_request_sha
+      and r.response_sha256=p_response_sha and coalesce(d.request_id=p_request,false);
+  end if;
+  if j.status not in ('dispatching','reconciliation_required') then return false; end if;
+  insert into luminar_media_internal.video_submission_receipts(job_key,provider,request_id,request_sha256,response_sha256)
+    values(p_key,p_provider,p_request,p_request_sha,p_response_sha);
+  if d.request_id=p_request then return true; end if;
+  if j.status<>'dispatching' or j.revision<>2 or j.claim_expires_at<=pg_catalog.clock_timestamp() then return false; end if;
+  update luminar_media_internal.dispatches set request_id=p_request where job_key=p_key;
+  return true;
+end; $$;
+revoke all on function luminar_media_internal.consume_video_submission_grant(uuid,text,uuid,text,text),luminar_media_internal.record_video_submission_receipt(uuid,text,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.consume_video_submission_grant(uuid,text,uuid,text,text),luminar_media_internal.record_video_submission_receipt(uuid,text,uuid,text,text,text,text) to service_role;
+create function public.consume_shopee_video_submission_grant(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request_sha text)
+returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.consume_video_submission_grant($1,$2,$3,$4,$5); $$;
+create function public.record_shopee_video_submission_receipt(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request text,p_request_sha text,p_response_sha text)
+returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.record_video_submission_receipt($1,$2,$3,$4,$5,$6,$7); $$;
+revoke all on function public.consume_shopee_video_submission_grant(uuid,text,uuid,text,text),public.record_shopee_video_submission_receipt(uuid,text,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.consume_shopee_video_submission_grant(uuid,text,uuid,text,text),public.record_shopee_video_submission_receipt(uuid,text,uuid,text,text,text,text) to service_role;
