@@ -1,6 +1,13 @@
 -- Concatenated only in the CI rollback transaction.
 create extension if not exists pgtap with schema extensions;
 select extensions.no_plan();
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.fal_video_callback_receipts'::regclass)
+ and not has_table_privilege('authenticated','luminar_media_internal.fal_video_callback_receipts','SELECT')
+ and not has_table_privilege('service_role','luminar_media_internal.fal_video_callback_receipts','INSERT'),'fal receipt private, no direct writes');
+select extensions.ok(not has_function_privilege('anon','public.record_shopee_fal_video_callback(text,text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.record_shopee_fal_video_callback(text,text,text)','EXECUTE')
+ and has_function_privilege('service_role','public.record_shopee_fal_video_callback(text,text,text)','EXECUTE'),'fal callback RPC trusted only');
+
 select extensions.is((select mode from luminar_media_internal.recovery_execution_mode),'disabled','recovery modes disabled by default');
 select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.recovery_execution_mode'::regclass)
  and not has_table_privilege('service_role','luminar_media_internal.recovery_execution_mode','UPDATE')
