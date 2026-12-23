@@ -173,8 +173,13 @@ assert.deepEqual(list,{ok:true,value:"1"});
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
 console.log("Media queue: 2 concurrent claims, one granted; expiry holds credits, gate closure blocks dispatch.");
 
-const bind=await call(`select public.bind_shopee_media_dispatch('${key}',3,'${payload.claimToken}','synthetic','ci-result-1')`,"luminar-media-ci-bind");
-assert.deepEqual(bind,{ok:true,value:"t"});
+const review=`select public.reconcile_shopee_media_dispatch('${key}','${payload.claimToken}','synthetic','ci-result-1','ca900000-0000-4000-8000-000000000001','${"e".repeat(64)}','provider_support')`;
+const reviewRace=await barrierRace(review,review,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
+assert.ok(reviewRace.every(x=>x.ok));
+assert.deepEqual(reviewRace.map(x=>x.value).sort(),["f","t"]);
+assert.equal(read(`select count(*) from luminar_media_internal.dispatch_reconciliations where job_key='${key}' and request_id='ci-result-1'`),"1");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
+console.log("Media review: concurrent identical evidence converges to one durable binding; credits unchanged.");
 // Real Storage/Auth/REST integration uses the already-bound synthetic job.
 // Keep all credentials local to the child test; no production parameters.
 fixture("notify pgrst, 'reload schema'");
