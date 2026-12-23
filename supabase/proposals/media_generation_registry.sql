@@ -23,6 +23,51 @@ create table luminar_media_internal.dispatch_reconciliations (
 alter table luminar_media_internal.dispatch_reconciliations enable row level security;
 revoke all on table luminar_media_internal.dispatch_reconciliations from public,anon,authenticated,service_role;
 
+-- A verified fal notification is only a wake hint for an ALREADY bound job.
+-- No raw provider payload, URL, signature, prompt or client-supplied owner.
+create table luminar_media_internal.fal_video_callback_receipts (
+  job_key text primary key references luminar_media_internal.dispatches(job_key) on delete restrict,
+  body_sha256 text not null check (body_sha256 ~ '^[a-f0-9]{64}$'),
+  evidence_sha256 text not null check (evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp()
+);
+alter table luminar_media_internal.fal_video_callback_receipts enable row level security;
+revoke all on table luminar_media_internal.fal_video_callback_receipts from public,anon,authenticated,service_role;
+
+-- Only a trusted signature verifier can invoke this RPC. The provider ID
+-- resolves via the existing unique (provider,request_id) index. An unknown
+-- ID can never bind a job, and a callback cannot settle or dispatch.
+create function luminar_media_internal.record_fal_video_callback(p_request text,p_body_sha text,p_evidence_sha text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare j luminar_media_internal.jobs%rowtype; r luminar_media_internal.fal_video_callback_receipts%rowtype; v_kind text;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if p_request is null or p_request !~ '^[A-Za-z0-9_-]{1,160}$' or p_body_sha is null or p_body_sha !~ '^[a-f0-9]{64}$'
+    or p_evidence_sha is null or p_evidence_sha !~ '^[a-f0-9]{64}$' then
+    raise exception using errcode='22023',message='Invalid fal callback evidence'; end if;
+  select j0.* into j from luminar_media_internal.dispatches d join luminar_media_internal.jobs j0 on j0.job_key=d.job_key
+    where d.provider='fal-minimax-h3-max' and d.request_id=p_request
+      and j0.action_key='affiliate.shopee.video.minimax.generate' for update of j0;
+  if not found then return pg_catalog.jsonb_build_object('kind','unmatched'); end if;
+  if j.status not in ('dispatching','reconciliation_required') then return pg_catalog.jsonb_build_object('kind','inactive'); end if;
+  select * into r from luminar_media_internal.fal_video_callback_receipts where job_key=j.job_key;
+  if found then
+    if r.body_sha256<>p_body_sha then return pg_catalog.jsonb_build_object('kind','conflict'); end if;
+    v_kind:='duplicate';
+  else
+    insert into luminar_media_internal.fal_video_callback_receipts(job_key,body_sha256,evidence_sha256)
+      values(j.job_key,p_body_sha,p_evidence_sha);
+    v_kind:='recorded';
+  end if;
+  return pg_catalog.jsonb_build_object('kind',v_kind,'jobKey',j.job_key,'userId',j.user_id,'requestId',p_request);
+end; $$;
+revoke all on function luminar_media_internal.record_fal_video_callback(text,text,text) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.record_fal_video_callback(text,text,text) to service_role;
+create function public.record_shopee_fal_video_callback(p_request text,p_body_sha text,p_evidence_sha text)
+returns jsonb language sql security invoker set search_path='' as $$ select luminar_media_internal.record_fal_video_callback($1,$2,$3); $$;
+revoke all on function public.record_shopee_fal_video_callback(text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.record_shopee_fal_video_callback(text,text,text) to service_role;
+
 create table luminar_media_internal.assets (
   job_key text primary key references luminar_media_internal.dispatches(job_key) on delete restrict,
   asset_id uuid not null unique,
