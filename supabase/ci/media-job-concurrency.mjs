@@ -263,11 +263,21 @@ for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const data=JSON.parse(acquired.value);
   assert.equal(data.jobKey,job.value);
   assert.equal(data.revision,2);
+  // Provision only an exact synthetic request, in the disposable DB.
+  const prompt=["Crie um vídeo publicitário vertical de produto. Não invente características, preços ou avaliações.",
+    "Produto: "+data.productName,"Benefício informado: "+data.benefit,"Canal editorial: "+data.channel].join("\n");
+  const common={prompt,duration:8,aspect_ratio:"9:16",generate_audio:false};
+  const provider=variant==="grok_lite"?"grok-imagine-video-1.5-lite":"fal-minimax-h3-max";
+  const body=variant==="grok_lite"?{...common,model:provider,resolution:"480p"}:
+    {...common,resolution:"480P",enable_safety_checker:true,prompt_expansion_mode:"disabled",sync_mode:false};
+  const digest=createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  fixture(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at)
+    values ('${data.jobKey}','${provider}','${digest}',clock_timestamp()+interval '10 minutes')`);
   videoClaims.push(data);
 }
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
-  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
+  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
   stdio:"inherit",timeout:150000
 });
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[0].jobKey}'`),"succeeded");
@@ -277,6 +287,11 @@ assert.equal(read("select count(*) from luminar_media_internal.assets where mime
 assert.equal(read(`select count(*) from luminar_media_internal.fal_video_callback_receipts where job_key='${videoClaims[1].jobKey}'`),"1");
 assert.equal(read("select count(*) from luminar_media_internal.fal_video_callback_receipts"),"1");
 console.log("Fal callback: signed duplicate converged on one private receipt, unknown ID never bound.");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"3");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_receipts r join luminar_media_internal.dispatches d using(job_key) where r.provider=d.provider and r.request_id=d.request_id"),"3");
+assert.equal(read("select has_table_privilege('authenticated','luminar_media_internal.video_submission_grants','INSERT')"),"f");
+assert.equal(read("select has_function_privilege('authenticated','public.consume_shopee_video_submission_grant(uuid,text,uuid,text,text)','EXECUTE')"),"f");
+console.log("Video submission: three one-shot grants and matching private receipts, no user privileges.");
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 assert.equal(read("select count(*) from luminar_media_internal.jobs"),"6");
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"3");
