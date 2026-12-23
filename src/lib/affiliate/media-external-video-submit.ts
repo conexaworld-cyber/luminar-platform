@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ExternalVideoDispatchPorts } from "./media-external-video";
 
@@ -22,50 +23,98 @@ const planSchema = z.discriminatedUnion("provider", [
 const replySchema = z.object({request_id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/)});
 const maxReplyBytes = 64 * 1024;
 
-// The wire contract is executable only through an explicitly injected fixture.
-// Do not wire a real transport or read provider credentials here. The paid
-// submission release gate requires reconciliation evidence and cost approval.
-export function createSyntheticExternalVideoSubmit(
-  fixture: (request: Request) => Promise<Response>,
-): ExternalVideoDispatchPorts["submit"] {
-  return async (rawPlan) => {
-    const plan = planSchema.parse(rawPlan);
-    const signal = AbortSignal.timeout(5000);
-    const request = new Request(plan.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: (plan.provider === "grok-imagine-video-1.5-lite" ? "Bearer " : "Key ") + "fixture-only",
-      },
-      body: JSON.stringify(plan.body),
-      cache: "no-store", redirect: "error", credentials: "omit", signal,
+type Plan = z.infer<typeof planSchema>;
+type Transport = (request: Request) => Promise<Response>;
+const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
+
+export type VideoSubmissionReceipt = Readonly<{
+  jobKey:string; provider:Plan["provider"]; requestId:string;
+  requestSha256:string; responseSha256:string;
+}>;
+type Admission = Readonly<Pick<VideoSubmissionReceipt,"jobKey"|"provider"|"requestSha256">>;
+
+// This function is deliberately not registered in a worker, route or runtime.
+// The release decision and durable, one-time authorization must both be
+// provided by a trusted server operator. Neither is derived from the user.
+type PreparedConfig = Readonly<{mode:"disabled"}> | Readonly<{
+  mode:"approved-pilot";
+  credentials:Readonly<{grokKey?:string;falKey?:string}>;
+  authorize:(intent:Admission)=>Promise<unknown>;
+  recordReceipt:(receipt:VideoSubmissionReceipt)=>Promise<unknown>;
+  transport:Transport;
+}>;
+
+async function send(plan:Plan,body:string,key:string,transport:Transport):Promise<{reply:z.infer<typeof replySchema>;responseSha256:string}>{
+  const controller=new AbortController();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const exchange=async()=>{
+    const request=new Request(plan.url,{
+      method:"POST",
+      headers:{"Content-Type":"application/json",Authorization:(plan.provider==="grok-imagine-video-1.5-lite"?"Bearer ":"Key ")+key},
+      body,cache:"no-store",redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",signal:controller.signal,
     });
-    const response = await fixture(request);
-    signal.throwIfAborted();
-    if (!response.ok || response.redirected || !response.body) {
-      await response.body?.cancel();
+    const response=await transport(request);
+    if(controller.signal.aborted||!response.ok||response.redirected||!response.body){
+      void response.body?.cancel().catch(()=>{});
       throw new Error("Video submission unconfirmed");
     }
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8", {fatal: true});
-    let size = 0;
-    let json = "";
-    try {
-      while (true) {
-        signal.throwIfAborted();
-        const chunk = await reader.read();
-        signal.throwIfAborted();
-        if (chunk.done) break;
-        size += chunk.value.byteLength;
-        if (size > maxReplyBytes) throw new Error("Video submission response too large");
-        json += decoder.decode(chunk.value, {stream: true});
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    const digest=createHash("sha256");
+    let size=0,json="";
+    try{
+      for(;;){
+        controller.signal.throwIfAborted();
+        const chunk=await reader.read();
+        controller.signal.throwIfAborted();
+        if(chunk.done)break;
+        size+=chunk.value.byteLength;
+        if(size>maxReplyBytes)throw new Error("Video submission response too large");
+        digest.update(chunk.value);
+        json+=decoder.decode(chunk.value,{stream:true});
       }
-      json += decoder.decode();
-      // Never propagate response/status URLs or unrelated provider data.
-      return replySchema.parse(JSON.parse(json));
-    } finally {
-      void reader.cancel().catch(() => {});
+      json+=decoder.decode();
+      return {reply:replySchema.parse(JSON.parse(json)),responseSha256:digest.digest("hex")};
+    }finally{
+      void reader.cancel().catch(()=>{});
       reader.releaseLock();
     }
+  };
+  try{
+    const timeout=new Promise<never>((_,reject)=>{
+      timer=setTimeout(()=>{controller.abort();reject(new Error("Video submission unconfirmed"));},5000);
+    });
+    return await Promise.race([exchange(),timeout]);
+  }finally{clearTimeout(timer);}
+}
+
+// Simulation shares the exact wire implementation, with no real credentials.
+export function createSyntheticExternalVideoSubmit(fixture:Transport):ExternalVideoDispatchPorts["submit"]{
+  return async raw=>{
+    const plan=planSchema.parse(raw);
+    return (await send(plan,JSON.stringify(plan.body),"fixture-only",fixture)).reply;
+  };
+}
+
+// Prepared transport. A disabled configuration cannot even access the network.
+// The authorization port must atomically consume a one-shot job-specific
+// release grant; a boolean from a browser or environment flag is not sufficient.
+// recordReceipt must durably bind the exact accepted provider ID before success.
+// Unknown responses, failed journal writes and timeouts are NEVER retried.
+export function createPreparedExternalVideoSubmit(config:PreparedConfig):ExternalVideoDispatchPorts["submit"]{
+  if(config.mode!=="approved-pilot")return async()=>{throw new Error("External video generation disabled");};
+  const {authorize,recordReceipt,transport}=config;
+  const credentials={...config.credentials};
+  return async raw=>{
+    const plan=planSchema.parse(raw);
+    const key=plan.provider==="grok-imagine-video-1.5-lite"?credentials.grokKey:credentials.falKey;
+    if(!key||/\s/.test(key))throw new Error("External video credential unavailable");
+    const body=JSON.stringify(plan.body);
+    const intent={jobKey:plan.jobKey,provider:plan.provider,requestSha256:hash(body)};
+    if(await authorize(intent)!==true)throw new Error("Video production authorization unavailable");
+    const {reply,responseSha256}=await send(plan,body,key,transport);
+    if(await recordReceipt({...intent,requestId:reply.request_id,responseSha256})!==true)
+      throw new Error("Video submission receipt unconfirmed");
+    return reply;
   };
 }
