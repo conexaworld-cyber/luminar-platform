@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
+import { createFalWebhookVerifier } from "@/lib/affiliate/media-fal-webhook";
+import { createFalVideoCallbackRpc, ingestFalVideoCallback } from "@/lib/affiliate/media-fal-callback-ingress";
 import { createSyntheticExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
@@ -82,6 +84,36 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
         expect(fixtureSubmit).toHaveBeenCalledOnce();
+        if(p===fal){
+          const keys=generateKeyPairSync("ed25519"), actor="fixture-fal-user", now=Date.now();
+          const verify=createFalWebhookVerifier({providerUserId:actor,loadKeys:async()=>[keys.publicKey],now:()=>now});
+          const record=createFalVideoCallbackRpc({projectUrl:base,serviceCredential:service,fetcher:fetch});
+          const owner=z.object({context:z.object({userId:z.string().uuid()})}).parse(await rpc.load(c.jobKey)).context.userId;
+          const wake=vi.fn(async(event:unknown)=>{
+            expect(event).toEqual({kind:"account-video-recovery",jobKey:c.jobKey,userId:owner});
+            return true;
+          });
+          const send=async(id:string,status:"OK"|"ERROR",tamper=false)=>{
+            const body=new TextEncoder().encode(JSON.stringify({request_id:id,status,payload:{url:"https://untrusted.invalid"}}));
+            const timestamp=String(Math.floor(now/1000));
+            const message=[id,actor,timestamp,sha(body)].join("\n");
+            const signature=sign(null,Buffer.from(message),keys.privateKey).toString("hex");
+            const h=new Headers({"x-fal-webhook-request-id":id,"x-fal-webhook-user-id":actor,
+              "x-fal-webhook-timestamp":timestamp,"x-fal-webhook-signature":signature});
+            if(tamper)body.fill(0);
+            return ingestFalVideoCallback(h,body,{verify,record,wake});
+          };
+          expect(await send("ci-video-0","OK")).toEqual({kind:"unmatched"}); // Grok ID
+          expect(await send("missing-id","OK")).toEqual({kind:"unmatched"});
+          expect(await send(requestId,"OK",true)).toEqual({kind:"unverified"});
+          expect(wake).not.toHaveBeenCalled();
+          const accepted=await Promise.all([send(requestId,"OK"),send(requestId,"OK")]);
+          expect(accepted).toEqual([{kind:"wake_acknowledged"},{kind:"wake_acknowledged"}]);
+          expect(wake).toHaveBeenCalledTimes(2);
+          expect(await send(requestId,"ERROR")).toEqual({kind:"conflict"});
+          expect(wake).toHaveBeenCalledTimes(2);
+          expect(await rpc.load(c.jobKey)).toMatchObject({kind:"verify",context:{status:"dispatching",revision:2}});
+        }
         const cdn=p===grok?"https://vidgen.x.ai/xai-vidgen-bucket/ci.mp4":"https://v3b.fal.media/files/ci.mp4";
         const falPath="https://queue.fal.run/minimax/h3-max/requests/"+requestId;
         const grokPath="https://api.grok.com/v1/videos/"+requestId;
