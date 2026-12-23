@@ -274,6 +274,9 @@ assert.equal(read(`select status from luminar_media_internal.jobs where job_key=
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[1].jobKey}'`),"succeeded");
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[2].jobKey}'`),"dispatching");
 assert.equal(read("select count(*) from luminar_media_internal.assets where mime='video/mp4'"),"2");
+assert.equal(read(`select count(*) from luminar_media_internal.fal_video_callback_receipts where job_key='${videoClaims[1].jobKey}'`),"1");
+assert.equal(read("select count(*) from luminar_media_internal.fal_video_callback_receipts"),"1");
+console.log("Fal callback: signed duplicate converged on one private receipt, unknown ID never bound.");
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 assert.equal(read("select count(*) from luminar_media_internal.jobs"),"6");
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"3");
