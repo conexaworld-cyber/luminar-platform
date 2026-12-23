@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
+import { createSyntheticExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
@@ -23,6 +24,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
   it("settles two valid provider fixtures, rejects short media, survives lost proof without duplicate capture",async()=>{
     expect(process.env.GITHUB_ACTIONS).toBe("true");
     expect(process.env.LUMINAR_DISPOSABLE_DB).toBe("yes");
+    expect(process.env.LUMINAR_VIDEO_WIRE_SIMULATION).toBe("yes");
     expect(JSON.parse(readFileSync("supabase/config.jsonc","utf8")).project_id).toBe("luminar-platform-ci");
     const env=execFileSync("supabase",["status","-o","env"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
     const get=(key:string)=>env.split("\n").find(l=>l.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
@@ -64,7 +66,14 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
       for(const [index,c] of claims.entries()){
         const p=index===1?fal:grok,requestId="ci-video-"+index,bytes=index===2?short:valid;
         const started=performance.now();
-        const submit=vi.fn(async()=>({request_id:requestId}));
+        const fixtureSubmit=vi.fn(async(request:Request)=>{
+          expect(request.url).toBe(p===grok?"https://api.grok.com/v1/videos/generations":"https://queue.fal.run/minimax/h3-max/text-to-video");
+          expect(request.method).toBe("POST");
+          expect(request.headers.get("authorization")).toBe(p===grok?"Bearer fixture-only":"Key fixture-only");
+          expect(await request.json()).toMatchObject({duration:8,aspect_ratio:"9:16",resolution:p===grok?"480p":"480P",generate_audio:false});
+          return Response.json({request_id:requestId});
+        });
+        const submit=createSyntheticExternalVideoSubmit(fixtureSubmit);
         const dispatchPorts={
           begin:(jobKey:string,token:string,provider:string)=>rpcCall("begin_shopee_media_dispatch",{p_key:jobKey,p_claim:token,p_provider:provider}),
           bind:(jobKey:string,revision:2,token:string,provider:string,request:string)=>rpcCall("bind_shopee_media_dispatch",{p_key:jobKey,p_revision:revision,p_claim:token,p_provider:provider,p_request:request}),
@@ -72,7 +81,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
         };
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
-        expect(submit).toHaveBeenCalledOnce();
+        expect(fixtureSubmit).toHaveBeenCalledOnce();
         const cdn=p===grok?"https://vidgen.x.ai/xai-vidgen-bucket/ci.mp4":"https://v3b.fal.media/files/ci.mp4";
         const falPath="https://queue.fal.run/minimax/h3-max/requests/"+requestId;
         const grokPath="https://api.grok.com/v1/videos/"+requestId;
