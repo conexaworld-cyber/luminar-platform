@@ -227,11 +227,12 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
     return parsed;
   }
   return {
-    async list(rawWorkspace:unknown,rawCursor:unknown=null,rawLimit:unknown=20){
+    async list(rawWorkspace:unknown,rawCursor:unknown=null,rawLimit:unknown=20,rawKind:unknown="todos"){
       const workspace=uuid.parse(rawWorkspace),cursor=libraryCursor.parse(rawCursor),limit=z.number().int().min(1).max(50).parse(rawLimit);
+      const kind=z.enum(["todos","imagens","videos"]).parse(rawKind);
       const rows=z.array(libraryItem).max(limit).parse(await userRpc("list_shopee_media_library",{
-        p_workspace:workspace,p_before:cursor?.registeredAt??null,p_before_id:cursor?.assetId??null,p_limit:limit}));
-      if(new Set(rows.map(r=>r.assetId)).size!==rows.length)throw new Error("Media library unavailable");
+        p_workspace:workspace,p_before:cursor?.registeredAt??null,p_before_id:cursor?.assetId??null,p_limit:limit,p_kind:kind}));
+      if(rows.some(r=>kind==="videos"?r.mime!=="video/mp4":kind==="imagens"?r.mime==="video/mp4":false)||new Set(rows.map(r=>r.assetId)).size!==rows.length)throw new Error("Media library unavailable");
       return rows;
     },
     async download(rawWorkspace:unknown,rawAsset:unknown):Promise<Response>{

@@ -173,8 +173,13 @@ assert.deepEqual(list,{ok:true,value:"1"});
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
 console.log("Media queue: 2 concurrent claims, one granted; expiry holds credits, gate closure blocks dispatch.");
 
-const bind=await call(`select public.bind_shopee_media_dispatch('${key}',3,'${payload.claimToken}','synthetic','ci-result-1')`,"luminar-media-ci-bind");
-assert.deepEqual(bind,{ok:true,value:"t"});
+const review=`select public.reconcile_shopee_media_dispatch('${key}','${payload.claimToken}','synthetic','ci-result-1','ca900000-0000-4000-8000-000000000001','${"e".repeat(64)}','provider_support')`;
+const reviewRace=await barrierRace(review,review,`select 1 from luminar_media_internal.jobs where job_key='${key}' for update`);
+assert.ok(reviewRace.every(x=>x.ok));
+assert.deepEqual(reviewRace.map(x=>x.value).sort(),["f","t"]);
+assert.equal(read(`select count(*) from luminar_media_internal.dispatch_reconciliations where job_key='${key}' and request_id='ci-result-1'`),"1");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"90:90");
+console.log("Media review: concurrent identical evidence converges to one durable binding; credits unchanged.");
 // Real Storage/Auth/REST integration uses the already-bound synthetic job.
 // Keep all credentials local to the child test; no production parameters.
 fixture("notify pgrst, 'reload schema'");
@@ -258,23 +263,62 @@ for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const data=JSON.parse(acquired.value);
   assert.equal(data.jobKey,job.value);
   assert.equal(data.revision,2);
+  // Provision only an exact synthetic request, in the disposable DB.
+  const prompt=["Crie um vídeo publicitário vertical de produto. Não invente características, preços ou avaliações.",
+    "Produto: "+data.productName,"Benefício informado: "+data.benefit,"Canal editorial: "+data.channel].join("\n");
+  const common={prompt,duration:8,aspect_ratio:"9:16",generate_audio:false};
+  const provider=variant==="grok_lite"?"grok-imagine-video-1.5-lite":"fal-minimax-h3-max";
+  const body=variant==="grok_lite"?{...common,model:provider,resolution:"480p"}:
+    {...common,resolution:"480P",enable_safety_checker:true,prompt_expansion_mode:"disabled",sync_mode:false};
+  const digest=createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  fixture(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at)
+    values ('${data.jobKey}','${provider}','${digest}',clock_timestamp()+interval '10 minutes')`);
   videoClaims.push(data);
 }
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
-  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
+  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
   stdio:"inherit",timeout:150000
 });
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[0].jobKey}'`),"succeeded");
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[1].jobKey}'`),"succeeded");
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[2].jobKey}'`),"dispatching");
 assert.equal(read("select count(*) from luminar_media_internal.assets where mime='video/mp4'"),"2");
+assert.equal(read(`select count(*) from luminar_media_internal.fal_video_callback_receipts where job_key='${videoClaims[1].jobKey}'`),"1");
+assert.equal(read("select count(*) from luminar_media_internal.fal_video_callback_receipts"),"1");
+console.log("Fal callback: signed duplicate converged on one private receipt, unknown ID never bound.");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"3");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_receipts r join luminar_media_internal.dispatches d using(job_key) where r.provider=d.provider and r.request_id=d.request_id"),"3");
+assert.equal(read("select has_table_privilege('authenticated','luminar_media_internal.video_submission_grants','INSERT')"),"f");
+assert.equal(read("select has_function_privilege('authenticated','public.consume_shopee_video_submission_grant(uuid,text,uuid,text,text)','EXECUTE')"),"f");
+console.log("Video submission: three one-shot grants and matching private receipts, no user privileges.");
 assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"4");
 assert.equal(read("select count(*) from luminar_media_internal.jobs"),"6");
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"3");
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
 console.log("Media video pipeline: two synthetic provider outputs stored/captured once; short output held; wallet consistent.");
+// Mixed history: two newer videos and the previous PNG. A one-row image
+// page must find the older PNG, not filter a page of newer videos in memory.
+const ownLibraryPage=(kind,before=null)=>authRequest("/rest/v1/rpc/list_shopee_media_library",
+  {apikey:anonKey,Authorization:"Bearer "+first.token},
+  {p_workspace:workspace,p_before:before?.registeredAt??null,p_before_id:before?.assetId??null,p_limit:1,p_kind:kind});
+const latest=await ownLibraryPage("todos");
+assert.equal(latest.length,1);
+assert.equal(latest[0].mime,"video/mp4");
+const imagePage=await ownLibraryPage("imagens");
+assert.equal(imagePage.length,1);
+assert.equal(imagePage[0].assetId,"ca500000-0000-4000-8000-000000000001");
+assert.equal(imagePage[0].mime,"image/png");
+assert.deepEqual(await ownLibraryPage("imagens",imagePage[0]),[]);
+const firstVideo=await ownLibraryPage("videos");
+const secondVideo=await ownLibraryPage("videos",firstVideo[0]);
+assert.equal(firstVideo[0].mime,"video/mp4");
+assert.equal(secondVideo[0].mime,"video/mp4");
+assert.notEqual(firstVideo[0].assetId,secondVideo[0].assetId);
+assert.deepEqual(await ownLibraryPage("videos",secondVideo[0]),[]);
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Media library: filtering occurs before page limit; older image and two video pages found with no wallet changes.");
 
 // The workflow always discards the entire stack; no live tables, APIs or providers.
 
@@ -501,6 +545,70 @@ console.log("Claimed video remains non-deliverable after delivery delay; provide
 
 assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('legacy','disabled')"),"t");
 assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('disabled','account')"),"t");
+
+// Exercise account recovery while the real account mode is active, before
+// the later 500-account incident scenario deliberately disables recovery.
+// End-to-end image on B's independent wallet (one video remains reserved).
+// The disposable-only image tariff is the existing fixture price of 30.
+const imageCreateSql=`select public.create_shopee_affiliate_media_job('${capacityWorkspace}','${capacityUser}','${capacitySession}','flux-image-fixture','Produto ficticio','Beneficio sintetico','TikTok','image',null)`;
+const imageGate="affiliate.shopee.image.generate";
+// Earlier negative cases shut ALL gates; only video gates were reopened.
+// Prove the fixture cannot reserve while image is disabled, then open
+// only the image gate in this disposable CI database.
+assert.equal(read(`select enabled from luminar_media_internal.release_gates where action_key='${imageGate}'`),"f");
+assert.deepEqual(await call(imageCreateSql,"luminar-flux-create-disabled"),{ok:false,code:"42501"});
+assert.equal(read("select count(*) from luminar_media_internal.jobs where request_key='flux-image-fixture'"),"0");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:40");
+assert.equal(read(`select credits_per_use from public.workspace_hub_action_prices where hub_key='affiliate' and action_key='${imageGate}' and is_active`),"30");
+fixture(`update luminar_media_internal.release_gates set enabled=true where action_key='${imageGate}'`);
+const imageJob=await call(imageCreateSql,"luminar-flux-create");
+assert.ok(imageJob.ok, "FLUX fixture creation failed: "+JSON.stringify(imageJob));
+assert.match(imageJob.value,/^[a-f0-9]{64}$/);
+const imageClaimResult=await call(claim(imageJob.value),"luminar-flux-claim");
+assert.ok(imageClaimResult.ok&&imageClaimResult.value,"FLUX fixture claim failed: "+JSON.stringify(imageClaimResult));
+const fluxClaim=JSON.parse(imageClaimResult.value);
+assert.equal(fluxClaim.actionKey,"affiliate.shopee.image.generate");
+assert.equal(fluxClaim.revision,2);
+const fluxPrompt=["Crie uma imagem publicitária vertical de conceito editorial.",
+  "Não invente características, preços, avaliações, logotipos ou textos promocionais.",
+  "Produto: "+fluxClaim.productName,"Benefício informado: "+fluxClaim.benefit,"Canal editorial: "+fluxClaim.channel].join("\n");
+const fluxBody=JSON.stringify({prompt:fluxPrompt,image_size:{width:576,height:1024},num_inference_steps:4,num_images:1,
+  enable_safety_checker:true,output_format:"jpeg",sync_mode:false});
+const fluxDigest=createHash("sha256").update(fluxBody).digest("hex");
+const fluxBegin=`select public.begin_shopee_image_submission('${capacityUser}','${imageJob.value}','${uuid(fluxClaim.claimToken)}','fal-flux-schnell','${fluxDigest}')`;
+assert.deepEqual(await call(fluxBegin,"luminar-flux-no-grant"),{ok:true,value:"f"});
+assert.equal(read(`select count(*) from luminar_media_internal.dispatches where job_key='${imageJob.value}'`),"0");
+fixture(`insert into luminar_media_internal.image_submission_grants(job_key,provider,request_sha256,expires_at)
+ values ('${imageJob.value}','fal-flux-schnell','${fluxDigest}',clock_timestamp()+interval '10 minutes')`);
+// The gate is rechecked at the submission transaction, even with a valid
+// grant and active claim. Denial must not consume the single-use grant.
+fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
+assert.deepEqual(await call(fluxBegin,"luminar-flux-grant-gate-closed"),{ok:true,value:"f"});
+assert.equal(read(`select count(*) from luminar_media_internal.image_submission_grants where job_key='${imageJob.value}' and consumed_at is null`),"1");
+assert.equal(read(`select count(*) from luminar_media_internal.dispatches where job_key='${imageJob.value}'`),"0");
+fixture(`update luminar_media_internal.release_gates set enabled=true where action_key='${imageGate}'`);
+assert.equal(read("select has_table_privilege('authenticated','luminar_media_internal.image_submission_grants','INSERT')"),"f");
+assert.equal(read("select has_table_privilege('service_role','luminar_media_internal.image_submission_receipts','INSERT')"),"f");
+assert.equal(read("select has_function_privilege('authenticated','public.begin_shopee_image_submission(uuid,text,uuid,text,text)','EXECUTE')"),"f");
+assert.equal(read("select has_function_privilege('anon','public.record_shopee_image_submission_receipt(uuid,text,uuid,text,text,text,text)','EXECUTE')"),"f");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"40:40");
+try{
+  execFileSync("npm",["test","--","tests/unit/media-flux-image-pipeline-ci.test.ts"],{
+   env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_OTHER_USER:user,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
+   stdio:"inherit",timeout:150000
+  });
+}finally{
+  fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
+}
+assert.equal(read(`select count(*) from luminar_media_internal.image_submission_grants where job_key='${imageJob.value}' and consumed_at is not null`),"1");
+assert.equal(read(`select count(*) from luminar_media_internal.image_submission_receipts r join luminar_media_internal.dispatches d using(job_key) where r.job_key='${imageJob.value}' and r.request_id=d.request_id and r.provider=d.provider and r.request_sha256='${fluxDigest}'`),"1");
+assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${imageJob.value}'`),"succeeded");
+assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${capacityWorkspace}' and entry_type='capture'`),"1");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:10");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"20:40");
+console.log("FLUX fixture: unique exact grant and private receipt, actual JPEG decode and Storage, one capture, other account unchanged.");
+
+
 
 // Each of these same 500 accounts has an independent durable recovery lane.
 // Acquire them through ten simultaneous DB connections; no provider or debits.

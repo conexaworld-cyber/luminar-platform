@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "studio:preflight": "node scripts/studio-pilot-preflight.mjs",
+    "test:studio-preflight": "node --test scripts/studio-pilot-preflight.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

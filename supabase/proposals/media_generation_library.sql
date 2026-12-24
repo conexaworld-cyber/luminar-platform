@@ -29,7 +29,7 @@ create index media_jobs_library_owner_idx on luminar_media_internal.jobs(user_id
 
 -- Only called by the narrowly scoped definer functions below. An asset is
 -- visible after verified output AND atomic capture, never during reconciliation.
-create function luminar_media_library.visible_assets(p_workspace uuid,p_asset uuid,p_before timestamptz,p_before_id uuid,p_limit integer)
+create function luminar_media_library.visible_assets(p_workspace uuid,p_asset uuid,p_before timestamptz,p_before_id uuid,p_limit integer,p_kind text default 'todos')
 returns table(asset_id uuid,product_name text,mime text,byte_length bigint,registered_at timestamptz,
   job_key text,user_id uuid,sha256 text)
 language sql stable security invoker set search_path='' as $$
@@ -41,6 +41,7 @@ language sql stable security invoker set search_path='' as $$
     and r.amount_credits=j.price_credits and r.idempotency_key='media:'||j.job_key
   where j.workspace_id=p_workspace and j.user_id=(select luminar_media_library.authorized_actor(p_workspace))
     and j.status='succeeded' and j.revision=o.source_revision+2
+    and (p_kind='todos' or (p_kind='imagens' and a.mime in ('image/png','image/jpeg')) or (p_kind='videos' and a.mime='video/mp4'))
     and (p_asset is null or a.asset_id=p_asset)
     and (p_before is null or (a.registered_at,a.asset_id)<(p_before,p_before_id))
     and a.object_path=j.workspace_id::text||'/'||j.user_id::text||'/'||j.job_key||'/'||a.sha256||
@@ -49,22 +50,22 @@ language sql stable security invoker set search_path='' as $$
       and l.hub_key='affiliate' and l.entry_type='capture' and l.amount_credits=-j.price_credits and l.idempotency_key='capture:'||r.id::text)
   order by a.registered_at desc,a.asset_id desc limit p_limit;
 $$;
-revoke all on function luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer) from public,anon,authenticated,service_role;
+revoke all on function luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer,text) from public,anon,authenticated,service_role;
 
-create function luminar_media_library.list_assets(p_workspace uuid,p_before timestamptz,p_before_id uuid,p_limit integer)
+create function luminar_media_library.list_assets(p_workspace uuid,p_before timestamptz,p_before_id uuid,p_limit integer,p_kind text)
 returns table("assetId" uuid,"productName" text,mime text,"byteLength" bigint,"registeredAt" timestamptz)
 language plpgsql stable security definer set search_path='' as $$
 begin
-  if p_limit is null or p_limit not between 1 and 50 or (p_before is null)<>(p_before_id is null)
+  if p_kind is null or p_kind not in ('todos','imagens','videos') or p_limit is null or p_limit not between 1 and 50 or (p_before is null)<>(p_before_id is null)
     or (p_before is not null and not pg_catalog.isfinite(p_before)) then
     raise exception using errcode='22023',message='Invalid library page';
   end if;
   return query select a.asset_id,a.product_name,a.mime,a.byte_length,a.registered_at
-    from luminar_media_library.visible_assets(p_workspace,null,p_before,p_before_id,p_limit) a
+    from luminar_media_library.visible_assets(p_workspace,null,p_before,p_before_id,p_limit,p_kind) a
     order by a.registered_at desc,a.asset_id desc;
 end; $$;
-revoke all on function luminar_media_library.list_assets(uuid,timestamptz,uuid,integer) from public,anon,authenticated,service_role;
-grant execute on function luminar_media_library.list_assets(uuid,timestamptz,uuid,integer) to authenticated;
+revoke all on function luminar_media_library.list_assets(uuid,timestamptz,uuid,integer,text) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_library.list_assets(uuid,timestamptz,uuid,integer,text) to authenticated;
 
 -- Own immutable descriptor, not a bearer capability; no object path, receipt,
 -- claim, provider URL or signed URL. Direct Storage remains blocked.
@@ -81,13 +82,13 @@ end; $$;
 revoke all on function luminar_media_library.asset_descriptor(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_library.asset_descriptor(uuid,uuid) to authenticated;
 
-create function public.list_shopee_media_library(p_workspace uuid,p_before timestamptz,p_before_id uuid,p_limit integer)
+create function public.list_shopee_media_library(p_workspace uuid,p_before timestamptz,p_before_id uuid,p_limit integer,p_kind text default 'todos')
 returns table("assetId" uuid,"productName" text,mime text,"byteLength" bigint,"registeredAt" timestamptz)
 language sql stable security invoker set search_path='' as $$
-  select * from luminar_media_library.list_assets($1,$2,$3,$4);
+  select * from luminar_media_library.list_assets($1,$2,$3,$4,$5);
 $$;
-revoke all on function public.list_shopee_media_library(uuid,timestamptz,uuid,integer) from public,anon,authenticated,service_role;
-grant execute on function public.list_shopee_media_library(uuid,timestamptz,uuid,integer) to authenticated;
+revoke all on function public.list_shopee_media_library(uuid,timestamptz,uuid,integer,text) from public,anon,authenticated,service_role;
+grant execute on function public.list_shopee_media_library(uuid,timestamptz,uuid,integer,text) to authenticated;
 create function public.get_shopee_media_library_asset(p_workspace uuid,p_asset uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$ select luminar_media_library.asset_descriptor($1,$2); $$;
 revoke all on function public.get_shopee_media_library_asset(uuid,uuid) from public,anon,authenticated,service_role;

@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 const messages = {
   configuration: "As credenciais da Shopee estão incompletas neste ambiente.",
+  quota: "O orçamento de consultas do catálogo está indisponível ou atingido.",
   timeout: "A Shopee não respondeu dentro de 15 segundos.",
   network: "Não foi possível estabelecer conexão com a Shopee.",
   http: "A Shopee devolveu um erro HTTP.",

@@ -1,11 +1,14 @@
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
+import { createFalWebhookVerifier } from "@/lib/affiliate/media-fal-webhook";
+import { createFalVideoCallbackRpc, ingestFalVideoCallback } from "@/lib/affiliate/media-fal-callback-ingress";
+import { describeVideoPilotRequest } from "@/lib/affiliate/media-external-video-submit";
+import { createAccountVideoPilot, createVideoSubmissionRpc } from "@/lib/affiliate/media-video-submission-rpc";
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
@@ -23,6 +26,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
   it("settles two valid provider fixtures, rejects short media, survives lost proof without duplicate capture",async()=>{
     expect(process.env.GITHUB_ACTIONS).toBe("true");
     expect(process.env.LUMINAR_DISPOSABLE_DB).toBe("yes");
+    expect(process.env.LUMINAR_VIDEO_WIRE_SIMULATION).toBe("yes");
     expect(JSON.parse(readFileSync("supabase/config.jsonc","utf8")).project_id).toBe("luminar-platform-ci");
     const env=execFileSync("supabase",["status","-o","env"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
     const get=(key:string)=>env.split("\n").find(l=>l.startsWith(key+"="))?.slice(key.length+1).replace(/^"|"$/g,"");
@@ -31,6 +35,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
     const service=get("SECRET_KEY")||get("SERVICE_ROLE_KEY")!;
     const anon=get("PUBLISHABLE_KEY")||get("ANON_KEY")!;
     expect(Boolean(service&&anon)).toBe(true);
+    const userId=z.string().uuid().parse(process.env.LUMINAR_VIDEO_PIPELINE_USER);
     const claims=configSchema.parse(JSON.parse(process.env.LUMINAR_VIDEO_PIPELINE_CLAIMS??"null"));
     expect(new Set(claims.map(c=>c.jobKey)).size).toBe(3);
     expect(claims.map(c=>c.actionKey)).toEqual(["affiliate.shopee.video.grok_lite.generate","affiliate.shopee.video.minimax.generate","affiliate.shopee.video.grok_lite.generate"]);
@@ -64,15 +69,79 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
       for(const [index,c] of claims.entries()){
         const p=index===1?fal:grok,requestId="ci-video-"+index,bytes=index===2?short:valid;
         const started=performance.now();
-        const submit=vi.fn(async()=>({request_id:requestId}));
-        const dispatchPorts={
-          begin:(jobKey:string,token:string,provider:string)=>rpcCall("begin_shopee_media_dispatch",{p_key:jobKey,p_claim:token,p_provider:provider}),
-          bind:(jobKey:string,revision:2,token:string,provider:string,request:string)=>rpcCall("bind_shopee_media_dispatch",{p_key:jobKey,p_revision:revision,p_claim:token,p_provider:provider,p_request:request}),
-          submit,
-        };
-        expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
-        expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
-        expect(submit).toHaveBeenCalledOnce();
+        const fixtureSubmit=vi.fn(async(request:Request)=>{
+          expect(request.url).toBe(p===grok?"https://api.grok.com/v1/videos/generations":"https://queue.fal.run/minimax/h3-max/text-to-video");
+          expect(request.method).toBe("POST");
+          expect(request.headers.get("authorization")).toBe(p===grok?"Bearer fixture-only":"Key fixture-only");
+          const raw=await request.text();
+          expect(createHash("sha256").update(raw).digest("hex")).toBe(describeVideoPilotRequest(c).requestSha256);
+          expect(JSON.parse(raw)).toMatchObject({duration:8,aspect_ratio:"9:16",resolution:p===grok?"480p":"480P",generate_audio:false});
+          return Response.json({request_id:requestId});
+        });
+        const submission=createVideoSubmissionRpc({projectUrl:base,serviceCredential:service,fetcher:fetch,
+          scope:{userId,jobKey:c.jobKey,claimToken:c.claimToken}});
+        const intent=describeVideoPilotRequest(c);
+        expect(intent.provider).toBe(p);
+        let admissionCalls=0;
+        const localFetch=vi.fn<typeof fetch>(async(input,init)=>{
+          const url=String(input);
+          // The pilot's database transport is restricted to this disposable
+          // loopback API. The independent provider transport is a fixture.
+          expect(new URL(url).origin).toBe(base);
+          if(url.endsWith("/consume_shopee_video_submission_grant")){
+            admissionCalls++;
+            expect(await submission.authorize({...intent,requestSha256:"0".repeat(64)})).toBe(false);
+            const response=await fetch(input,init);
+            expect(await submission.authorize(intent)).toBe(false);
+            return response;
+          }
+          return fetch(input,init);
+        });
+        const foreign=createVideoSubmissionRpc({projectUrl:base,serviceCredential:service,fetcher:fetch,
+          scope:{userId:"00000000-0000-4000-8000-000000000099",jobKey:c.jobKey,claimToken:c.claimToken}});
+        await expect(foreign.begin(c.jobKey,c.claimToken,p)).rejects.toThrow("unconfirmed");
+        const run=createAccountVideoPilot({mode:"approved-pilot",projectUrl:base,serviceCredential:service,
+          scope:{userId,jobKey:c.jobKey,claimToken:c.claimToken},fetcher:localFetch,
+          credentials:{grokKey:"fixture-only",falKey:"fixture-only"},transport:fixtureSubmit});
+        expect(await createAccountVideoPilot({mode:"disabled"})(c)).toEqual({kind:"disabled"});
+        expect(await run(c)).toEqual({kind:"bound",provider:p,requestId});
+        expect(await run(c)).toEqual({kind:"deferred",reason:"existing_intent"});
+        expect(fixtureSubmit).toHaveBeenCalledOnce();
+        expect(admissionCalls).toBe(1);
+        const persisted={...intent,requestId,responseSha256:createHash("sha256").update(JSON.stringify({request_id:requestId})).digest("hex")};
+        expect(await submission.recordReceipt(persisted)).toBe(true);
+        expect(await submission.recordReceipt({...persisted,responseSha256:"0".repeat(64)})).toBe(false);
+        expect(await submission.authorize({jobKey:"0".repeat(64),provider:p,requestSha256:persisted.requestSha256})).toBe(false);
+        if(p===fal){
+          const keys=generateKeyPairSync("ed25519"), actor="fixture-fal-user", now=Date.now();
+          const verify=createFalWebhookVerifier({providerUserId:actor,loadKeys:async()=>[keys.publicKey],now:()=>now});
+          const record=createFalVideoCallbackRpc({projectUrl:base,serviceCredential:service,fetcher:fetch});
+          const owner=z.object({context:z.object({userId:z.string().uuid()})}).parse(await rpc.load(c.jobKey)).context.userId;
+          const wake=vi.fn(async(event:unknown)=>{
+            expect(event).toEqual({kind:"account-video-recovery",jobKey:c.jobKey,userId:owner});
+            return true;
+          });
+          const send=async(id:string,status:"OK"|"ERROR",tamper=false)=>{
+            const body=new TextEncoder().encode(JSON.stringify({request_id:id,status,payload:{url:"https://untrusted.invalid"}}));
+            const timestamp=String(Math.floor(now/1000));
+            const message=[id,actor,timestamp,sha(body)].join("\n");
+            const signature=sign(null,Buffer.from(message),keys.privateKey).toString("hex");
+            const h=new Headers({"x-fal-webhook-request-id":id,"x-fal-webhook-user-id":actor,
+              "x-fal-webhook-timestamp":timestamp,"x-fal-webhook-signature":signature});
+            if(tamper)body.fill(0);
+            return ingestFalVideoCallback(h,body,{verify,record,wake});
+          };
+          expect(await send("ci-video-0","OK")).toEqual({kind:"unmatched"}); // Grok ID
+          expect(await send("missing-id","OK")).toEqual({kind:"unmatched"});
+          expect(await send(requestId,"OK",true)).toEqual({kind:"unverified"});
+          expect(wake).not.toHaveBeenCalled();
+          const accepted=await Promise.all([send(requestId,"OK"),send(requestId,"OK")]);
+          expect(accepted).toEqual([{kind:"wake_acknowledged"},{kind:"wake_acknowledged"}]);
+          expect(wake).toHaveBeenCalledTimes(2);
+          expect(await send(requestId,"ERROR")).toEqual({kind:"conflict"});
+          expect(wake).toHaveBeenCalledTimes(2);
+          expect(await rpc.load(c.jobKey)).toMatchObject({kind:"verify",context:{status:"dispatching",revision:2}});
+        }
         const cdn=p===grok?"https://vidgen.x.ai/xai-vidgen-bucket/ci.mp4":"https://v3b.fal.media/files/ci.mp4";
         const falPath="https://queue.fal.run/minimax/h3-max/requests/"+requestId;
         const grokPath="https://api.grok.com/v1/videos/"+requestId;

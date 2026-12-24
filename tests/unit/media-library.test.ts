@@ -55,7 +55,16 @@ describe("private media library",()=>{
     const f=mock();
     expect(await createPrivateMediaLibrary(config).list(context.workspaceId)).toEqual([item]);
     expect(f).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({p_workspace:context.workspaceId,p_before:null,p_before_id:null,p_limit:20});
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({p_workspace:context.workspaceId,p_before:null,p_before_id:null,p_limit:20,p_kind:"todos"});
+  });
+  it("requests the format before pagination and rejects mismatched responses",async()=>{
+    const f=mock();
+    const l=createPrivateMediaLibrary(config);
+    expect(await l.list(context.workspaceId,null,21,"imagens")).toEqual([item]);
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toMatchObject({p_limit:21,p_kind:"imagens"});
+    await expect(l.list(context.workspaceId,null,21,"videos")).rejects.toThrow("Media library unavailable");
+    await expect(l.list(context.workspaceId,null,21,"bad")).rejects.toThrow();
+    expect(f).toHaveBeenCalledTimes(2);
   });
   it("authorizes, reads exact private bytes, reauthorizes and returns no-store attachment",async()=>{
     const f=mock();
@@ -137,6 +146,8 @@ describe.skipIf(process.env.LUMINAR_LIBRARY_CI!=="yes")("local authenticated lib
     const library=createPrivateMediaLibrary(local);
     const rows=await library.list(context.workspaceId);
     expect(rows.map(r=>r.assetId)).toContain(context.assetId);
+    expect((await library.list(context.workspaceId,null,21,"imagens")).map(r=>r.assetId)).toContain(context.assetId);
+    expect((await library.list(context.workspaceId,null,21,"videos")).every(r=>r.mime==="video/mp4")).toBe(true);
     const result=await library.download(context.workspaceId,context.assetId);
     const expected=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=","base64");
     expect(Buffer.from(await result.arrayBuffer())).toEqual(expected);
@@ -149,6 +160,7 @@ describe.skipIf(process.env.LUMINAR_LIBRARY_CI!=="yes")("local authenticated lib
     expect(Buffer.from(await next.arrayBuffer())).toEqual(expected);
     const other=createPrivateMediaLibrary({...local,accessToken:process.env.LUMINAR_LIBRARY_OTHER_TOKEN!});
     expect(await other.list(context.workspaceId)).toEqual([]);
+    expect(await other.list(context.workspaceId,null,21,"imagens")).toEqual([]);
     await expect(other.download(context.workspaceId,context.assetId)).rejects.toThrow("Private media unavailable");
   },30_000);
 });

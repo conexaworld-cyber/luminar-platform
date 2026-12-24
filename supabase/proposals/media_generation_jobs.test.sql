@@ -1,6 +1,13 @@
 -- Concatenated only in the CI rollback transaction.
 create extension if not exists pgtap with schema extensions;
 select extensions.no_plan();
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.fal_video_callback_receipts'::regclass)
+ and not has_table_privilege('authenticated','luminar_media_internal.fal_video_callback_receipts','SELECT')
+ and not has_table_privilege('service_role','luminar_media_internal.fal_video_callback_receipts','INSERT'),'fal receipt private, no direct writes');
+select extensions.ok(not has_function_privilege('anon','public.record_shopee_fal_video_callback(text,text,text)','EXECUTE')
+ and not has_function_privilege('authenticated','public.record_shopee_fal_video_callback(text,text,text)','EXECUTE')
+ and has_function_privilege('service_role','public.record_shopee_fal_video_callback(text,text,text)','EXECUTE'),'fal callback RPC trusted only');
+
 select extensions.is((select mode from luminar_media_internal.recovery_execution_mode),'disabled','recovery modes disabled by default');
 select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.recovery_execution_mode'::regclass)
  and not has_table_privilege('service_role','luminar_media_internal.recovery_execution_mode','UPDATE')
@@ -141,6 +148,7 @@ select extensions.ok(public.get_shopee_media_verification_context('7e937aa4b383a
 reset role;
 update luminar_media_internal.jobs set claim_expires_at=clock_timestamp()-interval '1 second' where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9';
 set local role service_role;
+select extensions.throws_ok($q$select public.bind_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2,current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one')$q$,'22023','Media dispatch review required','expired lease cannot bypass review before state transition');
 select extensions.is(public.expire_shopee_media_claim('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2),true,'expired lease requires reconciliation');
 select extensions.is(public.expire_shopee_media_claim('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2),false,'expiry is idempotent');
 select extensions.ok(public.claim_shopee_media_job('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',1) is null,'expired claim cannot dispatch again');
@@ -175,7 +183,22 @@ select extensions.throws_ok($q$select public.record_verified_shopee_media_outcom
 select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_no_output',repeat('a',64),'fa200000-0000-4000-8000-000000000001')$q$,'22023','Invalid media outcome evidence','no-output cannot include asset');
 select extensions.throws_ok($q$select public.record_verified_shopee_media_outcome('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'fa100000-0000-4000-8000-000000000001','verified_output_stored',repeat('a',64),'fa200000-0000-4000-8000-000000000001')$q$,'22023','Media request not bound','unbound dispatch cannot settle');
 select extensions.throws_ok($q$select public.bind_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',2,current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one')$q$,'22023','Media dispatch revision or state mismatch','stale revision cannot bind');
-select extensions.is(public.bind_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one'),true,'late request associated after expiry');
+select extensions.ok(not has_function_privilege('anon','public.reconcile_shopee_media_dispatch(text,uuid,text,text,uuid,text,text)','EXECUTE') and not has_function_privilege('authenticated','public.reconcile_shopee_media_dispatch(text,uuid,text,text,uuid,text,text)','EXECUTE') and has_function_privilege('service_role','public.reconcile_shopee_media_dispatch(text,uuid,text,text,uuid,text,text)','EXECUTE'),'review RPC service only');
+select extensions.ok(not has_table_privilege('service_role','luminar_media_internal.dispatch_reconciliations','INSERT') and not has_table_privilege('service_role','luminar_media_internal.dispatch_reconciliations','UPDATE') and not has_table_privilege('authenticated','luminar_media_internal.dispatch_reconciliations','SELECT'),'review evidence private, no direct writes');
+select extensions.throws_ok($q$select public.bind_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',3,current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one')$q$,'22023','Media dispatch review required','late binding requires review evidence');
+select extensions.throws_ok($q$select public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9','fa300000-0000-4000-8000-000000000001','synthetic','result-one','fa900000-0000-4000-8000-000000000001',repeat('e',64),'provider_support')$q$,'42501','Media claim does not match','review cannot bind wrong claim');
+select extensions.throws_ok($q$select public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid,'different','result-one','fa900000-0000-4000-8000-000000000001',repeat('e',64),'provider_support')$q$,'22023','Media dispatch not registered','review cannot switch engine');
+select extensions.throws_ok($q$select public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one','fa900000-0000-4000-8000-000000000001','bad','provider_support')$q$,'22023','Invalid dispatch review evidence','review requires valid evidence digest');
+select extensions.throws_ok($q$select public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one','fa900000-0000-4000-8000-000000000001',repeat('e',64),'timeout')$q$,'22023','Invalid dispatch review evidence','timeout is not evidence');
+select extensions.is(public.get_shopee_media_recovery_snapshot('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),null::jsonb,'rejected evidence leaves dispatch unbound');
+select extensions.is(public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one','fa900000-0000-4000-8000-000000000001',repeat('e',64),'provider_support'),true,'review and late request associated atomically');
+select extensions.is(public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one','fa900000-0000-4000-8000-000000000001',repeat('e',64),'provider_support'),false,'exact reviewed evidence replay is idempotent');
+select extensions.throws_ok($q$select public.reconcile_shopee_media_dispatch('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid,'synthetic','result-one','fa900000-0000-4000-8000-000000000001',repeat('f',64),'provider_support')$q$,'22023','Media dispatch review conflicts','review evidence cannot be replaced');
+reset role;
+select extensions.is((select count(*) from luminar_media_internal.dispatch_reconciliations where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and evidence_sha256=repeat('e',64) and review_id='fa900000-0000-4000-8000-000000000001'::uuid),1::bigint,'one durable review');
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.dispatch_reconciliations'::regclass),'review table uses RLS');
+select extensions.is((select reserved_credits from public.workspace_hub_credit_accounts where workspace_id='f2000000-0000-4000-8000-000000000001' and hub_key='affiliate'),30::bigint,'review does not settle reservation');
+set local role service_role;
 select extensions.is(public.get_shopee_media_recovery_snapshot('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9')->>'kind','verify','bound request snapshot');
 select extensions.is(public.get_shopee_media_recovery_snapshot('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9')->'context',public.get_shopee_media_verification_context('7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9',current_setting('luminar.test.media_claim')::uuid),'verification binding matches registry');
 select extensions.is((select count(*) from public.list_shopee_media_recovery_jobs(100,null) where job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),1::bigint,'bound job selectable');
@@ -545,8 +568,8 @@ reset role;
 select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'fixture closes mode');
 -- Private library: authenticating as a workspace member never reveals another account's asset.
 select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE')
- and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer)','EXECUTE')
- and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer)','EXECUTE')
+ and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer,text)','EXECUTE')
+ and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer,text)','EXECUTE')
  and not has_function_privilege('service_role','public.get_shopee_media_library_asset(uuid,uuid)','EXECUTE'),'library surface narrowly granted');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
@@ -554,6 +577,10 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-
 select extensions.is(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001')->>'assetId','fa200000-0000-4000-8000-000000000001','own captured artifact accessible');
 select extensions.ok(not (public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') ?| array['objectPath','claimToken','provider','requestId','signedUrl']),'descriptor excludes secrets and paths');
 select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'own settled artifact listed');
+select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'imagens') where "assetId"='fa200000-0000-4000-8000-000000000001'),'image filter includes own captured PNG');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'videos') where mime<>'video/mp4'),'video filter excludes images before limit');
+select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,1,'other')$q$,'22023',null,'invalid format filter rejected');
+select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,1,null)$q$,'22023',null,'null format filter rejected');
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000002','fa200000-0000-4000-8000-000000000001') is null,'workspace spoof denied');
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,51)$q$,'22023',null,'library page bounded');
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',now(),null,1)$q$,'22023',null,'partial cursor rejected');
@@ -564,6 +591,7 @@ select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002'
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'same workspace other member cannot read A asset');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace other member cannot list A asset');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'imagens') where "assetId"='fa200000-0000-4000-8000-000000000001'),'filtered history cannot expose another member asset');
 reset role;
 update auth.sessions set not_after=now()-interval '1 second' where id='f3000000-0000-4000-8000-000000000001';
 set local role authenticated;

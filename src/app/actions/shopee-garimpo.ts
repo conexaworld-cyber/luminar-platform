@@ -304,6 +304,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     if (error instanceof ShopeeAffiliateApiError) {
       // Allowlisted metadata only. Never log provider messages, query or secret.
       console.warn("Shopee Garimpo query failed", {stage:error.stage,code: /^\d{3,6}$/.test(String(error.code)) ? String(error.code) : undefined, pageSize, searchSort, page});
+      if (error.stage === "quota") return {status:"error",message:"O catálogo está temporariamente no limite de consultas. Tente novamente mais tarde."};
       if (error.stage === "configuration") return {status:"error",message:"A conexão oficial da Shopee ainda não está configurada no servidor."};
       if (String(error.code) === "10030" || error.code === 429 || error.retryAfterPresent) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
       const transient = !error.retryAfterPresent && (isInternalError(error) || error.stage === "timeout" || error.stage === "network" ||
@@ -475,7 +476,8 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
       stage === "timeout" ? "Tempo esgotado" :
       stage === "graphql" ? "A Shopee recusou a consulta" + code :
       stage === "http" ? "Erro HTTP do provedor" + code :
-      stage === "network" ? "Falha de conexão" : "Falha ao consultar a Shopee";
+      stage === "network" ? "Falha de conexão" :
+      stage === "quota" ? "Orçamento de consultas temporariamente indisponível" : "Falha ao consultar a Shopee";
     return { status: "error", message: detail + ". Tente novamente em instantes." };
   }
 }

@@ -1,5 +1,10 @@
 # Luminar — Agent Instructions
 
+## Ordem de execução confirmada pelo fundador
+
+Concluir as funcionalidades técnicas de Garimpo e Estúdio primeiro; deixar os documentos jurídicos e aprovação final de lançamento para a última etapa. Não retomar PR #26 antes disso, nem remover gates de produção para adiantar testes. Preservar a regra de não realizar chamadas pagas sem aprovação explícita.
+
+
 ## Prioridade de lançamento beta (22/12/2026)
 
 A main incorpora as PRs 20, 22 e 23. Trabalhar a partir da main publicada em incrementos pequenos orientados a Garimpo Shopee e Estúdio, lançamento público inicial com divulgação restrita aos amigos e feedback privado. Leia `docs/BETA_SHOPEE_RELEASE_PLAN.md` e o checkpoint inicial de task.md antes de escolher tarefa. Não repetir incrementos aprovados sem defeito concreto ou requisito novo, nem tratar histórico antigo como tarefa atual. Prioridade: cadastro/login normal já existente, Garimpo utilizável, briefing, geração real somente com orçamento e gates aprovados. Não criar convites, códigos, allowlist de beta, aprovação manual ou restrição a testadores. Qualquer pessoa pode acessar e criar sua conta quando o fluxo público estiver validado; a divulgação inicial é escolha do fundador, fora do sistema. Não compartilhar atribuição, revelar dados de outras contas, inventar dados ou ativar serviços pagos. Autorização de conta, segurança e limites de plano continuam normais. Preservar segurança, ECC/Open Design e aprovação expressa de merge, deploy, migrações e custo.

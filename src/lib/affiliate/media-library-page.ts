@@ -25,9 +25,10 @@ export function libraryHref(kind: LibraryFilter, before: LibraryCursor | null = 
   const query = params.toString();
   return LIBRARY_PATH + (query ? "?" + query : "");
 }
-export function libraryPage(rows: LibraryItem[], kind: LibraryFilter) {
+// Rows are already filtered in the authorized database query before LIMIT.
+export function libraryPage(rows: LibraryItem[]) {
   const page = rows.slice(0, LIBRARY_PAGE_SIZE);
   const last = page.at(-1);
   const next = rows.length > LIBRARY_PAGE_SIZE && last ? { registeredAt: last.registeredAt, assetId: last.assetId } : null;
-  return { items: page.filter(row => kind === "todos" || (kind === "videos" ? row.mime === "video/mp4" : row.mime.startsWith("image/"))), next };
+  return { items: page, next };
 }

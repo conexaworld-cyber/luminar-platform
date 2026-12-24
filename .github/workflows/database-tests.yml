@@ -89,8 +89,20 @@ jobs:
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
           { printf 'begin;\n'; cat supabase/proposals/garimpo_catalog_cache.sql supabase/proposals/garimpo_catalog_cache.test.sql; } > supabase/tests/garimpo_catalog_cache_proposal.generated.test.sql
 
+      - name: Assemble Shopee AppID quota test against committed migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
+          { printf 'begin;\n'; cat supabase/proposals/shopee_app_quota.test.sql; } > supabase/tests/shopee_app_quota_proposal.generated.test.sql
+
       - name: Run PostgreSQL tests
         run: supabase test db
+
+      - name: Exercise aggregate Shopee quota on disposable REST stack
+        env:
+          LUMINAR_DISPOSABLE_DB: "yes"
+        run: node supabase/ci/shopee-app-quota.mjs
 
       - name: Exercise Seller CRUD and Affiliate favorites through local Auth, REST and Chromium
         env:

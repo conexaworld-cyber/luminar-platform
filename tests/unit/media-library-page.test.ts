@@ -14,14 +14,16 @@ describe("media library page",()=>{
     expect(parseLibraryQuery({antes:"invalid",id:rows[0].assetId})).toBeNull();
     expect(parseLibraryQuery({antes:time,id:"../private"})).toBeNull();
   });
-  it("uses unfiltered page boundary and preserves the selected format",()=>{
-    const page=libraryPage(rows,"videos");
-    expect(page.items).toHaveLength(10);
+  it("paginates 20 matching results and preserves the selected format",()=>{
+    const matching=rows.map(row=>({...row,mime:"video/mp4" as const}));
+    const page=libraryPage(matching);
+    expect(page.items).toHaveLength(20);
     expect(page.items.every(r=>r.mime==="video/mp4")).toBe(true);
-    expect(page.next).toEqual({registeredAt:time,assetId:rows[19].assetId});
+    expect(page.next).toEqual({registeredAt:time,assetId:matching[19].assetId});
     const url=new URL(libraryHref("videos",page.next),"https://example.invalid");
     expect(parseLibraryQuery(Object.fromEntries(url.searchParams))).toEqual({filter:"videos",cursor:page.next});
-    expect(libraryPage(rows.slice(0,20),"imagens").next).toBeNull();
-    expect(libraryPage([],"todos")).toEqual({items:[],next:null});
+    expect(libraryPage(rows.slice(0,20)).next).toBeNull();
+    expect(libraryHref("imagens")).toBe("/affiliate/studio/biblioteca?tipo=imagens");
+    expect(libraryPage([])).toEqual({items:[],next:null});
   });
 });
