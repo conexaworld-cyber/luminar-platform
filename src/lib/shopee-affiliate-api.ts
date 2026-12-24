@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { reserveShopeeAppRequest } from "@/lib/affiliate/shopee-app-quota";
 import { canonicalShopeeProductUrl, shopeeProductIdentitySchema, shopeeShortLinkSchema } from "@/lib/affiliate/shopee-link-contract";
 
 const SHOPEE_AFFILIATE_GRAPHQL_URL =
@@ -87,7 +88,7 @@ export class ShopeeAffiliateApiError extends Error {
   constructor(
     message: string,
     readonly code?: number | string,
-    readonly stage?: "configuration" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema",
+    readonly stage?: "configuration" | "quota" | "timeout" | "network" | "http" | "json" | "graphql" | "data" | "schema",
     readonly invalidFields: string[] = [],
     readonly retryAfterPresent = false
   ) {
@@ -155,6 +156,9 @@ type ShopeeCredentials = {appId:string; secret:string};
 
 async function request<T>(query: string, dataSchema: z.ZodType<T>, credentials: ShopeeCredentials): Promise<T> {
   const { appId, secret } = credentials;
+  if (!(await reserveShopeeAppRequest(appId))) {
+    throw new ShopeeAffiliateApiError("Limite de consultas do catálogo indisponível ou atingido.", undefined, "quota");
+  }
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const payload = JSON.stringify({ query });
   const signature = createHash("sha256")
