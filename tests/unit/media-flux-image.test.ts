@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe,expect,it,vi } from "vitest";
-import { createSyntheticFluxImageSubmit,createFluxImagePoll,describeFluxImageRequest,FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
+import { createSyntheticFluxImageSubmit,createSimulatedFluxImagePilot,createFluxImagePoll,describeFluxImageRequest,FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
 import { verifyMediaOutcome, type MediaVerificationContext } from "@/lib/affiliate/media-outcome-verifier";
 
 const claim={jobKey:"a".repeat(64),revision:2,claimToken:"4228f369-9a78-4238-81b9-b47f6087a35f",
@@ -108,5 +108,36 @@ describe("FLUX image candidate, private recovery",()=>{
   it("rejects an oversized CDN response before inspection",async()=>{
     const f=fixture(status(),result(),new Response(new Uint8Array([1]),{headers:{"content-type":"image/jpeg","content-length":String(11*1024*1024)}}));
     expect(await f.poll(c)).toMatchObject({status:"unknown"});expect(f.inspect).not.toHaveBeenCalled();expect(f.store).not.toHaveBeenCalled();
+  });
+});
+
+describe("FLUX disposable admission",()=>{
+  const scope={jobKey:claim.jobKey,claimToken:claim.claimToken,userId:c.userId};
+  const config={mode:"simulation" as const,projectUrl:"http://127.0.0.1:54321",serviceCredential:"fixture-db",scope};
+  it("does not touch any transport for invalid scope or rejected grant",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(false));
+    const fixture=vi.fn(async()=>Response.json({request_id:c.requestId}));
+    const pilot=createSimulatedFluxImagePilot({...config,fetcher,fixture});
+    expect(await pilot({...claim,jobKey:"f".repeat(64)})).toEqual({kind:"deferred",reason:"invalid_claim"});
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await pilot(claim)).toEqual({kind:"deferred",reason:"not_admitted"});
+    expect(fetcher).toHaveBeenCalledOnce();expect(fixture).not.toHaveBeenCalled();
+    expect(()=>createSimulatedFluxImagePilot({...config,projectUrl:"https://example.invalid",fetcher,fixture})).toThrow();
+  });
+  it("records the exact raw receipt and never reports success on an uncertain binding",async()=>{
+    const responseBody=JSON.stringify({request_id:c.requestId,ignored:"response evidence"});
+    const fixture=vi.fn(async()=>new Response(responseBody));
+    const fetcher=vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(true)).mockResolvedValueOnce(Response.json(false))
+      .mockResolvedValueOnce(Response.json(false));
+    const pilot=createSimulatedFluxImagePilot({...config,fetcher,fixture});
+    expect(await pilot(claim)).toEqual({kind:"deferred",reason:"receipt_unconfirmed"});
+    const [url,init]=fetcher.mock.calls[1];
+    expect(url).toBe(config.projectUrl+"/rest/v1/rpc/record_shopee_image_submission_receipt");
+    expect(JSON.parse(String(init?.body))).toMatchObject({p_user:c.userId,p_key:claim.jobKey,p_claim:claim.claimToken,
+      p_provider:FLUX_IMAGE_PROVIDER,p_request:c.requestId,p_response_sha:createHash("sha256").update(responseBody).digest("hex"),
+      p_request_sha:describeFluxImageRequest(claim).requestSha256});
+    expect(await pilot(claim)).toEqual({kind:"deferred",reason:"not_admitted"});
+    expect(fixture).toHaveBeenCalledOnce();
   });
 });
