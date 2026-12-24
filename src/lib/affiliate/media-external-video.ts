@@ -43,6 +43,15 @@ function planFor(claim: Claim): Plan {
       generate_audio: false, enable_safety_checker: true, prompt_expansion_mode: "disabled", sync_mode: false}};
 }
 
+// Read-only preview of exactly the plan the dispatcher would use.
+// Reject expired or altered persisted claims before providing any digest.
+export function previewExternalVideoPlan(rawClaim:unknown):Plan {
+  const parsed=externalVideoClaimSchema.safeParse(rawClaim);
+  if(!parsed.success||Date.parse(parsed.data.claimExpiresAt)<=Date.now())
+    throw new Error("Invalid video claim");
+  return planFor(parsed.data);
+}
+
 export type ExternalVideoDispatchPorts = Readonly<{
   // All calls are server-side; the claim MUST be from freshly persisted RPC data.
   begin: (jobKey: string, claimToken: string, provider: Provider) => Promise<unknown>;
