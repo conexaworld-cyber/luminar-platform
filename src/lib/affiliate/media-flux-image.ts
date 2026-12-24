@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { recoverMediaJob, type MediaRecoveryPorts } from "./media-recovery";
 import type { MediaVerificationPorts } from "./media-outcome-verifier";
 import type { createPrivateMediaStore } from "./media-private-storage";
 
@@ -65,16 +66,64 @@ const parseJson=(bytes:Uint8Array):unknown=>JSON.parse(new TextDecoder("utf-8",{
 
 // Synthetic wire contract only. Never pass an actual provider transport here.
 // No configuration, credential or mode can enable a paid image POST.
+async function submitFixture(body:string,fixture:(request:Request)=>Promise<Response>){
+  return exchange(5000,async signal=>{
+    const request=new Request(submitUrl,{method:"POST",headers:{"Content-Type":"application/json",
+      Authorization:"Key fixture-only","X-Fal-No-Retry":"1"},body,cache:"no-store",redirect:"error",
+      credentials:"omit",referrerPolicy:"no-referrer",signal});
+    const bytes=await bounded(await fixture(request),64*1024,signal);
+    const reply=z.object({request_id:uuid}).parse(parseJson(bytes));
+    return {requestId:reply.request_id.toLowerCase(),responseSha256:hash(bytes)};
+  });
+}
 export function createSyntheticFluxImageSubmit(fixture:(request:Request)=>Promise<Response>){
   return async(raw:unknown)=>{
     const {body}=prepare(raw);
-    return exchange(5000,async signal=>{
-      const request=new Request(submitUrl,{method:"POST",headers:{"Content-Type":"application/json",
-        Authorization:"Key fixture-only","X-Fal-No-Retry":"1"},body,cache:"no-store",redirect:"error",
-        credentials:"omit",referrerPolicy:"no-referrer",signal});
-      const response=await fixture(request);
-      return z.object({request_id:uuid}).parse(parseJson(await bounded(response,64*1024,signal)));
-    });
+    return {request_id:(await submitFixture(body,fixture)).requestId};
+  };
+}
+const scopeSchema=z.object({userId:uuid,jobKey:digest,claimToken:uuid}).strict();
+type ImagePilotConfig=Readonly<{mode:"disabled"}>|Readonly<{
+  mode:"simulation";projectUrl:string;serviceCredential:string;fetcher:typeof fetch;
+  scope:z.infer<typeof scopeSchema>;fixture:(request:Request)=>Promise<Response>;
+}>;
+
+// Disposable-stack only. No live provider credential, network fallback,
+// automatic grant issuance, or route. Admission and receipt are atomic DB RPCs.
+export function createSimulatedFluxImagePilot(config:ImagePilotConfig){
+  if(config.mode==="disabled")return async(raw:unknown)=>{void raw;return {kind:"disabled" as const};};
+  const owner=scopeSchema.parse(config.scope),url=new URL(config.projectUrl);
+  if(!["http://127.0.0.1:54321","http://localhost:54321"].includes(url.origin)||
+    url.pathname!=="/"||url.username||url.password||url.search||url.hash||
+    !config.serviceCredential||/\s/.test(config.serviceCredential))throw new Error("Invalid disposable image pilot configuration");
+  const fetcher=config.fetcher,fixture=config.fixture;
+  const headers:Record<string,string>={apikey:config.serviceCredential,"Content-Type":"application/json"};
+  if(!config.serviceCredential.startsWith("sb_secret_"))headers.Authorization="Bearer "+config.serviceCredential;
+  async function rpc(name:"begin_shopee_image_submission"|"record_shopee_image_submission_receipt",body:object){
+    const r=await fetcher(url.origin+"/rest/v1/rpc/"+name,{method:"POST",headers,
+      redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(5000),
+      body:JSON.stringify({p_user:owner.userId,p_key:owner.jobKey,p_claim:owner.claimToken,p_provider:FLUX_IMAGE_PROVIDER,...body})});
+    if(!r.ok||r.redirected){void r.body?.cancel().catch(()=>{});throw new Error("Image RPC unconfirmed");}
+    return z.boolean().parse(await r.json());
+  }
+  return async(raw:unknown)=>{
+    let plan:ReturnType<typeof prepare>;
+    try{plan=prepare(raw);}catch{return {kind:"deferred" as const,reason:"invalid_claim" as const};}
+    if(plan.c.jobKey!==owner.jobKey||plan.c.claimToken!==owner.claimToken)
+      return {kind:"deferred" as const,reason:"invalid_claim" as const};
+    const p_request_sha=plan.intent.requestSha256;
+    try{
+      if(!await rpc("begin_shopee_image_submission",{p_request_sha}))
+        return {kind:"deferred" as const,reason:"not_admitted" as const};
+    }catch{return {kind:"deferred" as const,reason:"admission_unconfirmed" as const};}
+    let receipt:Awaited<ReturnType<typeof submitFixture>>;
+    try{receipt=await submitFixture(plan.body,fixture);}
+    catch{return {kind:"deferred" as const,reason:"submission_unconfirmed" as const};}
+    try{
+      if(await rpc("record_shopee_image_submission_receipt",{p_request_sha,p_request:receipt.requestId,p_response_sha:receipt.responseSha256}))
+        return {kind:"bound" as const,provider:FLUX_IMAGE_PROVIDER,requestId:receipt.requestId};
+    }catch{/* Uncertain receipt; never send again. */}
+    return {kind:"deferred" as const,reason:"receipt_unconfirmed" as const};
   };
 }
 const binding=z.object({jobKey:digest,fingerprint:digest,workspaceId:uuid,userId:uuid,
@@ -135,4 +184,16 @@ export function createFluxImagePoll(ports:Readonly<{falKey:string;fetcher:typeof
       return {...b,receiptId,status:"succeeded" as const,outputId,sha256,byteLength:bytes.byteLength,mime:"image/jpeg" as const};
     }catch{return unknown();}
   };
+}
+
+// Existing recovery performs a second private read, proof CAS and settlement.
+export function createFluxImageRecoveryWorker(ports:Readonly<{
+  rpc:Pick<MediaRecoveryPorts,"load"|"record"|"settle">;
+  storage:Pick<ReturnType<typeof createPrivateMediaStore>,"store"|"readPrivate">;
+  inspect:MediaVerificationPorts["inspect"];falKey:string;fetcher:typeof fetch;
+}>){
+  const poll=createFluxImagePoll(ports);
+  return (jobKey:unknown)=>recoverMediaJob(jobKey,{
+    ...ports.rpc,verification:{poll,readPrivate:ports.storage.readPrivate,inspect:ports.inspect},
+  });
 }
