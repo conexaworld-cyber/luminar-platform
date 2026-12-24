@@ -795,11 +795,22 @@ console.log("Delivery recovery: one account paused, duplicate incident converged
 
 // End-to-end image on B's independent wallet (one video remains reserved).
 // The disposable-only image tariff is the existing fixture price of 30.
-const imageJob=await call(`select public.create_shopee_affiliate_media_job('${capacityWorkspace}','${capacityUser}','${capacitySession}','flux-image-fixture','Produto ficticio','Beneficio sintetico','TikTok','image',null)`,"luminar-flux-create");
-assert.ok(imageJob.ok);
+const imageCreateSql=`select public.create_shopee_affiliate_media_job('${capacityWorkspace}','${capacityUser}','${capacitySession}','flux-image-fixture','Produto ficticio','Beneficio sintetico','TikTok','image',null)`;
+const imageGate="affiliate.shopee.image.generate";
+// Earlier negative cases shut ALL gates; only video gates were reopened.
+// Prove the fixture cannot reserve while image is disabled, then open
+// only the image gate in this disposable CI database.
+assert.equal(read(`select enabled from luminar_media_internal.release_gates where action_key='${imageGate}'`),"f");
+assert.deepEqual(await call(imageCreateSql,"luminar-flux-create-disabled"),{ok:false,code:"42501"});
+assert.equal(read("select count(*) from luminar_media_internal.jobs where request_key='flux-image-fixture'"),"0");
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:40");
+assert.equal(read(`select credits_per_use from public.workspace_hub_action_prices where hub_key='affiliate' and action_key='${imageGate}' and is_active`),"30");
+fixture(`update luminar_media_internal.release_gates set enabled=true where action_key='${imageGate}'`);
+const imageJob=await call(imageCreateSql,"luminar-flux-create");
+assert.ok(imageJob.ok, "FLUX fixture creation failed: "+JSON.stringify(imageJob));
 assert.match(imageJob.value,/^[a-f0-9]{64}$/);
 const imageClaimResult=await call(claim(imageJob.value),"luminar-flux-claim");
-assert.ok(imageClaimResult.ok&&imageClaimResult.value);
+assert.ok(imageClaimResult.ok&&imageClaimResult.value,"FLUX fixture claim failed: "+JSON.stringify(imageClaimResult));
 const fluxClaim=JSON.parse(imageClaimResult.value);
 assert.equal(fluxClaim.actionKey,"affiliate.shopee.image.generate");
 assert.equal(fluxClaim.revision,2);
@@ -814,15 +825,26 @@ assert.deepEqual(await call(fluxBegin,"luminar-flux-no-grant"),{ok:true,value:"f
 assert.equal(read(`select count(*) from luminar_media_internal.dispatches where job_key='${imageJob.value}'`),"0");
 fixture(`insert into luminar_media_internal.image_submission_grants(job_key,provider,request_sha256,expires_at)
  values ('${imageJob.value}','fal-flux-schnell','${fluxDigest}',clock_timestamp()+interval '10 minutes')`);
+// The gate is rechecked at the submission transaction, even with a valid
+// grant and active claim. Denial must not consume the single-use grant.
+fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
+assert.deepEqual(await call(fluxBegin,"luminar-flux-grant-gate-closed"),{ok:true,value:"f"});
+assert.equal(read(`select count(*) from luminar_media_internal.image_submission_grants where job_key='${imageJob.value}' and consumed_at is null`),"1");
+assert.equal(read(`select count(*) from luminar_media_internal.dispatches where job_key='${imageJob.value}'`),"0");
+fixture(`update luminar_media_internal.release_gates set enabled=true where action_key='${imageGate}'`);
 assert.equal(read("select has_table_privilege('authenticated','luminar_media_internal.image_submission_grants','INSERT')"),"f");
 assert.equal(read("select has_table_privilege('service_role','luminar_media_internal.image_submission_receipts','INSERT')"),"f");
 assert.equal(read("select has_function_privilege('authenticated','public.begin_shopee_image_submission(uuid,text,uuid,text,text)','EXECUTE')"),"f");
 assert.equal(read("select has_function_privilege('anon','public.record_shopee_image_submission_receipt(uuid,text,uuid,text,text,text,text)','EXECUTE')"),"f");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"40:40");
-execFileSync("npm",["test","--","tests/unit/media-flux-image-pipeline-ci.test.ts"],{
- env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
- stdio:"inherit",timeout:150000
-});
+try{
+  execFileSync("npm",["test","--","tests/unit/media-flux-image-pipeline-ci.test.ts"],{
+   env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
+   stdio:"inherit",timeout:150000
+  });
+}finally{
+  fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
+}
 assert.equal(read(`select count(*) from luminar_media_internal.image_submission_grants where job_key='${imageJob.value}' and consumed_at is not null`),"1");
 assert.equal(read(`select count(*) from luminar_media_internal.image_submission_receipts r join luminar_media_internal.dispatches d using(job_key) where r.job_key='${imageJob.value}' and r.request_id=d.request_id and r.provider=d.provider and r.request_sha256='${fluxDigest}'`),"1");
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${imageJob.value}'`),"succeeded");
