@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createSimulatedFluxImagePilot, createFluxImageRecoveryWorker, describeFluxImageRequest, FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
-import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
+import { createAccountMediaRecoveryRpc, createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
 import { createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
 
 const sha=(bytes:Uint8Array|string)=>createHash("sha256").update(bytes).digest("hex");
@@ -24,6 +24,8 @@ describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX 
     const anon=get("PUBLISHABLE_KEY")||get("ANON_KEY")!;
     expect(Boolean(service&&anon)).toBe(true);
     const userId=z.string().uuid().parse(process.env.LUMINAR_IMAGE_PIPELINE_USER);
+    const otherUser=z.string().uuid().parse(process.env.LUMINAR_IMAGE_PIPELINE_OTHER_USER);
+    expect(otherUser).not.toBe(userId);
     const claim=z.object({jobKey:z.string().regex(/^[a-f0-9]{64}$/),claimToken:z.string().uuid(),benefit:z.string()})
       .passthrough().parse(JSON.parse(process.env.LUMINAR_IMAGE_PIPELINE_CLAIM??"null"));
     const requestId=randomUUID(),responseBody=JSON.stringify({request_id:requestId});
@@ -75,7 +77,13 @@ describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX 
         if(String(input)===cdn){expect(init?.headers).toEqual({});return new Response(new Uint8Array(bytes),{headers:{"content-type":"image/jpeg","content-length":String(bytes.length)}});}
         throw new Error("Unexpected fixture URL");
       });
-      const rpc=createMediaRecoveryRpc({projectUrl:base,serviceCredential:service});
+      const rpcConfig={projectUrl:base,serviceCredential:service};
+      const legacy=createMediaRecoveryRpc(rpcConfig);
+      await expect(legacy.load(claim.jobKey)).rejects.toThrow("Media recovery RPC failed");
+      const foreign=createAccountMediaRecoveryRpc(rpcConfig,otherUser);
+      expect(await foreign.load(claim.jobKey)).toBeNull();
+      const rpc=createAccountMediaRecoveryRpc(rpcConfig,userId);
+      expect(await rpc.load(claim.jobKey)).toMatchObject({kind:"verify",context:{jobKey:claim.jobKey,userId,provider:FLUX_IMAGE_PROVIDER,requestId,format:"image",revision:2,status:"dispatching"}});
       const storage=createPrivateMediaStore({projectUrl:base,serviceCredential:service});
       const worker=createFluxImageRecoveryWorker({rpc,storage,inspect,falKey:"fixture-only",fetcher});
       expect(await worker(claim.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
