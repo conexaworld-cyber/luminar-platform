@@ -33,6 +33,8 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Offline Studio pilot configuration guard
+        run: npm run test:studio-preflight
       - name: Install decoder from signed runner distribution repositories
         run: |
           set -euo pipefail
