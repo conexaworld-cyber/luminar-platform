@@ -5,11 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
 import { createFalWebhookVerifier } from "@/lib/affiliate/media-fal-webhook";
 import { createFalVideoCallbackRpc, ingestFalVideoCallback } from "@/lib/affiliate/media-fal-callback-ingress";
-import { createPreparedExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
-import { createVideoSubmissionRpc } from "@/lib/affiliate/media-video-submission-rpc";
+import { describeVideoPilotRequest } from "@/lib/affiliate/media-external-video-submit";
+import { createAccountVideoPilot, createVideoSubmissionRpc } from "@/lib/affiliate/media-video-submission-rpc";
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
@@ -74,30 +73,42 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
           expect(request.url).toBe(p===grok?"https://api.grok.com/v1/videos/generations":"https://queue.fal.run/minimax/h3-max/text-to-video");
           expect(request.method).toBe("POST");
           expect(request.headers.get("authorization")).toBe(p===grok?"Bearer fixture-only":"Key fixture-only");
-          expect(await request.json()).toMatchObject({duration:8,aspect_ratio:"9:16",resolution:p===grok?"480p":"480P",generate_audio:false});
+          const raw=await request.text();
+          expect(createHash("sha256").update(raw).digest("hex")).toBe(describeVideoPilotRequest(c).requestSha256);
+          expect(JSON.parse(raw)).toMatchObject({duration:8,aspect_ratio:"9:16",resolution:p===grok?"480p":"480P",generate_audio:false});
           return Response.json({request_id:requestId});
         });
         const submission=createVideoSubmissionRpc({projectUrl:base,serviceCredential:service,fetcher:fetch,
           scope:{userId,jobKey:c.jobKey,claimToken:c.claimToken}});
-        const recordReceipt=vi.fn(submission.recordReceipt);
-        const authorize=vi.fn(async(intent:Parameters<typeof submission.authorize>[0])=>{
-          expect(await submission.authorize({...intent,requestSha256:"0".repeat(64)})).toBe(false);
-          const accepted=await submission.authorize(intent);
-          expect(await submission.authorize(intent)).toBe(false);
-          return accepted;
+        const intent=describeVideoPilotRequest(c);
+        expect(intent.provider).toBe(p);
+        let admissionCalls=0;
+        const localFetch=vi.fn<typeof fetch>(async(input,init)=>{
+          const url=String(input);
+          // The pilot's database transport is restricted to this disposable
+          // loopback API. The independent provider transport is a fixture.
+          expect(new URL(url).origin).toBe(base);
+          if(url.endsWith("/consume_shopee_video_submission_grant")){
+            admissionCalls++;
+            expect(await submission.authorize({...intent,requestSha256:"0".repeat(64)})).toBe(false);
+            const response=await fetch(input,init);
+            expect(await submission.authorize(intent)).toBe(false);
+            return response;
+          }
+          return fetch(input,init);
         });
-        const submit=createPreparedExternalVideoSubmit({mode:"approved-pilot",
-          credentials:{grokKey:"fixture-only",falKey:"fixture-only"},authorize,recordReceipt,transport:fixtureSubmit});
         const foreign=createVideoSubmissionRpc({projectUrl:base,serviceCredential:service,fetcher:fetch,
           scope:{userId:"00000000-0000-4000-8000-000000000099",jobKey:c.jobKey,claimToken:c.claimToken}});
         await expect(foreign.begin(c.jobKey,c.claimToken,p)).rejects.toThrow("unconfirmed");
-        const dispatchPorts={begin:submission.begin,bind:submission.bind,submit};
-        expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
-        expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
+        const run=createAccountVideoPilot({mode:"approved-pilot",projectUrl:base,serviceCredential:service,
+          scope:{userId,jobKey:c.jobKey,claimToken:c.claimToken},fetcher:localFetch,
+          credentials:{grokKey:"fixture-only",falKey:"fixture-only"},transport:fixtureSubmit});
+        expect(await createAccountVideoPilot({mode:"disabled"})(c)).toEqual({kind:"disabled"});
+        expect(await run(c)).toEqual({kind:"bound",provider:p,requestId});
+        expect(await run(c)).toEqual({kind:"deferred",reason:"existing_intent"});
         expect(fixtureSubmit).toHaveBeenCalledOnce();
-        expect(authorize).toHaveBeenCalledOnce();
-        expect(recordReceipt).toHaveBeenCalledOnce();
-        const persisted=recordReceipt.mock.calls[0][0];
+        expect(admissionCalls).toBe(1);
+        const persisted={...intent,requestId,responseSha256:createHash("sha256").update(JSON.stringify({request_id:requestId})).digest("hex")};
         expect(await submission.recordReceipt(persisted)).toBe(true);
         expect(await submission.recordReceipt({...persisted,responseSha256:"0".repeat(64)})).toBe(false);
         expect(await submission.authorize({jobKey:"0".repeat(64),provider:p,requestSha256:persisted.requestSha256})).toBe(false);
