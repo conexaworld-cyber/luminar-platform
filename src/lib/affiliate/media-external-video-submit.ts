@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { ExternalVideoDispatchPorts } from "./media-external-video";
+import { previewExternalVideoPlan, type ExternalVideoDispatchPorts } from "./media-external-video";
 
 const common = {
   prompt: z.string().min(1).max(2000),
@@ -32,6 +32,19 @@ export type VideoSubmissionReceipt = Readonly<{
   requestSha256:string; responseSha256:string;
 }>;
 type Admission = Readonly<Pick<VideoSubmissionReceipt,"jobKey"|"provider"|"requestSha256">>;
+
+// The same canonical serializer is used for approval and transmission.
+// Preview is local calculation only; it neither grants nor consumes consent.
+function serialize(raw:unknown){
+  const plan=planSchema.parse(raw);
+  const body=JSON.stringify(plan.body);
+  const intent:Admission={jobKey:plan.jobKey,provider:plan.provider,requestSha256:hash(body)};
+  return {plan,body,intent};
+}
+
+export function describeVideoPilotRequest(rawClaim:unknown):Admission {
+  return serialize(previewExternalVideoPlan(rawClaim)).intent;
+}
 
 // This function is deliberately not registered in a worker, route or runtime.
 // The release decision and durable, one-time authorization must both be
@@ -93,8 +106,8 @@ async function send(plan:Plan,body:string,key:string,transport:Transport):Promis
 // Simulation shares the exact wire implementation, with no real credentials.
 export function createSyntheticExternalVideoSubmit(fixture:Transport):ExternalVideoDispatchPorts["submit"]{
   return async raw=>{
-    const plan=planSchema.parse(raw);
-    return (await send(plan,JSON.stringify(plan.body),"fixture-only",fixture)).reply;
+    const {plan,body}=serialize(raw);
+    return (await send(plan,body,"fixture-only",fixture)).reply;
   };
 }
 
@@ -108,11 +121,9 @@ export function createPreparedExternalVideoSubmit(config:PreparedConfig):Externa
   const {authorize,recordReceipt,transport}=config;
   const credentials={...config.credentials};
   return async raw=>{
-    const plan=planSchema.parse(raw);
+    const {plan,body,intent}=serialize(raw);
     const key=plan.provider==="grok-imagine-video-1.5-lite"?credentials.grokKey:credentials.falKey;
     if(!key||/\s/.test(key))throw new Error("External video credential unavailable");
-    const body=JSON.stringify(plan.body);
-    const intent={jobKey:plan.jobKey,provider:plan.provider,requestSha256:hash(body)};
     if(await authorize(intent)!==true)throw new Error("Video production authorization unavailable");
     const {reply,responseSha256}=await send(plan,body,key,transport);
     if(await recordReceipt({...intent,requestId:reply.request_id,responseSha256})!==true)
