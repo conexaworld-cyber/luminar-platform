@@ -8,7 +8,8 @@ import { z } from "zod";
 import { dispatchExternalVideo } from "@/lib/affiliate/media-external-video";
 import { createFalWebhookVerifier } from "@/lib/affiliate/media-fal-webhook";
 import { createFalVideoCallbackRpc, ingestFalVideoCallback } from "@/lib/affiliate/media-fal-callback-ingress";
-import { createSyntheticExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
+import { createPreparedExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
+import { createVideoSubmissionRpc } from "@/lib/affiliate/media-video-submission-rpc";
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
@@ -35,6 +36,7 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
     const service=get("SECRET_KEY")||get("SERVICE_ROLE_KEY")!;
     const anon=get("PUBLISHABLE_KEY")||get("ANON_KEY")!;
     expect(Boolean(service&&anon)).toBe(true);
+    const userId=z.string().uuid().parse(process.env.LUMINAR_VIDEO_PIPELINE_USER);
     const claims=configSchema.parse(JSON.parse(process.env.LUMINAR_VIDEO_PIPELINE_CLAIMS??"null"));
     expect(new Set(claims.map(c=>c.jobKey)).size).toBe(3);
     expect(claims.map(c=>c.actionKey)).toEqual(["affiliate.shopee.video.grok_lite.generate","affiliate.shopee.video.minimax.generate","affiliate.shopee.video.grok_lite.generate"]);
@@ -75,7 +77,17 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
           expect(await request.json()).toMatchObject({duration:8,aspect_ratio:"9:16",resolution:p===grok?"480p":"480P",generate_audio:false});
           return Response.json({request_id:requestId});
         });
-        const submit=createSyntheticExternalVideoSubmit(fixtureSubmit);
+        const submission=createVideoSubmissionRpc({projectUrl:base,serviceCredential:service,fetcher:fetch,
+          scope:{userId,jobKey:c.jobKey,claimToken:c.claimToken}});
+        const recordReceipt=vi.fn(submission.recordReceipt);
+        const authorize=vi.fn(async(intent:Parameters<typeof submission.authorize>[0])=>{
+          expect(await submission.authorize({...intent,requestSha256:"0".repeat(64)})).toBe(false);
+          const accepted=await submission.authorize(intent);
+          expect(await submission.authorize(intent)).toBe(false);
+          return accepted;
+        });
+        const submit=createPreparedExternalVideoSubmit({mode:"approved-pilot",
+          credentials:{grokKey:"fixture-only",falKey:"fixture-only"},authorize,recordReceipt,transport:fixtureSubmit});
         const dispatchPorts={
           begin:(jobKey:string,token:string,provider:string)=>rpcCall("begin_shopee_media_dispatch",{p_key:jobKey,p_claim:token,p_provider:provider}),
           bind:(jobKey:string,revision:2,token:string,provider:string,request:string)=>rpcCall("bind_shopee_media_dispatch",{p_key:jobKey,p_revision:revision,p_claim:token,p_provider:provider,p_request:request}),
@@ -84,6 +96,12 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
         expect(fixtureSubmit).toHaveBeenCalledOnce();
+        expect(authorize).toHaveBeenCalledOnce();
+        expect(recordReceipt).toHaveBeenCalledOnce();
+        const persisted=recordReceipt.mock.calls[0][0];
+        expect(await submission.recordReceipt(persisted)).toBe(true);
+        expect(await submission.recordReceipt({...persisted,responseSha256:"0".repeat(64)})).toBe(false);
+        expect(await submission.authorize({jobKey:"0".repeat(64),provider:p,requestSha256:persisted.requestSha256})).toBe(false);
         if(p===fal){
           const keys=generateKeyPairSync("ed25519"), actor="fixture-fal-user", now=Date.now();
           const verify=createFalWebhookVerifier({providerUserId:actor,loadKeys:async()=>[keys.publicKey],now:()=>now});
