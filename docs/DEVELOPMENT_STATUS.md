@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+## Quota instalada, gates públicos fechados (24/12/2026)
+
+Migration canônica `20261224200729_shopee_app_quota` instalada e verificada no Supabase dedicado com a mesma proposta testada. Duas tabelas RLS, RPC restrito ao servidor, nenhum AppID provisionado e zero tentativas, fail-closed. A versão atribuída pelo histórico hospedado substitui o identificador preliminar da CLI. Não houve alteração de flags ou consultas externas. O Estúdio da PR #25 e o Garimpo da #27 estão consolidados nesta branch; gates do commit canônico pendentes. Antes de ativar, garantir exclusividade da credencial de produção e documentos/SMTP reais; nunca copiar dados do piloto. Sem mídia paga.
+
 ## Consolidação beta Shopee — Garimpo + Estúdio (24/12/2026)
 
 Integração do Estúdio (PR #25, `314a3807e480b1dbfa58aa2e8bb5d47bc2aa37ca`) com a quota do Garimpo (PR #27, `66d58ca3ec6440a5e297b838f8a71d7385844536`). Quota oficial 8.000/h, orçamento operacional 6.000/h; [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51656856868) e [Database](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51656856825) verdes na PR #27; 717 unitários, 804 pgTAP, 500 reservas REST sintéticas (499 admitidas e 1 negada no teto). ADR: [quota](ADR-SHOPEE-APP-QUOTA.md). Preservar briefing e biblioteca privada e manter inferência paga inativa. CI gera identificador de migration usando CLI fixada antes da promoção do SQL já validado. Sem publicar documentos legais em minuta, sem flags de produção nem chamadas pagas. Gates da integração pendentes.

@@ -11,3 +11,7 @@ Evidência: portal autenticado, cadastro válido, [Overview / Rate Limit](https:
 
 ## Validação
 Proposta rollback-only e validação CI em Supabase descartável: pgTAP ACL, política, janela e expiração; teste REST 500 reservas sintéticas em 20 lanes com 5.501 reservas previamente semeadas (499 admitidas, 1 recusada esperados); teste unitário de ordem reserva→fetch, retries, falha fechada, ausência de segunda chamada após recusa, AppID distinto. Não houve teste de carga real. Supabase CLI local indisponível neste ambiente; converter a proposta validada para migração com CLI fixada antes de instalar no hosted. ECC/Open Design não estão instalados como executáveis locais; seguir AGENTS.md e Quality; nenhuma interface visual alterada, apenas mensagem de estado.
+
+## Instalação e versão canônica
+
+Após validação isolada, a CLI 3.6.0 gerou o identificador preliminar na CI da integração. A migration foi instalada no Supabase dedicado via conector; o identificador atribuído pelo servidor, confirmado no histórico, é `20261224200729`, sincronizado no arquivo `supabase/migrations/20261224200729_shopee_app_quota.sql` (mesmo SQL testado na PR #27). Instalação aditiva sem política AppID, sem mudanças de flags, sem consultas externas. Verificação hospedada: duas tabelas RLS, RPC somente service_role; chave não provisionada recusada; zero políticas e reservas. O teste local passa a usar migration reconstruída (não reaplicar a proposta histórica). A liberação pública continua sujeita à política operacional, isolamento da credencial e Auth/legal.

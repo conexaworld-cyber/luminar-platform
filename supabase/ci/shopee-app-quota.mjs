@@ -17,7 +17,8 @@ const publishable = value("PUBLISHABLE_KEY") || value("ANON_KEY");
 assert.ok(secret?.startsWith("sb_secret_") && publishable);
 const fixture = sql => execFileSync("docker",["exec","-i","supabase_db_"+project,"psql","-XqAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1"],{input:sql,encoding:"utf8"}).trim();
 const a = "a".repeat(64), b = "b".repeat(64), absent = "c".repeat(64);
-fixture("begin;\n"+readFileSync("supabase/proposals/shopee_app_quota.sql","utf8")+"\ncommit;\nnotify pgrst, 'reload schema';");
+assert.equal(fixture("select to_regprocedure('public.reserve_shopee_app_request(text)') is not null"),"t","canonical migration must be installed by reset");
+assert.equal(fixture("select count(*) from luminar_shopee_quota_internal.app_policies"),"0","migration must not seed production policy");
 fixture(`insert into luminar_shopee_quota_internal.app_policies(app_fingerprint,enabled) values ('${a}',true),('${b}',true);
 insert into luminar_shopee_quota_internal.attempts(app_fingerprint,reserved_at)
 select '${a}',clock_timestamp() from generate_series(1,5501);`);
