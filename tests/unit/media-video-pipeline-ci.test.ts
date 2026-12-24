@@ -88,11 +88,10 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
         });
         const submit=createPreparedExternalVideoSubmit({mode:"approved-pilot",
           credentials:{grokKey:"fixture-only",falKey:"fixture-only"},authorize,recordReceipt,transport:fixtureSubmit});
-        const dispatchPorts={
-          begin:(jobKey:string,token:string,provider:string)=>rpcCall("begin_shopee_media_dispatch",{p_key:jobKey,p_claim:token,p_provider:provider}),
-          bind:(jobKey:string,revision:2,token:string,provider:string,request:string)=>rpcCall("bind_shopee_media_dispatch",{p_key:jobKey,p_revision:revision,p_claim:token,p_provider:provider,p_request:request}),
-          submit,
-        };
+        const foreign=createVideoSubmissionRpc({projectUrl:base,serviceCredential:service,fetcher:fetch,
+          scope:{userId:"00000000-0000-4000-8000-000000000099",jobKey:c.jobKey,claimToken:c.claimToken}});
+        await expect(foreign.begin(c.jobKey,c.claimToken,p)).rejects.toThrow("unconfirmed");
+        const dispatchPorts={begin:submission.begin,bind:submission.bind,submit};
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"bound",provider:p,requestId});
         expect(await dispatchExternalVideo(c,dispatchPorts)).toEqual({kind:"deferred",reason:"existing_intent"});
         expect(fixtureSubmit).toHaveBeenCalledOnce();
