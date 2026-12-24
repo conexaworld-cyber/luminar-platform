@@ -370,3 +370,96 @@ create function public.record_shopee_video_submission_receipt(p_user uuid,p_key 
 returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.record_video_submission_receipt($1,$2,$3,$4,$5,$6,$7); $$;
 revoke all on function public.consume_shopee_video_submission_grant(uuid,text,uuid,text,text),public.record_shopee_video_submission_receipt(uuid,text,uuid,text,text,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.consume_shopee_video_submission_grant(uuid,text,uuid,text,text),public.record_shopee_video_submission_receipt(uuid,text,uuid,text,text,text,text) to service_role;
+
+-- One-shot administrative authorization for the exact serialized request.
+-- No issuance RPC: only privileged offline provisioning, never a user flag.
+create table luminar_media_internal.image_submission_grants (
+  job_key text primary key references luminar_media_internal.jobs(job_key) on delete restrict,
+  provider text not null check (provider = 'fal-flux-schnell'),
+  request_sha256 text not null check (request_sha256 ~ '^[a-f0-9]{64}$'),
+  approved_at timestamptz not null default pg_catalog.clock_timestamp(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  check (expires_at>approved_at)
+);
+create table luminar_media_internal.image_submission_receipts (
+  job_key text primary key references luminar_media_internal.image_submission_grants(job_key) on delete restrict,
+  provider text not null check (provider = 'fal-flux-schnell'),
+  request_id text not null check (request_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
+  request_sha256 text not null check (request_sha256 ~ '^[a-f0-9]{64}$'),
+  response_sha256 text not null check (response_sha256 ~ '^[a-f0-9]{64}$'),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  unique(provider,request_id)
+);
+alter table luminar_media_internal.image_submission_grants enable row level security;
+alter table luminar_media_internal.image_submission_receipts enable row level security;
+revoke all on table luminar_media_internal.image_submission_grants,luminar_media_internal.image_submission_receipts from public,anon,authenticated,service_role;
+
+-- Image admission consumes the exact grant and writes the intent in one
+-- transaction. No grant, no new intent. The owner is derived from the job.
+create function luminar_media_internal.assert_account_image_provider(p_user uuid,p_key text,p_provider text)
+returns void language plpgsql stable security definer set search_path='' as $$
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then raise exception using errcode='42501',message='Trusted media worker required'; end if;
+  if not exists(select 1 from luminar_media_internal.jobs j where j.job_key=p_key and j.user_id=p_user
+    and j.action_key='affiliate.shopee.image.generate' and p_provider='fal-flux-schnell') then
+    raise exception using errcode='42501',message='Media event scope or provider mismatch';
+  end if;
+end; $$;
+revoke all on function luminar_media_internal.assert_account_image_provider(uuid,text,text) from public,anon,authenticated,service_role;
+create function luminar_media_internal.begin_image_submission(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request_sha text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare j luminar_media_internal.jobs%rowtype;
+begin
+  perform luminar_media_internal.assert_account_image_provider(p_user,p_key,p_provider);
+  select * into j from luminar_media_internal.jobs where job_key=p_key for update;
+  if not found or p_claim is null or j.claim_token is distinct from p_claim
+    or j.status<>'dispatching' or j.revision<>2 or j.claim_expires_at<=pg_catalog.clock_timestamp() then return false; end if;
+  if exists(select 1 from luminar_media_internal.dispatches where job_key=p_key) then return false; end if;
+  perform 1 from luminar_media_internal.release_gates where action_key=j.action_key and enabled for share;
+  if not found then return false; end if;
+  update luminar_media_internal.image_submission_grants set consumed_at=pg_catalog.clock_timestamp()
+    where job_key=p_key and provider=p_provider and request_sha256=p_request_sha
+      and consumed_at is null and expires_at>pg_catalog.clock_timestamp();
+  if not found then return false; end if;
+  insert into luminar_media_internal.dispatches(job_key,provider) values(p_key,p_provider);
+  return true;
+end; $$;
+
+-- Journal and bind atomically. Late evidence is retained but never binds
+-- without the separate audited reconciliation flow. No credit changes here.
+create function luminar_media_internal.record_image_submission_receipt(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request text,p_request_sha text,p_response_sha text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare j luminar_media_internal.jobs%rowtype; d luminar_media_internal.dispatches%rowtype; r luminar_media_internal.image_submission_receipts%rowtype;
+begin
+  perform luminar_media_internal.assert_account_image_provider(p_user,p_key,p_provider);
+  if p_request is null or p_request !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    or p_response_sha is null or p_response_sha !~ '^[a-f0-9]{64}$' then return false; end if;
+  select * into j from luminar_media_internal.jobs where job_key=p_key for update;
+  if not found or p_claim is null or j.claim_token is distinct from p_claim then return false; end if;
+  perform 1 from luminar_media_internal.image_submission_grants where job_key=p_key and provider=p_provider
+    and request_sha256=p_request_sha and consumed_at is not null;
+  if not found then return false; end if;
+  select * into d from luminar_media_internal.dispatches where job_key=p_key and provider=p_provider;
+  if not found or (d.request_id is not null and d.request_id<>p_request) then return false; end if;
+  select * into r from luminar_media_internal.image_submission_receipts where job_key=p_key;
+  if found then
+    return r.provider=p_provider and r.request_id=p_request and r.request_sha256=p_request_sha
+      and r.response_sha256=p_response_sha and coalesce(d.request_id=p_request,false);
+  end if;
+  if j.status not in ('dispatching','reconciliation_required') then return false; end if;
+  insert into luminar_media_internal.image_submission_receipts(job_key,provider,request_id,request_sha256,response_sha256)
+    values(p_key,p_provider,p_request,p_request_sha,p_response_sha);
+  if d.request_id=p_request then return true; end if;
+  if j.status<>'dispatching' or j.revision<>2 or j.claim_expires_at<=pg_catalog.clock_timestamp() then return false; end if;
+  update luminar_media_internal.dispatches set request_id=p_request where job_key=p_key;
+  return true;
+end; $$;
+revoke all on function luminar_media_internal.begin_image_submission(uuid,text,uuid,text,text),luminar_media_internal.record_image_submission_receipt(uuid,text,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function luminar_media_internal.begin_image_submission(uuid,text,uuid,text,text),luminar_media_internal.record_image_submission_receipt(uuid,text,uuid,text,text,text,text) to service_role;
+create function public.begin_shopee_image_submission(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request_sha text)
+returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.begin_image_submission($1,$2,$3,$4,$5); $$;
+create function public.record_shopee_image_submission_receipt(p_user uuid,p_key text,p_claim uuid,p_provider text,p_request text,p_request_sha text,p_response_sha text)
+returns boolean language sql security invoker set search_path='' as $$ select luminar_media_internal.record_image_submission_receipt($1,$2,$3,$4,$5,$6,$7); $$;
+revoke all on function public.begin_shopee_image_submission(uuid,text,uuid,text,text),public.record_shopee_image_submission_receipt(uuid,text,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.begin_shopee_image_submission(uuid,text,uuid,text,text),public.record_shopee_image_submission_receipt(uuid,text,uuid,text,text,text,text) to service_role;
