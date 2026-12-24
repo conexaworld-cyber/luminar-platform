@@ -50,7 +50,9 @@ async function send(plan:Plan,body:string,key:string,transport:Transport):Promis
   const exchange=async()=>{
     const request=new Request(plan.url,{
       method:"POST",
-      headers:{"Content-Type":"application/json",Authorization:(plan.provider==="grok-imagine-video-1.5-lite"?"Bearer ":"Key ")+key},
+      headers:{"Content-Type":"application/json",Authorization:(plan.provider==="grok-imagine-video-1.5-lite"?"Bearer ":"Key ")+key,
+        // Disable fal runner retries; its capacity queue remains provider-owned.
+        ...(plan.provider==="fal-minimax-h3-max"?{"X-Fal-No-Retry":"1"}:{})},
       body,cache:"no-store",redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",signal:controller.signal,
     });
     const response=await transport(request);
