@@ -476,7 +476,8 @@ export async function previewShopeeOffers(input: unknown): Promise<ShopeeGarimpo
       stage === "timeout" ? "Tempo esgotado" :
       stage === "graphql" ? "A Shopee recusou a consulta" + code :
       stage === "http" ? "Erro HTTP do provedor" + code :
-      stage === "network" ? "Falha de conexão" : "Falha ao consultar a Shopee";
+      stage === "network" ? "Falha de conexão" :
+      stage === "quota" ? "Orçamento de consultas temporariamente indisponível" : "Falha ao consultar a Shopee";
     return { status: "error", message: detail + ". Tente novamente em instantes." };
   }
 }
