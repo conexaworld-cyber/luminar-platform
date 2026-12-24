@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { dispatchExternalVideo, type ExternalVideoDispatchPorts } from "@/lib/affiliate/media-external-video";
-import { createSyntheticExternalVideoSubmit, createPreparedExternalVideoSubmit } from "@/lib/affiliate/media-external-video-submit";
+import { createSyntheticExternalVideoSubmit, createPreparedExternalVideoSubmit, describeVideoPilotRequest } from "@/lib/affiliate/media-external-video-submit";
 
 const claim = {
   jobKey: "a".repeat(64), revision: 2, claimToken: "a4b58118-5190-4d0a-9b2f-81cf3b42bb00",
@@ -157,5 +157,25 @@ describe("prepared paid transport (mocked network only)",()=>{
       expect(c.transport.mock.calls[0][0].signal.aborted).toBe(true);
       expect(c.recordReceipt).not.toHaveBeenCalled();
     }finally{vi.useRealTimers();}
+  });
+});
+
+
+describe("read-only pilot request descriptor",()=>{
+  it.each([false,true])("matches the exact transmitted bytes without exposing prompt or claim token; alternate=%s",async alternate=>{
+    const c={...claim,actionKey:alternate?alt:claim.actionKey};
+    const preview=describeVideoPilotRequest(c);
+    expect(Object.keys(preview).sort()).toEqual(["jobKey","provider","requestSha256"]);
+    const fixture=vi.fn(async(request:Request)=>{
+      expect(createHash("sha256").update(await request.text()).digest("hex")).toBe(preview.requestSha256);
+      return Response.json({request_id:"fixture-preview"});
+    });
+    expect(await dispatchExternalVideo(c,ports(fixture))).toMatchObject({kind:"bound",provider:preview.provider});
+    expect(fixture).toHaveBeenCalledOnce();
+    expect(describeVideoPilotRequest({...c,benefit:"Benefício alterado"}).requestSha256).not.toBe(preview.requestSha256);
+  });
+  it("rejects expired or surplus claim input before an operator sees a descriptor",()=>{
+    expect(()=>describeVideoPilotRequest({...claim,claimExpiresAt:"2000-01-01T00:00:00Z"})).toThrow();
+    expect(()=>describeVideoPilotRequest({...claim,unexpected:true})).toThrow();
   });
 });
