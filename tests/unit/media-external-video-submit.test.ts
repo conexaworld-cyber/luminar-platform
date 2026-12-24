@@ -23,6 +23,7 @@ describe("offline engine HTTP submission", () => {
       expect(request.credentials).toBe("omit");
       expect(request.cache).toBe("no-store");
       expect(request.headers.get("authorization")).toBe(alternate ? "Key fixture-only" : "Bearer fixture-only");
+      expect(request.headers.get("X-Fal-No-Retry")).toBe(alternate ? "1" : null);
       expect(request.headers.get("content-type")).toBe("application/json");
       const body: unknown = await request.json();
       expect(body).toEqual({
@@ -116,6 +117,7 @@ describe("prepared paid transport (mocked network only)",()=>{
     expect(result).toEqual({kind:"bound",provider,requestId:"fixture-real-id"});
     const request=c.transport.mock.calls[0][0];
     expect(request.headers.get("authorization")).toBe(alternate?"Key fake-fal":"Bearer fake-grok");
+    expect(request.headers.get("X-Fal-No-Retry")).toBe(alternate?"1":null);
     expect(request.referrerPolicy).toBe("no-referrer");
     const requestSha256=createHash("sha256").update(await request.text()).digest("hex");
     const permit={jobKey:claim.jobKey,provider,requestSha256};
