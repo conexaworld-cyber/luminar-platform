@@ -1,5 +1,10 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Frontend oficial — 24/12/2026
+
+Migração em branch `feat/official-frontend-integration`, base `ceeaaeca9203db4e5c5a1d56a7a5a4fefd8fb4ca`. Landing, login e planos integrados; dashboard candidato em `/affiliate/official`; interfaces ausentes e adaptações pendentes em [matriz de migração](docs/OFFICIAL_FRONTEND_MIGRATION.md). Sem mudança de backend, banco, flags, deploy ou custos.
+
+
 ## Tooling ECC + wshobson + Designer Skill (24/12/2026)
 
 Decisão explícita do fundador: substituir Open Design por PyModel Designer Skill e adicionar wshobson como complemento do ECC. Forks públicos criados e confirmados em conexaworld-cyber; pins e setup reproduzível em [docs/AGENT_TOOLING.md](docs/AGENT_TOOLING.md). PR de governança baseada na main `892db951b30103a378f20e200a9b2651521391e8`; não altera app, banco, flags ou produção. A instalação local e descoberta real das ferramentas são verificações separadas; não presumir ativação global.

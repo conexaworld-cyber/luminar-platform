@@ -1,7 +1,4 @@
-import { AuthShell } from "@/components/auth/auth-shell";
-import { LoginForm } from "@/components/auth/auth-preview-forms";
-import { isAuthFeatureEnabled } from "@/lib/supabase/config";
-import styles from "@/components/auth/auth-shell.module.css";
+import { OfficialLogin } from "@/components/official/official-login";
 
 type LoginPageProps = {
   searchParams: Promise<{ status?: string; auth?: string }>;
@@ -20,18 +17,5 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const notice = getLoginNotice(params.status, params.auth);
 
-  return (
-    <AuthShell
-      activeStep="account"
-      topLinkHref="/register"
-      topLinkLabel="Criar conta"
-      eyebrow="BEM-VINDO DE VOLTA"
-      title="Entre na sua conta."
-      description="Acesse seus ambientes Luminar com o mesmo e-mail e senha."
-      isAuthEnabled={isAuthFeatureEnabled()}
-    >
-      {notice ? <p className={styles.statusMessage} role="status" aria-live="polite">{notice}</p> : null}
-      <LoginForm />
-    </AuthShell>
-  );
+  return <OfficialLogin notice={notice} />;
 }

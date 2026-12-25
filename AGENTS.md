@@ -1,5 +1,9 @@
 # Luminar — Agent Instructions
 
+## Design oficial — decisão do fundador (24/12/2026)
+
+Os quatro anexos originais preservados em `docs/design-source/` e as mídias em `public/official/landing/` são a referência visual oficial e prevalecem sobre a direção anterior. Não inventar telas: conectar somente contratos reais a componentes presentes nos anexos; registrar interfaces ausentes em `docs/OFFICIAL_FRONTEND_MIGRATION.md` e aguardar seu design. Não remover backends nem confundir dados de demonstração com dados reais. A substituição deve ser validada em branch, sem promoção de produção sem autorização.
+
 ## Tooling de desenvolvimento — decisão do fundador (24/12/2026)
 
 - ECC permanece como núcleo de engenharia, planejamento, segurança, testes e revisão. wshobson/agents complementa o ECC com especialistas de TypeScript, backend, PostgreSQL, testes, revisão e segurança. Carregar apenas o necessário; não duplicar trabalho nem substituir gates.

@@ -1,5 +1,7 @@
 # Luminar — Design Context
 
+**Decisão oficial de 24/12/2026:** os HTML em `docs/design-source/` são canônicos. Figtree, grafite #121417, prata #D9DCE1 e laranja #FF5A1F substituem a identidade provisória. Para escopo, mapeamento e lacunas, consulte `docs/OFFICIAL_FRONTEND_MIGRATION.md`. Não criar novas telas sem design fornecido. As diretrizes abaixo são históricas quando divergem dos anexos.
+
 This file is the project-level visual context for PyModel Designer Skill and coding agents. Read it together with docs/DESIGN_SYSTEM.md, docs/OPEN_DESIGN_BRIEF.md, and docs/OPEN_DESIGN_MOTION_PLAYBOOK.md.
 
 ## Brand and product character

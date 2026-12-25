@@ -1,0 +1,129 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Luminar login</title>
+<meta name="claude:search" content="Tela de login da Luminar em tela dividida: entrada com Google, GitHub ou e-mail e senha à esquerda, e um diagrama de integrações com marketplaces à direita. Protótipo de design, em português.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root { --grafite:#121417; --prata:#D9DCE1; --prata-1:#F7F8F9; --laranja:#FF5A1F; --hover:#E84E15; --branco:#fff; --texto-2:#565d67; --borda:#8b929c; --erro:#b3372b; color-scheme: light; }
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+html, body { height:100%; }
+body { background:var(--branco); color:var(--grafite); font-family:'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif; font-size:.9375rem; }
+.split { display:grid; grid-template-columns:1fr 1fr; min-height:100%; }
+.left { display:flex; flex-direction:column; align-items:center; padding-block:1.5rem; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); min-width:0; }
+.box { width:100%; max-width:22rem; margin-block:auto; display:flex; flex-direction:column; gap:.875rem; }
+.logo, .node { display:grid; place-items:center; border-radius:.75rem; box-shadow:0 .5rem 1.25rem rgba(18,20,23,.14); }
+.logo { width:3rem; height:3rem; background:var(--grafite); color:var(--laranja); margin-inline:auto; }
+svg { width:1.25rem; height:1.25rem; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.logo svg { width:1.75rem; height:1.75rem; stroke-width:3; }
+h1 { font-size:1.5rem; font-weight:700; text-align:center; }
+.sub { color:var(--texto-2); text-align:center; font-size:.875rem; }
+button, input { font:inherit; color:inherit; }
+button { cursor:pointer; }
+.social { position:relative; min-height:2.75rem; border:1px solid var(--prata); border-radius:.625rem; background:var(--branco); font-weight:700; transition:background .15s; }
+.social:hover { background:var(--prata-1); }
+.social span { position:absolute; left:.375rem; top:50%; translate:0 -50%; width:2rem; height:2rem; border-radius:.5rem; background:var(--grafite); color:var(--branco); display:grid; place-items:center; font-weight:800; }
+.or { display:flex; align-items:center; gap:.75rem; color:var(--texto-2); font-size:.75rem; }
+.or::before, .or::after { content:""; flex:1; height:1px; background:var(--prata); }
+form { display:flex; flex-direction:column; gap:.875rem; }
+label.l { display:block; font-weight:500; font-size:.875rem; margin-bottom:.375rem; }
+.in { position:relative; }
+input[type=email], input[type=password], input[type=text] { width:100%; min-height:2.75rem; border:1px solid var(--borda); border-radius:.625rem; padding:0 .75rem; font-size:1rem; background:var(--branco); }
+.in input { padding-right:3rem; }
+input[aria-invalid=true] { border-color:var(--erro); }
+.eye { position:absolute; right:0; top:0; width:2.75rem; height:2.75rem; border:0; background:none; color:var(--texto-2); display:grid; place-items:center; }
+.msg { display:flex; gap:.5rem; align-items:center; color:var(--erro); font-size:.875rem; }
+.msg::before { content:"!"; flex:none; width:1.125rem; height:1.125rem; border-radius:50%; background:var(--erro); color:#fff; display:grid; place-items:center; font-size:.75rem; font-weight:800; }
+.row { display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap; font-size:.875rem; }
+.row label { display:flex; align-items:center; gap:.5rem; color:var(--texto-2); min-height:2.5rem; }
+.row input { width:1.125rem; height:1.125rem; accent-color:var(--laranja); }
+.lk { border:0; background:none; font-weight:700; text-decoration:none; color:var(--grafite); min-height:2.5rem; }
+.lk:hover { text-decoration:underline; }
+.go { min-height:2.875rem; border:0; border-radius:.625rem; background:var(--laranja); color:#fff; font-weight:700; transition:background .15s; }
+.go:hover { background:var(--hover); }
+.note { background:var(--prata-1); border-radius:.625rem; padding:.75rem; text-align:center; font-size:.875rem; }
+.note a { font-weight:700; }
+.back { align-self:center; color:var(--texto-2); font-size:.875rem; text-decoration:none; padding:.5rem; }
+.back:hover { color:var(--grafite); }
+.note a { display:block; margin-top:.5rem; padding:.625rem; border-radius:.625rem; background:var(--grafite); color:#fff; text-decoration:none; }
+.terms { color:var(--texto-2); font-size:.75rem; text-align:center; margin-top:1rem; }
+.terms button { border:0; background:none; font-weight:700; font-size:inherit; color:var(--grafite); }
+.right { margin:.5rem; border:1px solid var(--prata); border-radius:.75rem; background:var(--prata-1); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2rem; padding:2rem 1.5rem; position:relative; min-width:0; text-align:center; }
+.right h2 { font-size:1.375rem; font-weight:700; margin-bottom:.375rem; }
+.head { min-height:4.5rem; }
+.net { position:relative; width:min(100%,22rem); aspect-ratio:1; }
+.net > svg { position:absolute; inset:0; width:100%; height:100%; }
+.net line { stroke:var(--borda); stroke-width:.4; stroke-dasharray:.4 1.8; }
+.node { position:absolute; translate:-50% -50%; width:2.75rem; height:2.75rem; background:var(--branco); font-weight:800; font-size:1rem; animation:in .5s both; }
+.node.dk { background:var(--grafite); color:var(--branco); }
+.node.hub { left:50%; top:50%; width:4rem; height:4rem; background:var(--grafite); color:var(--laranja); border-radius:1rem; }
+.node.hub svg { width:2.25rem; height:2.25rem; stroke-width:3; }
+.dots { position:absolute; bottom:1rem; display:flex; }
+.dots button { border:0; background:none; width:2rem; height:2.5rem; display:grid; place-items:center; }
+.dots button::before { content:""; width:.375rem; height:.375rem; border-radius:50%; background:var(--prata); }
+.dots button[aria-current=true]::before { background:var(--grafite); }
+:focus-visible { outline:2px solid var(--laranja); outline-offset:2px; }
+@keyframes in { from { opacity:0; scale:.85; } }
+@media (max-width:52rem) { .split { grid-template-columns:minmax(0,1fr); } .right { display:none; } }
+@media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+<div class="split">
+  <main class="left">
+    <div class="box">
+      <div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9"/></svg></div>
+      <h1>Boas-vindas à Luminar</h1>
+      <p class="sub">Entre ou cadastre-se com sua conta Google.</p>
+      <button type="button" class="social" data-demo="Google"><span aria-hidden="true">G</span>Entrar com Google</button>
+      <button type="button" class="social" data-demo="GitHub"><span aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4"/></svg></span>Entrar com GitHub</button>
+      <div class="or">OU</div>
+      <form id="f" novalidate>
+        <div><label class="l" for="em">E-mail</label><input type="email" id="em" autocomplete="off" placeholder="voce@exemplo.com"></div>
+        <div><label class="l" for="pw">Senha</label><div class="in"><input type="password" id="pw" autocomplete="off" placeholder="Sua senha"><button type="button" class="eye" id="eye" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+        <p class="msg" id="err" role="alert" hidden></p>
+        <div class="row"><label><input type="checkbox" id="rm" checked>Lembrar de mim</label><button type="button" class="lk" data-demo="Recuperação de senha">Esqueceu a senha?</button></div>
+        <button type="submit" class="go">Continuar</button>
+      </form>
+      <p class="note" id="note" role="status" hidden></p>
+      <button type="button" class="lk" data-demo="Ajuda para entrar">Problemas para entrar?</button>
+      <a class="back" href="https://claude.ai/artifact/F7zc8PYp7XsVjRdm2Yokxi" target="_blank" rel="noopener">← Voltar ao site</a>
+    </div>
+    <p class="terms">Ao continuar, você concorda com os <button type="button" data-demo="Termos de Uso">Termos de Uso</button> e a <button type="button" data-demo="Política de Privacidade">Política de Privacidade</button>.</p>
+  </main>
+  <aside class="right" aria-label="O que a Luminar reúne">
+    <div class="head"><h2 id="st">Escolha, combine e integre.</h2><p class="sub" id="sp">Reúna seus marketplaces em um só painel.</p></div>
+    <div class="net"><svg viewBox="0 0 100 100" aria-hidden="true"><line x1="16" y1="18" x2="84" y2="18"/><line x1="16" y1="50" x2="84" y2="50"/><line x1="16" y1="82" x2="84" y2="82"/><line x1="16" y1="18" x2="16" y2="82"/><line x1="50" y1="18" x2="50" y2="82"/><line x1="84" y1="18" x2="84" y2="82"/><line x1="16" y1="18" x2="84" y2="82"/><line x1="84" y1="18" x2="16" y2="82"/></svg><div class="node" style="left:16%;top:18%" title="Shopee" role="img" aria-label="Shopee">S</div><div class="node dk" style="left:50%;top:18%" title="Amazon" role="img" aria-label="Amazon">A</div><div class="node" style="left:84%;top:18%" title="Mercado Livre" role="img" aria-label="Mercado Livre">ML</div><div class="node dk" style="left:16%;top:50%" title="Shein" role="img" aria-label="Shein">Sh</div><div class="node dk" style="left:84%;top:50%" title="AliExpress" role="img" aria-label="AliExpress">Ae</div><div class="node" style="left:16%;top:82%" title="Imagens" role="img" aria-label="Imagens"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.500"/><path d="m21 16-5-5-9 9"/></svg></div><div class="node dk" style="left:50%;top:82%" title="Vídeos" role="img" aria-label="Vídeos"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></div><div class="node" style="left:84%;top:82%" title="Links" role="img" aria-label="Links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/></svg></div><div class="node hub" role="img" aria-label="Luminar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9"/></svg></div></div>
+    <div class="dots" id="dots"><button type="button" aria-label="Destaque 1" aria-current="true"></button><button type="button" aria-label="Destaque 2"></button><button type="button" aria-label="Destaque 3"></button></div>
+  </aside>
+</div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  document.documentElement.lang = 'pt-BR';
+  function note(html) { $('note').innerHTML = html; $('note').hidden = false; }
+  function fail(input, msg) { $('err').textContent = msg; $('err').hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); }
+  function clear() { $('err').hidden = true; $('em').removeAttribute('aria-invalid'); $('pw').removeAttribute('aria-invalid'); $('note').hidden = true; }
+  $('f').addEventListener('input', clear);
+  $('f').addEventListener('submit', function (e) {
+    e.preventDefault(); clear();
+    if (!/^\S+@\S+\.\S+$/.test($('em').value.trim())) return fail($('em'), 'Digite um e-mail válido.');
+    if ($('pw').value.length < 6) return fail($('pw'), 'Digite a senha correta.');
+    $('pw').value = '';
+    note('Protótipo: nenhum dado foi enviado. <a href="https://claude.ai/artifact/ThDS1xJLUwJoQHarCnqm2r" target="_blank" rel="noopener">Entrar no app →</a>');
+  });
+  $('eye').addEventListener('click', function () {
+    var show = $('pw').type === 'password';
+    $('pw').type = show ? 'text' : 'password';
+    this.setAttribute('aria-pressed', show); this.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-demo]'), function (b) {
+    b.addEventListener('click', function () { note(b.dataset.demo + ': disponível quando o backend for conectado.' + (/Google|GitHub/.test(b.dataset.demo) ? ' <a href="https://claude.ai/artifact/ThDS1xJLUwJoQHarCnqm2r" target="_blank" rel="noopener">Ver o app de exemplo →</a>' : '')); });
+  });
+  var slides = [['Escolha, combine e integre.', 'Reúna seus marketplaces em um só painel.'], ['Crie conteúdo que vende.', 'Imagens e vídeos para divulgar seus produtos.'], ['Acompanhe cada resultado.', 'Pedidos, comissões e links no mesmo lugar.']];
+  var dots = Array.prototype.slice.call($('dots').children);
+  dots.forEach(function (d, i) { d.addEventListener('click', function () {
+    $('st').textContent = slides[i][0]; $('sp').textContent = slides[i][1];
+    dots.forEach(function (o) { o.removeAttribute('aria-current'); }); d.setAttribute('aria-current', 'true');
+  }); });
+})();
+</script>
+
+</body></html>

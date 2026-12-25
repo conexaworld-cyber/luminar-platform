@@ -1,5 +1,7 @@
 # Luminar — Design System
 
+**Identidade oficial 24/12/2026:** Figtree, grafite #121417, prata #D9DCE1, laranja #FF5A1F; os quatro HTML em `docs/design-source/` prevalecem sobre tokens provisórios deste documento. Não inventar novas interfaces. Ver `docs/OFFICIAL_FRONTEND_MIGRATION.md`.
+
 > Category: Commercial Intelligence & SaaS
 > Uma plataforma multimarketplace de inteligência comercial que transforma operações complexas em decisões simples.
 
