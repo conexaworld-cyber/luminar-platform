@@ -15,3 +15,13 @@ test-results
 # Supabase local runtime state
 supabase/.temp/
 supabase/.branches/
+
+# Tooling local de desenvolvimento (pins em scripts/setup-agent-tooling.sh)
+.luminar-agent-tools/
+.agents/skills/designer-skill
+.agents/skills/javascript-testing-patterns
+.agents/skills/typescript-advanced-types
+.agents/skills/code-review-excellence
+.agents/skills/e2e-testing-patterns
+.agents/skills/sql-optimization-patterns
+.agents/skills/threat-mitigation-mapping
