@@ -52,3 +52,52 @@ test("mobile bottom navigation is unchanged and page can still scroll", async ({
   await expect(page.locator(".bottom")).toBeVisible();
   expect(await page.locator("html").evaluate(el => getComputedStyle(el).scrollbarWidth)).toBe("none");
 });
+
+test("sticky dashboard header compacts and restores without affecting its action", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 600 });
+  await page.goto("/affiliate/official");
+  const header = page.locator(".topbar");
+  const brand = header.locator(".home");
+  const title = header.locator(".crumb b");
+  const action = header.getByRole("button", { name: "Gerar link" });
+  await expect(brand).toBeVisible();
+  await expect(title).toHaveText("Início");
+  await expect(header.getByText("Dados de exemplo")).toHaveCount(0);
+  const initialHeight = (await header.boundingBox())!.height;
+  const buttonHeight = (await action.boundingBox())!.height;
+  await page.mouse.move(1050, 400);
+  await page.mouse.wheel(0, 550);
+  await expect(header).toHaveAttribute("data-compact", "");
+  await expect(brand).toBeHidden();
+  await expect(title).toBeVisible();
+  await expect.poll(async () => (await header.boundingBox())!.height).toBeLessThan(initialHeight);
+  await expect.poll(async () => (await action.boundingBox())!.height).toBeLessThan(buttonHeight);
+  await action.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1050, 400);
+  await page.mouse.wheel(0, -2000);
+  await expect(header).not.toHaveAttribute("data-compact", "");
+  await expect(brand).toBeVisible();
+  await expect.poll(async () => (await header.boundingBox())!.height).toBe(initialHeight);
+});
+
+test.describe("mobile compact header", () => {
+  test.use({ hasTouch: true });
+  test("compact header keeps the title and touch target on mobile with reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/affiliate/official");
+  const header = page.locator(".topbar");
+  await expect(header.locator(".crumb b")).toBeVisible();
+  await expect(page.locator(".demo-mobile-note")).toBeVisible();
+  await page.mouse.move(200, 300);
+  await page.mouse.wheel(0, 500);
+  await expect(header).toHaveAttribute("data-compact", "");
+  await expect(header.locator(".home")).toBeHidden();
+  await expect(header.locator(".crumb b")).toBeVisible();
+  expect(await header.locator(".topbar-in").evaluate(el => getComputedStyle(el).transitionDuration)).toBe("0s");
+  expect((await header.getByRole("button", { name: "Gerar link" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator(".bottom")).toBeVisible();
+});
+});

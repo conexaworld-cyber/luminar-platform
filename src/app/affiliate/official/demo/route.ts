@@ -3,6 +3,8 @@ import { painelDemoMarkup } from "@/components/official/painelDemo-markup";
 
 import { officialScrollCss } from "@/components/official/scroll-policy";
 
+import { attachOfficialTopbarMotion, officialTopbarCss } from "@/components/official/topbar-motion";
+
 export const dynamic = "force-dynamic";
 
 export function GET(request: Request) {
@@ -12,7 +14,11 @@ export function GET(request: Request) {
 
   const markup = painelDemoMarkup
     .replace("<html>", "<html data-luminar-official-demo>")
-    .replace("</body>", "<style>" + officialScrollCss + "</style></body>")
+    .replace("</body>", "<style>" + officialScrollCss + officialTopbarCss + "</style><script>(" + attachOfficialTopbarMotion.toString() + ")(document.querySelector('.topbar'));</script></body>")
+    .replace('<span class="tag-demo">Dados de exemplo</span>', '')
+    .replace('<b>Minha conta</b><span>exemplo@luminar.com</span>', '<b>Prévia demonstrativa</b><span>exemplo@luminar.com</span>')
+    .replace('<main class="page" id="view">', '<p class="demo-mobile-note">Prévia demonstrativa</p><main class="page" id="view">')
+    .replace('class="btn btn-or btn-sm" id="open-link"', 'class="btn btn-or btn-sm topbar-action" id="open-link"')
     .replace('<aside class="side" aria-label="Menu principal">', '<aside class="side" aria-label="Menu principal" tabindex="0">');
 
   return new Response(markup, {

@@ -40,7 +40,7 @@ test("official dashboard preserves all prototype panels in a labeled local demo"
   await page.goto("/affiliate/official");
   await expect(page).toHaveURL(/affiliate\/official\/demo/);
   await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
-  await expect(page.getByText("Dados de exemplo")).toBeVisible();
+  await expect(page.locator(".side").getByText("Prévia demonstrativa")).toBeVisible();
   await page.getByRole("link", { name: "Ver produtos" }).first().click();
   await expect(page.getByRole("heading", { name: "Produtos" })).toBeVisible();
   await page.getByRole("link", { name: "Estúdio", exact: true }).first().click();

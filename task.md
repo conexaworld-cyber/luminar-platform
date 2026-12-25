@@ -1,5 +1,8 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Cabeçalho oficial compacto — 24/12/2026
+Alteração solicitada: cabeçalho sticky com transição reversível, título preservado, breadcrumb Luminar oculto em modo compacto e botão Gerar link menor. Aviso demonstrativo fora do cabeçalho. Build, TypeScript, lint sem erros e smoke compilado aprovados; E2E local não executado (Chromium ausente). Seguir ajustes visuais do fundador na branch de preview, sem merge ou produção. Ver [migração oficial](docs/OFFICIAL_FRONTEND_MIGRATION.md).
+
 ## Correção de fidelidade dos anexos oficiais
 
 Restaurados HTML, textos, controles, animações e navegação originais; login e-mail/senha e recuperação usam ações existentes. Lembrar de mim conectado à persistência de cookie. Painel original completo em preview explicitamente demonstrativo, sem backend real; autenticação e painel real continuam protegidos. 811 testes unitários aprovados, 13 ignorados; lint sem erros, build e smoke HTTP aprovados. OAuth real e integração integral autenticada do painel pendentes; sem merge/deploy de produção.
