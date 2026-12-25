@@ -1,5 +1,9 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Correção de fidelidade dos anexos oficiais
+
+Restaurados HTML, textos, controles, animações e navegação originais; login e-mail/senha e recuperação usam ações existentes. Lembrar de mim conectado à persistência de cookie. Painel original completo em preview explicitamente demonstrativo, sem backend real; autenticação e painel real continuam protegidos. 811 testes unitários aprovados, 13 ignorados; lint sem erros, build e smoke HTTP aprovados. OAuth real e integração integral autenticada do painel pendentes; sem merge/deploy de produção.
+
 ## Frontend oficial — 24/12/2026
 
 Migração em branch `feat/official-frontend-integration`, base `ceeaaeca9203db4e5c5a1d56a7a5a4fefd8fb4ca`. Landing, login e planos integrados; dashboard candidato em `/affiliate/official`; interfaces ausentes e adaptações pendentes em [matriz de migração](docs/OFFICIAL_FRONTEND_MIGRATION.md). Sem mudança de backend, banco, flags, deploy ou custos.

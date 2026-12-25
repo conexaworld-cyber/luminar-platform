@@ -23,7 +23,8 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: z.string().trim().email().max(254),
-  password: z.string().min(1).max(128)
+  password: z.string().min(1).max(128),
+  rememberMe: z.boolean().optional()
 });
 
 const recoverySchema = z.object({
@@ -140,6 +141,7 @@ export async function registerAccount(input: {
 export async function loginAccount(input: {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }): Promise<AuthActionResult> {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) {
@@ -154,11 +156,11 @@ export async function loginAccount(input: {
     return { status: "error", message: "A autenticação deste ambiente é restrita a participantes autorizados." };
   }
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient(parsed.data.rememberMe);
   if (!supabase) return authUnavailableResult();
 
   try {
-    const { error } = await supabase.auth.signInWithPassword(parsed.data);
+    const { error } = await supabase.auth.signInWithPassword({ email: parsed.data.email, password: parsed.data.password });
     if (error) {
       return { status: "error", message: "E-mail ou senha inválidos. Confira os dados e tente novamente." };
     }

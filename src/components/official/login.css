@@ -62,7 +62,5 @@
 @media (prefers-reduced-motion:reduce) { .official-login * { animation:none !important; transition:none !important; } }
 
 .official-login {min-height:100vh;}
+
 .official-login .split { min-height: 100vh; }
-.official-login .lk { text-align: center; display: inline-flex; align-items: center; justify-content:center; }
-.official-login button:disabled, .official-login input:disabled { cursor: not-allowed; opacity: .65; }
-.official-login .terms a { font-weight: 700; color: var(--grafite); }

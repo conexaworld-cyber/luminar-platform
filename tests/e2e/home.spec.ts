@@ -4,18 +4,19 @@ test("official home preserves the approved visual entry points and local routes"
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Luminar/ }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Planos" }).first()).toHaveAttribute("href", "/planos");
-  await expect(page.getByRole("link", { name: "Seller", exact: true }).first()).toHaveAttribute("href", "/seller");
-  await expect(page.getByRole("link", { name: "Afiliados", exact: true }).first()).toHaveAttribute("href", "/affiliate/official");
+  await expect(page.getByRole("link", { name: "Seller", exact: true }).first()).toHaveAttribute("href", "#our-story");
+  await expect(page.getByRole("link", { name: "Afiliados", exact: true }).first()).toHaveAttribute("href", "#collective");
   await expect(page.locator('a[href*="claude.ai/artifact"]')).toHaveCount(0);
   await expect(page.locator("video source").first()).toHaveAttribute("src", "/official/landing/hero.mp4");
 });
 
-test("visitor can access the existing registration then the official login", async ({ page }) => {
+test("visitor follows official landing, login and registration routes", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Cadastre-se grátis" }).click();
-  await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
-  await page.getByRole("link", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
+  await page.getByRole("button", { name: "Problemas para entrar?" }).click();
+  await page.getByRole("link", { name: "Criar conta" }).click();
+  await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
 });
 
 test("official landing remains usable without horizontal overflow on mobile", async ({ page }) => {
@@ -32,16 +33,18 @@ test("plans preserve the two audiences and never initiate a payment", async ({ p
   await page.getByRole("button", { name: "Vendedor" }).click();
   await expect(page.locator("[data-a][data-v]").first()).toHaveText("29,90");
   await page.getByRole("button", { name: "Falar com especialista" }).first().click();
-  await expect(page.getByRole("status")).toContainText("Nenhum pagamento foi iniciado");
+  await expect(page.getByRole("status")).toContainText("o contato com especialista estará disponível em breve");
 });
 
-test("official dashboard preview never displays simulated account or enables real catalog", async ({ page }) => {
+test("official dashboard preserves all prototype panels in a labeled local demo", async ({ page }) => {
   await page.goto("/affiliate/official");
+  await expect(page).toHaveURL(/affiliate\/official\/demo/);
   await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
-  await expect(page.getByText("exemplo@luminar.com")).toHaveCount(0);
-  await expect(page.getByText("Sem fonte conectada")).toHaveCount(4);
-  await page.getByRole("button", { name: "Ver produtos" }).first().click();
+  await expect(page.getByText("Dados de exemplo")).toBeVisible();
+  await page.getByRole("link", { name: "Ver produtos" }).first().click();
   await expect(page.getByRole("heading", { name: "Produtos" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Buscar produto" })).toBeDisabled();
-  await expect(page.getByRole("status")).toContainText("Busca oficial não habilitada");
+  await page.getByRole("link", { name: "Estúdio", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Estúdio" })).toBeVisible();
+  await page.getByRole("link", { name: "Sair", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
 });

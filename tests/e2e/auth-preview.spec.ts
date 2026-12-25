@@ -43,7 +43,7 @@ test("registration catches password mismatch and missing terms acceptance", asyn
 test("login and recovery screens explain that requests are not connected", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
-  await page.getByRole("link", { name: "Esqueceu a senha?" }).click();
+  await page.getByRole("button", { name: "Esqueceu a senha?" }).click();
   await expect(page).toHaveURL(/forgot-password/);
   await page.getByLabel("E-mail").fill("pessoa@example.com");
   await page.getByRole("button", { name: "Enviar instruções" }).click();
@@ -109,11 +109,19 @@ test("auth email interstitial does not expose or follow an untrusted confirmatio
 
 test("official login uses the existing preview action and does not start a session", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Entrar com GitHub" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Entrar com GitHub" })).toBeEnabled();
+  await expect(page.getByLabel("Lembrar de mim")).toBeChecked();
+  await page.getByLabel("Lembrar de mim").uncheck();
+  await expect(page.getByLabel("Lembrar de mim")).not.toBeChecked();
+  await page.getByRole("button", { name: "Entrar com Google" }).click();
+  await expect(page.getByRole("status")).toContainText("OAuth");
+  await page.getByRole("button", { name: "Entrar com GitHub" }).click();
+  await expect(page.getByRole("status")).toContainText("GitHub");
   await page.getByLabel("E-mail").fill("pessoa@example.com");
   await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("status")).toContainText("Nenhuma sessão foi iniciada");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("status")).toContainText("nenhuma sessão foi iniciada");
+  await page.getByRole("link", { name: "Entrar no app →" }).click();
+  await expect(page).toHaveURL(/affiliate\/official\/demo/);
 });

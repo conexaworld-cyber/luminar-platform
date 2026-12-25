@@ -2,6 +2,8 @@
 
 ## Design oficial — decisão do fundador (24/12/2026)
 
+**Correção do fundador:** preservar integralmente a aparência, textos e controles dos anexos; não remover, renomear, bloquear visualmente ou redesenhar elementos. Interligar os anexos e adaptar somente contratos de backend existentes. Quando um backend não existir, manter a interação original e feedback explícito, sem simular ação real. Dados de demonstração somente no preview isolado e identificado, nunca em conta autenticada.
+
 Os quatro anexos originais preservados em `docs/design-source/` e as mídias em `public/official/landing/` são a referência visual oficial e prevalecem sobre a direção anterior. Não inventar telas: conectar somente contratos reais a componentes presentes nos anexos; registrar interfaces ausentes em `docs/OFFICIAL_FRONTEND_MIGRATION.md` e aguardar seu design. Não remover backends nem confundir dados de demonstração com dados reais. A substituição deve ser validada em branch, sem promoção de produção sem autorização.
 
 ## Tooling de desenvolvimento — decisão do fundador (24/12/2026)

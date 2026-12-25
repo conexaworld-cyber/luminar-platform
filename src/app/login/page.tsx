@@ -1,3 +1,4 @@
+import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { OfficialLogin } from "@/components/official/official-login";
 
 type LoginPageProps = {
@@ -17,5 +18,5 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const notice = getLoginNotice(params.status, params.auth);
 
-  return <OfficialLogin notice={notice} />;
+  return <OfficialLogin notice={notice} preview={!isAuthFeatureEnabled()} />;
 }
