@@ -1,5 +1,11 @@
 # Luminar Platform
 
+## Tooling ECC + wshobson + Designer Skill (24/12/2026)
+
+Decisão explícita do fundador: substituir Open Design por PyModel Designer Skill e adicionar wshobson como complemento do ECC. Forks públicos criados e confirmados em conexaworld-cyber; pins e setup reproduzível em [docs/AGENT_TOOLING.md](docs/AGENT_TOOLING.md). PR de governança baseada na main `892db951b30103a378f20e200a9b2651521391e8`; não altera app, banco, flags ou produção. A instalação local e descoberta real das ferramentas são verificações separadas; não presumir ativação global.
+
+Estado operacional observado antes deste incremento: produção READY, cadastro/login público e Garimpo ativos; 50 ofertas oficiais retornadas em sessão legítima, uma reserva registrada às 20:54 BRT; quotas 6000/3630s e 12/3600s. Links individuais e motores pagos continuam fechados. Próximo: validar tooling no host e seguir feedback da beta/Estúdio, sem repetir testes aprovados nem alterar produção sem autorização.
+
 ## Quota instalada, gates públicos fechados (24/12/2026)
 
 Migration canônica `20261224200729_shopee_app_quota` instalada e verificada no Supabase dedicado com a mesma proposta testada. Duas tabelas RLS, RPC restrito ao servidor, nenhum AppID provisionado e zero tentativas, fail-closed. A versão atribuída pelo histórico hospedado substitui o identificador preliminar da CLI. Não houve alteração de flags ou consultas externas. O Estúdio da PR #25 e o Garimpo da #27 estão consolidados nesta branch; gates do commit canônico pendentes. Antes de ativar, garantir exclusividade da credencial de produção e documentos/SMTP reais; nunca copiar dados do piloto. Sem mídia paga.

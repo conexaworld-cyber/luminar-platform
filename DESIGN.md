@@ -1,6 +1,6 @@
-# Luminar — Design Context for Open Design
+# Luminar — Design Context
 
-This file is the project-level visual context for Open Design prototypes and coding agents. Read it together with docs/DESIGN_SYSTEM.md, docs/OPEN_DESIGN_BRIEF.md, and docs/OPEN_DESIGN_MOTION_PLAYBOOK.md.
+This file is the project-level visual context for PyModel Designer Skill and coding agents. Read it together with docs/DESIGN_SYSTEM.md, docs/OPEN_DESIGN_BRIEF.md, and docs/OPEN_DESIGN_MOTION_PLAYBOOK.md.
 
 ## Brand and product character
 

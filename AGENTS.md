@@ -1,5 +1,12 @@
 # Luminar — Agent Instructions
 
+## Tooling de desenvolvimento — decisão do fundador (24/12/2026)
+
+- ECC permanece como núcleo de engenharia, planejamento, segurança, testes e revisão. wshobson/agents complementa o ECC com especialistas de TypeScript, backend, PostgreSQL, testes, revisão e segurança. Carregar apenas o necessário; não duplicar trabalho nem substituir gates.
+- PyModel Designer Skill substitui Open Design como ferramenta responsável por UI/UX, sistema visual, interação, acessibilidade e revisão visual. A identidade e os requisitos da Luminar continuam canônicos; briefs e playbook antigos preservam decisões de produto, não obrigam mais o uso do Open Design.
+- Fontes versionadas, instalação, roteamento e limites: `docs/AGENT_TOOLING.md` e `scripts/setup-agent-tooling.sh`. Verificar disponibilidade real do runtime antes de declarar uso. Se MCP ou subagente não estiver disponível, ler a fonte fixada como referência e registrar a limitação.
+- Não conceder acesso a produção, segredos, APIs pagas ou hooks externos por instalar ferramentas. Não instalar todos os plugins, não usar catálogo Niblet/Pensyve/Verified nem transmitir dados de usuários. Não alterar stack, runtime do produto ou gates de segurança. Merge/deploy continuam sujeitos à autorização expressa.
+
 ## Ordem de execução confirmada pelo fundador
 
 Concluir as funcionalidades técnicas de Garimpo e Estúdio primeiro; deixar os documentos jurídicos e aprovação final de lançamento para a última etapa. Não retomar PR #26 antes disso, nem remover gates de produção para adiantar testes. Preservar a regra de não realizar chamadas pagas sem aprovação explícita.
@@ -7,37 +14,18 @@ Concluir as funcionalidades técnicas de Garimpo e Estúdio primeiro; deixar os 
 
 ## Prioridade de lançamento beta (22/12/2026)
 
-A main incorpora as PRs 20, 22 e 23. Trabalhar a partir da main publicada em incrementos pequenos orientados a Garimpo Shopee e Estúdio, lançamento público inicial com divulgação restrita aos amigos e feedback privado. Leia `docs/BETA_SHOPEE_RELEASE_PLAN.md` e o checkpoint inicial de task.md antes de escolher tarefa. Não repetir incrementos aprovados sem defeito concreto ou requisito novo, nem tratar histórico antigo como tarefa atual. Prioridade: cadastro/login normal já existente, Garimpo utilizável, briefing, geração real somente com orçamento e gates aprovados. Não criar convites, códigos, allowlist de beta, aprovação manual ou restrição a testadores. Qualquer pessoa pode acessar e criar sua conta quando o fluxo público estiver validado; a divulgação inicial é escolha do fundador, fora do sistema. Não compartilhar atribuição, revelar dados de outras contas, inventar dados ou ativar serviços pagos. Autorização de conta, segurança e limites de plano continuam normais. Preservar segurança, ECC/Open Design e aprovação expressa de merge, deploy, migrações e custo.
+A main incorpora as PRs 20, 22 e 23. Trabalhar a partir da main publicada em incrementos pequenos orientados a Garimpo Shopee e Estúdio, lançamento público inicial com divulgação restrita aos amigos e feedback privado. Leia `docs/BETA_SHOPEE_RELEASE_PLAN.md` e o checkpoint inicial de task.md antes de escolher tarefa. Não repetir incrementos aprovados sem defeito concreto ou requisito novo, nem tratar histórico antigo como tarefa atual. Prioridade: cadastro/login normal já existente, Garimpo utilizável, briefing, geração real somente com orçamento e gates aprovados. Não criar convites, códigos, allowlist de beta, aprovação manual ou restrição a testadores. Qualquer pessoa pode acessar e criar sua conta quando o fluxo público estiver validado; a divulgação inicial é escolha do fundador, fora do sistema. Não compartilhar atribuição, revelar dados de outras contas, inventar dados ou ativar serviços pagos. Autorização de conta, segurança e limites de plano continuam normais. Preservar segurança, ECC/wshobson e PyModel Designer Skill e aprovação expressa de merge, deploy, migrações e custo.
 
 
 Read this file before making repository changes.
 
 ## Required design context
 
-For any website, landing-page, page-layout, component-visual, or interaction-design task, read these documents before implementation:
+For UI/UX tasks read `DESIGN.md`, `docs/DESIGN_SYSTEM.md`, the relevant existing feature brief, and `docs/AGENT_TOOLING.md`. The existing Open Design brief and motion playbook are historical product/design references, not tooling requirements.
 
-1. `DESIGN.md` (project context used by Open Design prototypes)
-2. `docs/DESIGN_SYSTEM.md`
-3. `docs/OPEN_DESIGN_BRIEF.md`
-4. `docs/OPEN_DESIGN_MOTION_PLAYBOOK.md`
-5. The feature-specific Open Design brief, when one exists.
+## PyModel Designer Skill execution
 
-The Motion Playbook is a reusable capability guide, not a mandatory theme. It exists to prevent generic template output and to give the design agent access to higher-craft web composition and motion patterns.
-
-## Open Design execution
-
-When working through Open Design, check which official skills are actually available in the active workspace and use the relevant ones:
-
-- `gsap-scrolltrigger` for pinned / sticky sections, scroll scrubbing, and scroll-driven timelines.
-- `animate` for purposeful UI animation, transitions, and reduced-motion handling.
-- `emilkowalski-motion` for final micro-interaction polish.
-- `motion-design` for story beats, motion-led page sections, and visual continuity.
-- `web-design-guidelines` for the quality review.
-
-Do not claim a skill was used unless the active agent runtime confirms it. If a skill is unavailable, follow `docs/OPEN_DESIGN_MOTION_PLAYBOOK.md` directly. Do not silently assume a library or plugin is installed.
-
-
-- OpenDesign CLI: use the pinned official-source smoke workflow `.github/workflows/opendesign-cli.yml` when the active environment cannot install the CLI. This validates the CLI in a temporary GitHub runner only, not a persistent ChatGPT environment or live MCP integration. Never disable TLS verification or mistake the system `od` utility for OpenDesign. Use the locally available design skills when CLI is blocked.
+Follow the pinned Designer Skill contract: establish scope and baseline; use get_preflight_brief, load_project_context, dispatch_intent, and relevant get_reference when MCP is observed; otherwise consult the pinned skill and references directly. Preserve product behavior and existing brand. Use review_and_gate as supplemental static evidence, not a rendered pass; verify responsive screenshots, keyboard/accessibility, loading/empty/error states and relevant Playwright/quality checks. Record NOT_RUN/NOT_VERIFIED when evidence is absent. No external catalogue by default.
 
 ## Visual quality bar
 
@@ -80,7 +68,7 @@ The user confirmed the video contract: exactly 8 seconds of output in vertical 9
 - Start each module or fresh conversation with these instructions and the latest checkpoint in task.md. Confirm the branch, PR and head once. Reuse verified results for unchanged work unless a dependency, regression, risk or user request warrants another check.
 - Read only relevant files and sections. Consult docs/PROJECT_BRIEF.md for architecture and security, docs/DEVELOPMENT_STATUS.md for missing evidence, docs/ROADMAP.md for milestones and the applicable briefs and ADRs. Keep mandatory design, database and security checks.
 - Prefer connectors over browser sessions. Query only needed fields, avoid duplicate calls and poll only pending jobs with increasing intervals. Use GitHub Actions for CI. Check summaries by SHA and open only relevant failed steps. Preserve required tests and pre-merge checks.
-- Use ECC and Open Design where relevant. Report unavailable tools accurately. Validate in preview first. Keep production and merge subject to explicit approval.
+- Use ECC plus relevant wshobson skills/agents for engineering, and PyModel Designer Skill for visual work. Report unavailable tools accurately. Validate in preview first. Keep production and merge subject to explicit approval.
 - Keep updates brief in Brazilian Portuguese. Report changes, test results, preview link, blockers and next action. At module boundaries refresh the checkpoint in place so a fresh chat can resume without replaying history. Update AGENTS.md when durable rules change.
 
 If documents disagree, use this precedence:
