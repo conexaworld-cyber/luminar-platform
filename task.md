@@ -1,5 +1,20 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Produtos — catálogo real Shopee na interface oficial
+Implementado reaproveitamento de `searchShopeeGarimpo` com destaque, pesquisa, paginação, ordenação por página e cards de dados normalizados. Demo Produtos sem ofertas fictícias; restante do demo preservado. Testes focados 89 aprovados, TypeScript/build e lint sem erros. Sem modificar credencial, gate ou produção. Próximo: validar o layout com sessão legítima no ambiente habilitado após autorização de publicação; não mover a chave de produção ao preview. [Matriz](docs/OFFICIAL_FRONTEND_MIGRATION.md).
+
+## Cabeçalho oficial compacto — 24/12/2026
+Alteração solicitada: cabeçalho sticky com transição reversível, título preservado, breadcrumb Luminar oculto em modo compacto e botão Gerar link menor. Aviso demonstrativo fora do cabeçalho. Build, TypeScript, lint sem erros e smoke compilado aprovados; E2E local não executado (Chromium ausente). Seguir ajustes visuais do fundador na branch de preview, sem merge ou produção. Ver [migração oficial](docs/OFFICIAL_FRONTEND_MIGRATION.md).
+
+## Correção de fidelidade dos anexos oficiais
+
+Restaurados HTML, textos, controles, animações e navegação originais; login e-mail/senha e recuperação usam ações existentes. Lembrar de mim conectado à persistência de cookie. Painel original completo em preview explicitamente demonstrativo, sem backend real; autenticação e painel real continuam protegidos. 811 testes unitários aprovados, 13 ignorados; lint sem erros, build e smoke HTTP aprovados. OAuth real e integração integral autenticada do painel pendentes; sem merge/deploy de produção.
+
+## Frontend oficial — 24/12/2026
+
+Migração em branch `feat/official-frontend-integration`, base `ceeaaeca9203db4e5c5a1d56a7a5a4fefd8fb4ca`. Landing, login e planos integrados; dashboard candidato em `/affiliate/official`; interfaces ausentes e adaptações pendentes em [matriz de migração](docs/OFFICIAL_FRONTEND_MIGRATION.md). Sem mudança de backend, banco, flags, deploy ou custos.
+
+
 ## Tooling ECC + wshobson + Designer Skill (24/12/2026)
 
 Decisão explícita do fundador: substituir Open Design por PyModel Designer Skill e adicionar wshobson como complemento do ECC. Forks públicos criados e confirmados em conexaworld-cyber; pins e setup reproduzível em [docs/AGENT_TOOLING.md](docs/AGENT_TOOLING.md). PR de governança baseada na main `892db951b30103a378f20e200a9b2651521391e8`; não altera app, banco, flags ou produção. A instalação local e descoberta real das ferramentas são verificações separadas; não presumir ativação global.

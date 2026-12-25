@@ -2,6 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabasePublicConfig, isAuthFeatureEnabled } from "@/lib/supabase/config";
 
+import { SESSION_ONLY_COOKIE, sessionCookieOptions } from "@/lib/supabase/session-persistence";
+
 export async function proxy(request: NextRequest) {
   const config = getSupabasePublicConfig();
   const isSensitiveEmailLink = request.nextUrl.pathname === "/auth/email-link";
@@ -25,6 +27,7 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const sessionOnly = request.cookies.get(SESSION_ONLY_COOKIE)?.value === "1";
   const supabase = createServerClient(config.url, config.publishableKey, {
     cookies: {
       getAll() {
@@ -36,7 +39,7 @@ export async function proxy(request: NextRequest) {
         supabaseResponse = createResponse();
 
         cookiesToSet.forEach(({ name, value, options }) => {
-          supabaseResponse.cookies.set(name, value, options);
+          supabaseResponse.cookies.set(name, value, sessionCookieOptions(options, sessionOnly));
         });
 
         Object.entries(responseHeaders).forEach(([name, value]) => {

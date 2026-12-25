@@ -1,0 +1,56 @@
+# Migração do frontend oficial — 24/12/2026
+
+Decisão do fundador: os quatro arquivos fornecidos são a fonte visual canônica. Não criar novas telas, componentes visuais, fluxos ou estados de design não fornecidos. Adaptar apenas a integração funcional, os estados de verdade/segurança e links. O código legado não deve ser apagado nem os backends desativados até a substituição correspondente ser verificada. A produção continua intocada até aprovação expressa.
+
+## Fontes
+- `docs/design-source/landing.html`: index do ZIP; cinco mídias originais em `public/official/landing/` (vídeos sem faixa de áudio).
+- `docs/design-source/login.html`, `painel.html`, `planos.html`: os HTML originais, somente referência; não executar scripts de demonstração ou servir esta pasta publicamente.
+- Identidade: Figtree, grafite #121417, prata #D9DCE1, laranja #FF5A1F. Os anexos prevalecem sobre o antigo acento violeta.
+
+## Matriz de migração
+
+| Interface do anexo | Backend atual | Estado do novo frontend |
+| --- | --- | --- |
+| Landing | Rotas públicas, cadastro, legal | Integrada em / na branch; URLs de artefato substituídas; testemunho não comprovado substituído por texto neutro. |
+| Login e-mail/senha | loginAccount, confirmação, consentimento, perfil, cookies | Integrada em /login; ação existente sem mudança. |
+| Recuperação e cadastro | requestPasswordRecovery, registerAccount | Links reais; telas próprias ainda não fornecidas. Preservar originais até recebê-las. |
+| Login Google/GitHub; lembrar de mim | Sem contrato verificado | Inativos; não simular OAuth nem alterar persistência de sessão. |
+| Planos Core, Advanced, Max | Catálogo/entitlements internos, sem checkout liberado | /planos; preços e vantagens do anexo provisórios; sem cobrança, contratação ou mudança de plano. |
+| Painel | getWorkspaceShellAccount, signOutAccount | Candidato /affiliate/official protegido pelo layout existente; conta real; não substituir /affiliate antes dos gates. |
+| Produtos | searchShopeeGarimpo | Destaques, pesquisa e paginação Shopee no grid oficial; gates, quota e autorização intactos. Cards mapeiam ofertas normalizadas, seleção local e feedback de link indisponível; nenhum link pessoal. |
+| Estúdio | briefing, geração gated, biblioteca privada, workers | Integração de navegação para rota existente; adaptar formulário visual do anexo aos contratos de 8s, 9:16 e seleção real de motores antes da troca. Não realizar chamadas pagas. |
+| Carteira financeira, canais, pedidos, insights, indicação, saque | Nenhum backend de comissões/pagamentos verificado | Sem dados; não confundir saldo em reais com créditos de geração. Não exibir números, links simulados ou promessas de ganho. |
+
+## Backlog de interfaces ausentes no anexo (aguardar desenho oficial)
+- [ ] Cadastro completo, confirmação de e-mail, recuperação, atualização de senha, onboarding/seleção de hub e aceite legal.
+- [ ] Seletor de workspace, estado de autorização e conta/privacidade (exportação, exclusão e revisão).
+- [ ] Catálogo Seller: listar, criar, editar, arquivar, importar/exportar; layout Seller específico.
+- [ ] Garimpo: estados de paginação, filtros completos, favoritos, detalhes, fontes/intervalos e indisponibilidade dos sinais; UX oficial de atribuição pessoal quando autorizada.
+- [ ] Estúdio: briefing, biblioteca privada, exportações, jobs em andamento/falhas/reconciliação, histórico, créditos de criação e limites. O protótipo de vídeo oferece durações incompatíveis com o contrato de 8s; mapear apenas opções reais.
+- [ ] Telas legais, administrativas e diagnóstico: preservar acesso existente; não promover ferramentas internas à navegação pública.
+- [ ] Aprovar preços comerciais, canais de contato e catálogo de planos antes de checkout; implementar backend só mediante decisão comercial.
+- [ ] Obter telas oficiais para funções ainda ausentes e completar integrações das telas já desenhadas (inclusive carteira/canais/pedidos/insights/indicação).
+- [ ] Revisar responsividade, contraste, foco, movimento reduzido e imagens nas quatro superfícies; executar Quality e testes autenticados no sandbox; depois solicitação explícita de merge/deploy.
+
+## Observações
+A adaptação usa o HTML/CSS original com estilos isolados, markup estático confiável, e React/Server Actions nos fluxos que recebem dados do usuário. Não há execução de JS arbitrário dos anexos, alterações de schema, credenciais, flags, quotas, pagamento, deploy ou geração. O painel candidato é um primeiro recorte, não a implementação completa dos sete módulos. As páginas antigas sem anexo permanecem disponíveis pela rota existente.
+
+## Validação local do incremento
+- TypeScript e build Next.js aprovados; ESLint sem erros (avisos existentes e de fonte externa); cache local de ferramentas de terceiros excluído do lint porque não é código da aplicação.
+- Vitest: 808 aprovados, 13 ignorados condicionalmente, 70 arquivos aprovados e 2 ignorados.
+- Smoke HTTP do build local: /, /login, /planos, /affiliate/official e /affiliate/official?tab=carteira retornaram HTML esperado sem URLs de artefato.
+- PyModel MCP 0.27.0 local: preflight, contexto, roteamento, referência e review_and_gate responderam. Review: 13 arquivos, 0 bloqueios, 2 avisos sobre transições de largura/margem do anexo. Resultado NOT_VERIFIED: contraste, overflow e renderização não verificados.
+- Chromium não instalado: download bloqueado por HTTP 403. Playwright não executado; testes atualizados e aguardando ambiente com navegador. Nenhum teste autenticado real, chamada Shopee de produção, teste de carga ou alteração de banco. Sem PR/CI remota ou deploy.
+
+## Correção solicitada pelo fundador
+Os elementos, textos, interações, botões e arranjos dos anexos não devem ser alterados para fins de redesign. Restaurado o login original (Google/GitHub clicáveis com feedback honesto, lembrar de mim marcado e alternável) e a landing original com animações. A preferência lembrar de mim agora controla a duração dos cookies Supabase no login e refresh; não armazena senha. A recuperação, termos e privacidade usam as rotas existentes. Cadastro acessível pela ação de ajuda já desenhada. Landing, login, planos e painel interligados por URLs locais. No preview sem autenticação, o painel original completo está em /affiliate/official/demo com a indicação original “Dados de exemplo”, estritamente isolado de APIs e bloqueado em produção ou quando Auth estiver habilitado. Links de exemplo usam example.invalid. A sessão real segue as regras existentes e o painel autenticado ainda aguarda integração integral dos módulos originais. OAuth real não foi configurado, e o depoimento do anexo não foi independentemente verificado. Não habilitar provedores, APIs pagas ou produção por esta mudança.
+
+## Ajuste visual autorizado: rolagem discreta
+Ocultar indicadores da barra vertical de rolagem do documento e do menu lateral oficial (desktop), preservando rolagem nativa por mouse, touch e teclado. O menu lateral é um contêiner independente em toda a sua área, com contenção vertical para não transferir o movimento para o conteúdo principal no limite. Sem interceptar a roda com JavaScript; sem mudar o layout mobile, os anexos originais, o backend ou os fluxos. A mesma regra é compartilhada pelo aplicativo e pelo painel demonstrativo. TypeScript, lint sem erros, build e smoke HTTP aprovados; revisão estática PyModel sem achados. Teste Playwright de roda do mouse adicionado; validação renderizada ainda não executada localmente.
+
+## Ajuste visual autorizado: cabeçalho compacto
+O cabeçalho sticky do painel recolhe ao ultrapassar 64 px de rolagem do documento e restaura próximo ao topo (12 px), com transição de 240 ms e histerese. O breadcrumb Luminar some, o título da tela permanece visível inclusive no celular e Gerar link reduz mantendo área de toque de 44 px em dispositivos touch. Movimento reduzido elimina a transição. Sem mudança nos handlers, backend, permissões ou anexos originais. A indicação de demonstração saiu do cabeçalho e permanece na área da conta no desktop e no conteúdo mobile; o demo continua isolado e bloqueado em produção. TypeScript, build, lint sem erros e smoke do handler compilado/limiares aprovados; testes E2E incluídos, execução local indisponível por ausência do executável Chromium.
+
+
+## Catálogo real na aba Produtos — 24/12/2026
+A aba autenticada reutiliza `searchShopeeGarimpo` (destaques na primeira entrada, busca explícita, paginação com tamanho/ordem negociados, reinício menor quando oferecido). Não consome quota em SSR, prefetch ou ao navegar fora da aba. Mantém os cards, o filtro de marketplace, ordenação e seleção local do design oficial; somente Shopee oficial, preço em BRL, comissão estimada retornada pela API e imagem de host Shopee permitido com fallback. Ausências não são convertidas em zero, nem comissão calculada artificialmente; fonte/cache/horário e erro são informados. A ordenação é sobre a página retornada. A seleção é apenas em memória e da página atual; links individuais não são gerados. A aba Produtos do demo isolado deixa de exibir cards fictícios e informa indisponibilidade do catálogo real; outras telas demo permanecem intactas. Sem mudança em flags, credenciais, SQL, cotas ou atribuição, sem POST pago. 89 testes focados passaram (adapter, gates, quota e integração de apresentação); build/TypeScript e lint sem erros, smoke compilado confirmou demo sem cards fictícios e bloqueado em produção. E2E real do novo layout não executado: autenticação e credencial exclusivas de produção; não transferir ao preview. Validação de UI autenticada e publicação dependem de autorização do fundador.

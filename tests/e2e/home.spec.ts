@@ -1,45 +1,52 @@
 import { expect, test } from "@playwright/test";
 
-test("home presents both Luminar workspaces and the marketplace rollout", async ({ page }) => {
+test("official home preserves the approved visual entry points and local routes", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Seu próximo passo começa com mais clareza/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Sua operação, em perspectiva/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Da descoberta à divulgação/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Começamos com foco/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Shopee", exact: true })).toBeVisible();
-  await expect(page.getByText("Em breve")).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: /Luminar/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Planos" }).first()).toHaveAttribute("href", "/planos");
+  await expect(page.getByRole("link", { name: "Seller", exact: true }).first()).toHaveAttribute("href", "#our-story");
+  await expect(page.getByRole("link", { name: "Afiliados", exact: true }).first()).toHaveAttribute("href", "#collective");
+  await expect(page.locator('a[href*="claude.ai/artifact"]')).toHaveCount(0);
+  await expect(page.locator("video source").first()).toHaveAttribute("src", "/official/landing/hero.mp4");
 });
 
-test("visitor can enter the Seller hub and return to the hub selector", async ({ page }) => {
+test("visitor follows official landing, login and registration routes", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Entrar no Seller" }).click();
-  await expect(page.getByRole("heading", { name: "Luminar Seller" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Shopee", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Luminar, página inicial" }).first().click();
-  await expect(page.getByRole("heading", { name: /Seu próximo passo começa com mais clareza/ })).toBeVisible();
-});
-
-test("visitor can enter the Affiliate hub", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Entrar no Afiliado" }).click();
-  await expect(page.getByRole("heading", { name: "Luminar Afiliado" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Escolha um marketplace" })).toBeVisible();
-  await expect(page.getByText("Integração não conectada").first()).toBeVisible();
-});
-
-test("visitor can access the account entry screens", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Criar conta" }).first().click();
+  await page.getByRole("link", { name: "Cadastre-se grátis" }).click();
+  await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
+  await page.getByRole("button", { name: "Problemas para entrar?" }).click();
+  await page.getByRole("link", { name: "Criar conta" }).click();
   await expect(page.getByRole("heading", { name: "Crie sua conta na Luminar." })).toBeVisible();
-  await page.getByRole("link", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Entre na sua conta." })).toBeVisible();
 });
 
-test("home remains usable without horizontal overflow on mobile", async ({ page }) => {
+test("official landing remains usable without horizontal overflow on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Seu próximo passo começa com mais clareza/ })).toBeVisible();
-  const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-  expect(hasHorizontalOverflow).toBe(false);
+  await expect(page.getByRole("heading", { name: /Luminar/ }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+});
+
+test("plans preserve the two audiences and never initiate a payment", async ({ page }) => {
+  await page.goto("/planos");
+  await expect(page.getByRole("heading", { name: "Escolha seu plano" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Afiliado" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Vendedor" }).click();
+  await expect(page.locator("[data-a][data-v]").first()).toHaveText("29,90");
+  await page.getByRole("button", { name: "Falar com especialista" }).first().click();
+  await expect(page.getByRole("status")).toContainText("o contato com especialista estará disponível em breve");
+});
+
+test("official dashboard preserves all prototype panels in a labeled local demo", async ({ page }) => {
+  await page.goto("/affiliate/official");
+  await expect(page).toHaveURL(/affiliate\/official\/demo/);
+  await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
+  await expect(page.locator(".side").getByText("Prévia demonstrativa")).toBeVisible();
+  await page.getByRole("link", { name: "Ver produtos" }).first().click();
+  await expect(page.getByRole("heading", { name: "Produtos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Catálogo real indisponível nesta prévia" })).toBeVisible();
+  await expect(page.locator("#pbody .prod")).toHaveCount(0);
+  await page.getByRole("link", { name: "Estúdio", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Estúdio" })).toBeVisible();
+  await page.getByRole("link", { name: "Sair", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
 });

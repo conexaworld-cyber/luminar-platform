@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 test("landing page exposes account entry points", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("header").getByRole("link", { name: "Entrar", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Criar conta" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Entrar", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cadastre-se grátis" })).toBeVisible();
 });
 
 test("registration validates fields and never claims to create an account", async ({ page }) => {
@@ -42,8 +42,8 @@ test("registration catches password mismatch and missing terms acceptance", asyn
 
 test("login and recovery screens explain that requests are not connected", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Entre na sua conta." })).toBeVisible();
-  await page.getByRole("link", { name: "Esqueceu sua senha?" }).click();
+  await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
+  await page.getByRole("button", { name: "Esqueceu a senha?" }).click();
   await expect(page).toHaveURL(/forgot-password/);
   await page.getByLabel("E-mail").fill("pessoa@example.com");
   await page.getByRole("button", { name: "Enviar instruções" }).click();
@@ -105,4 +105,23 @@ test("auth email interstitial does not expose or follow an untrusted confirmatio
   await expect(page.getByRole("heading", { name: "Este link não é válido." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Confirmar meu e-mail" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Voltar ao cadastro" })).toBeVisible();
+});
+
+test("official login uses the existing preview action and does not start a session", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Entrar com GitHub" })).toBeEnabled();
+  await expect(page.getByLabel("Lembrar de mim")).toBeChecked();
+  await page.getByLabel("Lembrar de mim").uncheck();
+  await expect(page.getByLabel("Lembrar de mim")).not.toBeChecked();
+  await page.getByRole("button", { name: "Entrar com Google" }).click();
+  await expect(page.getByRole("status")).toContainText("OAuth");
+  await page.getByRole("button", { name: "Entrar com GitHub" }).click();
+  await expect(page.getByRole("status")).toContainText("GitHub");
+  await page.getByLabel("E-mail").fill("pessoa@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("senha-segura-123");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("status")).toContainText("nenhuma sessão foi iniciada");
+  await page.getByRole("link", { name: "Entrar no app →" }).click();
+  await expect(page).toHaveURL(/affiliate\/official\/demo/);
 });
