@@ -1,6 +1,8 @@
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
 import { painelDemoMarkup } from "@/components/official/painelDemo-markup";
 
+import { officialScrollCss } from "@/components/official/scroll-policy";
+
 export const dynamic = "force-dynamic";
 
 export function GET(request: Request) {
@@ -8,7 +10,12 @@ export function GET(request: Request) {
     return Response.redirect(new URL("/affiliate/official", request.url));
   }
 
-  return new Response(painelDemoMarkup, {
+  const markup = painelDemoMarkup
+    .replace("<html>", "<html data-luminar-official-demo>")
+    .replace("</body>", "<style>" + officialScrollCss + "</style></body>")
+    .replace('<aside class="side" aria-label="Menu principal">', '<aside class="side" aria-label="Menu principal" tabindex="0">');
+
+  return new Response(markup, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",

@@ -80,7 +80,7 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
   return <div className="official-painel">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,300;0,400;0,500;0,700;0,800;1,500&display=swap" />
     <div style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: painelSymbolsMarkup }} />
-    <aside className="side" aria-label="Menu principal">
+    <aside className="side" aria-label="Menu principal" tabIndex={0}>
       <div className="brand">Luminar<sup>*</sup></div>
       <nav className="nav">{groups.map(group => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(item => navLink(item))}</div>)}</nav>
       <div className="me"><div className="avatar">{account?.displayName.slice(0,2).toUpperCase() ?? "LU"}</div><div><b>Minha conta</b><span>{account?.displayName ?? "Prévia sem sessão"}</span><span className="sair">{account && <form action={signOutAccount}><button type="submit">Sair</button></form>}<Link href="/">Ver site</Link></span></div></div>
