@@ -43,6 +43,8 @@ test("official dashboard preserves all prototype panels in a labeled local demo"
   await expect(page.locator(".side").getByText("Prévia demonstrativa")).toBeVisible();
   await page.getByRole("link", { name: "Ver produtos" }).first().click();
   await expect(page.getByRole("heading", { name: "Produtos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Catálogo real indisponível nesta prévia" })).toBeVisible();
+  await expect(page.locator("#pbody .prod")).toHaveCount(0);
   await page.getByRole("link", { name: "Estúdio", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Estúdio" })).toBeVisible();
   await page.getByRole("link", { name: "Sair", exact: true }).first().click();

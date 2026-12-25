@@ -1,5 +1,8 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Produtos — catálogo real Shopee na interface oficial
+Implementado reaproveitamento de `searchShopeeGarimpo` com destaque, pesquisa, paginação, ordenação por página e cards de dados normalizados. Demo Produtos sem ofertas fictícias; restante do demo preservado. Testes focados 89 aprovados, TypeScript/build e lint sem erros. Sem modificar credencial, gate ou produção. Próximo: validar o layout com sessão legítima no ambiente habilitado após autorização de publicação; não mover a chave de produção ao preview. [Matriz](docs/OFFICIAL_FRONTEND_MIGRATION.md).
+
 ## Cabeçalho oficial compacto — 24/12/2026
 Alteração solicitada: cabeçalho sticky com transição reversível, título preservado, breadcrumb Luminar oculto em modo compacto e botão Gerar link menor. Aviso demonstrativo fora do cabeçalho. Build, TypeScript, lint sem erros e smoke compilado aprovados; E2E local não executado (Chromium ausente). Seguir ajustes visuais do fundador na branch de preview, sem merge ou produção. Ver [migração oficial](docs/OFFICIAL_FRONTEND_MIGRATION.md).
 
