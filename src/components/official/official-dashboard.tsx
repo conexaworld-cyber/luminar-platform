@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { OfficialWalletCard, WalletAvatar, WalletIcon, walletBalanceLabel, walletDisplayBalance } from "./official-wallet-card";
 import { OfficialProducts } from "./official-products";
 import { signOutAccount } from "@/app/actions/auth-session";
 import { useWorkspaceShellAccount } from "@/components/workspace-session-provider";
@@ -40,7 +41,7 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", keyboard); };
   }, [walletOpen]);
   const initials = account?.displayName.slice(0, 2).toUpperCase() || "LU";
-  function toggleWallet() { setWalletNote(""); setWalletOpen(value => !value); }
+  function toggleWallet(event: MouseEvent<HTMLButtonElement>) { openerRef.current = event.currentTarget; setWalletNote(""); setWalletOpen(value => !value); }
   function mode(mobile = false) {
     return <div className={"mode" + (mobile ? " mode-m" : "")} role="group" aria-label="Tipo de painel">
       <button type="button" aria-pressed="true" onClick={() => setTab("inicio")}>{mobile ? "Afiliado Shopee" : "Afiliado"}</button>
@@ -67,14 +68,11 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
       <header className="topbar" ref={topbarRef}><div className="topbar-in">
         <div className="crumb"><Link className="home" href="/">Luminar</Link><button className="totop" type="button" aria-label="Voltar ao topo" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>{icon("home")}</button><span className="vh">{title}</span></div><div className="sp"/>
         <div className="wl" ref={walletRef}>
-          <button ref={openerRef} className="wl-pill" type="button" aria-label="Créditos de criação" aria-expanded={walletOpen} aria-controls="wl-card" onClick={toggleWallet}><i className="coin" aria-hidden="true">L</i><span className="wl-num">—</span><span className="wl-word">créditos</span></button>
-          <button className="wl-av" type="button" aria-label="Minha conta" aria-expanded={walletOpen} aria-controls="wl-card" onClick={toggleWallet}><span className="av"><b>{initials}</b></span></button>
-          <div className="wl-card" id="wl-card" role="dialog" aria-label="Minha conta e créditos" hidden={!walletOpen}>
-            <div className="wl-head"><span className="av"><b>{initials}</b></span><span><b>Minha conta</b><small>{account?.displayName ?? "Sem sessão"}</small></span></div>
-            <div className="wl-box"><div className="wl-row"><span>Créditos restantes</span></div><div className="wl-stage"><span className="wl-num wl-big">—</span></div><p className="wl-notice">Saldo ainda não disponível neste painel. Somente geração de imagem e vídeo Shopee Afiliado utiliza créditos.</p><button className="wl-buy" type="button" onClick={() => setWalletNote("Compra de créditos ainda indisponível. Nenhuma cobrança foi realizada.")}>Comprar créditos</button></div>
-            <div className="wl-menu"><button type="button" onClick={() => setWalletNote("Gerenciamento da conta: integração em breve.")}>Gerenciar conta</button><button type="button" onClick={() => setWalletNote("Central de ajuda: em breve.")}>Central de ajuda</button><button type="button" onClick={() => setWalletNote("Comunidade: em breve.")}>Entrar na comunidade</button><Link href="/">Ver site</Link><hr/>{account && <form action={signOutAccount}><button type="submit">Sair</button></form>}</div>
-            {walletNote && <p className="wl-notice" role="status">{walletNote}</p>}
-          </div>
+          <button className="wl-pill" type="button" aria-label={`Créditos de criação: ${walletDisplayBalance} (${walletBalanceLabel})`} title={walletBalanceLabel} aria-haspopup="dialog" aria-expanded={walletOpen} aria-controls="wl-card" onClick={toggleWallet}><i className="coin" aria-hidden="true">L</i><span className="wl-num low">{walletDisplayBalance}</span><span className="wl-word">créditos</span></button>
+          <button className="wl-av" type="button" aria-label="Minha conta" aria-haspopup="dialog" aria-expanded={walletOpen} aria-controls="wl-card" onClick={toggleWallet}><WalletAvatar initials={initials} /></button>
+          <OfficialWalletCard initials={initials} displayName={account?.displayName ?? "Sem sessão"} open={walletOpen} note={walletNote} onNote={setWalletNote}
+            siteLink={<Link href="/"><WalletIcon name="external" />Ver site</Link>}
+            signOut={account && <form action={signOutAccount}><button type="submit"><WalletIcon name="exit" />Sair</button></form>} />
         </div>
         <button className="btn btn-or btn-sm topbar-action" id="open-link" type="button" aria-label="Gerar link" onClick={() => setHeaderNote("A geração de links individuais ainda não está liberada. Nenhum link foi criado.")}>{icon("link")}<span>Gerar link</span></button>
       </div></header>
