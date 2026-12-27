@@ -20,7 +20,7 @@ const groups = [
 export type Tab = typeof groups[number]["items"][number][0];
 const icon = (name: string) => <svg className="i" aria-hidden="true"><use href={"#i-" + name} /></svg>;
 
-export function OfficialDashboard({ released, initialTab }: { released: boolean; initialTab: Tab }) {
+export function OfficialDashboard({ released, initialTab, linksEnabled }: { released: boolean; initialTab: Tab; linksEnabled: boolean }) {
   const account = useWorkspaceShellAccount();
   const topbarRef = useRef<HTMLElement>(null);
   const walletRef = useRef<HTMLDivElement>(null);
@@ -88,7 +88,7 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
           <section className="card card-pad"><div className="card-h"><div><h2 className="h2">Produtos quentes</h2><p className="sub">Pesquise ofertas oficiais, sem recomendações fictícias.</p></div><button type="button" className="btn btn-ln" onClick={() => navigate("produtos")}>Ver produtos</button></div></section>
           <section className="invite"><div><h2>Indique e ganhe</h2><p>Programa de indicação ainda indisponível.</p></div><button className="btn" disabled>Saiba como {icon("arrow")}</button></section>
         </> : tab === "produtos" ? null : tab === "estudio" ? <><div className="page-head"><h1>Estúdio</h1></div><div className="card card-pad"><p className="sub">O Estúdio existente continua disponível com os gates originais. A integração ao novo visual está pendente.</p><a className="btn btn-ln" href="/affiliate/studio">Abrir Estúdio</a></div></> : <><div className="page-head"><h1>{title}</h1></div><section className="card card-pad"><p className="sub">Este recurso ainda não possui uma fonte de dados validada. Nenhum valor será exibido como real.</p></section></>}
-        <OfficialProducts released={released && !!account} active={tab === "produtos"} />
+        <OfficialProducts released={released && !!account} linksEnabled={linksEnabled && !!account} active={tab === "produtos"} />
       </main>
     </div>
     <nav className="bottom" aria-label="Menu principal">{items.map(item => navLink(item, true))}</nav>

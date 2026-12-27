@@ -74,3 +74,7 @@ A aba autenticada reutiliza `searchShopeeGarimpo` (destaques na primeira entrada
 ## Etapa 2 — interface de gerenciamento de links (27/12/2026)
 
 `painel.html` contém `open-link` (Gerar link) e `selgo` (Gerar links), mas não uma tela de histórico com etiquetas, favoritos, filtros e remoção. Backend pessoal de geração/histórico/gerenciamento preparado em PR #34, com gate descartável e sem conexão real. Não adicionar tela ou simular dados. Integrar primeiro os controles oficiais de seleção e geração em ambiente seguro; gerenciamento visual aguarda design do fundador. Nenhum anexo ou comportamento existente alterado neste incremento.
+
+## Etapa 2 — seleção do Garimpo e geração de links (27/12/2026)
+
+Os cards autenticados de Produtos e a barra de seleção oficial agora chamam a action individual/lote somente com o gate descartável e catálogo liberado. Layout, textos dos botões, seleção por página, busca e ordenação preservados. Feedback de processamento, sucesso parcial, falhas, cópia e card de fallback selecionável quando clipboard é negado; sem links fictícios. No ambiente hospedado os controles mantêm feedback explícito de indisponibilidade. O Gerar link do cabeçalho (entrada manual de URL), demo isolado, Seller e histórico visual não foram alterados. Três testes Playwright exercitam mock de servidor no componente React real, sem conta real; execução visual remota pendente. PyModel referência de interação consultada, sem runtime MCP e sem Chromium local.

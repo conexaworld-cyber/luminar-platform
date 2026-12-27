@@ -591,3 +591,6 @@
 .official-painel .wl-credit-caption { margin: .625rem .125rem .125rem; color: var(--mudo-inv); font-size: var(--fs-xs); line-height: 1.4; text-align: center; text-wrap: balance; }
 .official-painel .wl-card .wl-menu button, .official-painel .wl-card .wl-menu a { min-height: 2.75rem; }
 .official-painel .wl-card :is(button, a):focus-visible { outline: 2px solid var(--prata); outline-offset: -2px; }
+
+/* Only shown if the browser refuses clipboard access, using existing card controls. */
+.official-painel .link-copy-output { display:block; width:100%; max-width:100%; resize:vertical; margin-block:.75rem; padding:.625rem .875rem; border:1px solid var(--borda-campo); border-radius:var(--r-sm); font:inherit; color:var(--texto); background:var(--prata-1); overflow-wrap:anywhere; }
