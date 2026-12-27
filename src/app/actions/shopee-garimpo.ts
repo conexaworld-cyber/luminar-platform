@@ -17,7 +17,7 @@ import { mergeShopeeCatalog } from "@/lib/affiliate/shopee-catalog-merge";
 import { fetchSecondaryShopeeOffers, isShopeeSecondaryConfigured, fetchSecondaryShopeeCampaignOffers, isLomadeeCampaignConfigured } from "@/lib/affiliate/shopee-secondary-provider";
 import { isRelevantShopeeOffer } from "@/lib/affiliate/shopee-search-relevance";
 import { getGarimpoPage, putGarimpoPage } from "@/lib/affiliate/garimpo-page-cache";
-import { GARIMPO_FRESH_MS, readPersistentGarimpoPage, writePersistentGarimpoPage, type PersistentGarimpoPage } from "@/lib/affiliate/garimpo-persistent-cache";
+import { GARIMPO_FRESH_MS, isPublicGarimpoPersistenceEnabled, readPersistentGarimpoPage, writePersistentGarimpoPage, type PersistentGarimpoPage } from "@/lib/affiliate/garimpo-persistent-cache";
 import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
@@ -219,6 +219,14 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     publicCatalog ? "relevance-v2-public" : "relevance-v2", access.userId, access.workspaceId, ownerPilot, process.env.LUMINAR_AFFILIATE_OPPORTUNITY_SCORE_RELEASED === "true",
     keyword, page, size, sort, initial
   ]);
+  // Shared durable featured pages contain only public catalog data. Search
+  // keywords stay isolated per verified account/workspace to avoid disclosing
+  // another account's search activity. All calls have already passed quota/auth.
+  const durableScope = ownerPilot ? "pilot" : publicCatalog && isPublicGarimpoPersistenceEnabled() ? "public" : null;
+  const durableKey = (size: 50 | 10, sort: 1 | 2, initial: boolean) =>
+    durableScope === "public"
+      ? JSON.stringify(["relevance-v2-public", keyword === null ? ["featured"] : ["search", access.userId, access.workspaceId], keyword, page, size, sort, initial])
+      : cacheKey(size, sort, initial);
   // A resolved cache entry must match the requested pagination contract. Only
   // a fresh first page can reuse a previously negotiated size/order.
   function matchesRequestedPage(value: {page:number;pageSize?:50|10;searchSort?:1|2}): boolean {
@@ -246,15 +254,16 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
     } catch { return primary; }
   }
   const initialKey = cacheKey(pageSize, searchSort, fresh);
+  const initialDurableKey = durableKey(pageSize, searchSort, fresh);
   const cached = getGarimpoPage(initialKey);
   if (cached && matchesRequestedPage(cached)) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? access.workspaceId : undefined });
 
-  const stored = ownerPilot ? await readPersistentGarimpoPage(initialKey) : null;
+  const stored = durableScope ? await readPersistentGarimpoPage(initialDurableKey, durableScope) : null;
   const saved = stored && matchesRequestedPage(stored) ? stored : null;
   function savedResult(value: PersistentGarimpoPage, stale: boolean): SuccessfulPage {
     return {status:"success", products:formatNormalizedProducts(value.offers.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.product.title ?? "",p.shop.name ?? ""))), page:value.page,
       pageSize:value.pageSize, searchSort:value.searchSort, hasNextPage:value.hasNextPage,
-      cacheStatus:stale ? "stale" : "saved", linkWorkspaceId:access.status === "ready" ? access.workspaceId : undefined};
+      cacheStatus:stale ? "stale" : "saved", ...(access.status === "ready" && !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? {linkWorkspaceId:access.workspaceId} : {})};
   }
   if (saved && Date.now() - Date.parse(saved.observedAt) < GARIMPO_FRESH_MS) return supplement(savedResult(saved,false));
 
@@ -345,10 +354,10 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       putGarimpoPage(initialKey, result);
       const resolvedKey = cacheKey(pageSize, searchSort, false);
       putGarimpoPage(resolvedKey, result);
-      if (ownerPilot) {
+      if (durableScope) {
         const value = {page:result.page,pageSize,searchSort:result.searchSort,hasNextPage:result.hasNextPage,
           observedAt:result.products[0].normalizedOffer.fetchedAt,offers:result.products.map(p => p.normalizedOffer)};
-        await Promise.all([...new Set([initialKey,resolvedKey])].map(key => writePersistentGarimpoPage(key,value)));
+        await Promise.all([...new Set([initialDurableKey,durableKey(pageSize, searchSort, false)])].map(key => writePersistentGarimpoPage(key,value,durableScope)));
       }
     }
     if (!publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled())) result.linkWorkspaceId = access.workspaceId;

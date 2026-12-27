@@ -66,6 +66,8 @@ type Membership = {
 };
 
 type WorkspaceOptions = {
+  userId?: string;
+  workspaceId?: string;
   memberships?: Membership[];
   inactive?: boolean;
   suspended?: boolean;
@@ -74,14 +76,16 @@ type WorkspaceOptions = {
 };
 
 function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}) {
-  const user = { id: "user-1", email_confirmed_at: "2026-01-01T00:00:00.000Z" };
+  const userId = options.userId ?? "user-1";
+  const workspaceId = options.workspaceId ?? "workspace-1";
+  const user = { id: userId, email_confirmed_at: "2026-01-01T00:00:00.000Z" };
   const acceptances = [
-    { user_id: "user-1", document_version_id: "terms-v1", action_type: "accepted_terms" },
-    { user_id: "user-1", document_version_id: "privacy-v1", action_type: "acknowledged_privacy" }
+    { user_id: userId, document_version_id: "terms-v1", action_type: "accepted_terms" },
+    { user_id: userId, document_version_id: "privacy-v1", action_type: "acknowledged_privacy" }
   ];
   const memberships = (options.memberships ?? [
-    { workspace_id: "workspace-1", role, status: "active" }
-  ]).map((membership) => ({ user_id: "user-1", ...membership }));
+    { workspace_id: workspaceId, role, status: "active" }
+  ]).map((membership) => ({ user_id: userId, ...membership }));
 
   mocks.isAuthFeatureEnabled.mockReturnValue(true);
   mocks.getCurrentLegalDocuments.mockResolvedValue(legalDocuments);
@@ -89,15 +93,15 @@ function prepareAuthorizedWorkspace(role: string, options: WorkspaceOptions = {}
   mocks.cookieGet.mockImplementation((name: string) => {
     if (name !== "luminar_affiliate_workspace") return undefined;
     const selectedWorkspaceId = options.selectedWorkspaceId === undefined
-      ? "workspace-1"
+      ? workspaceId
       : options.selectedWorkspaceId;
     return selectedWorkspaceId ? { value: selectedWorkspaceId } : undefined;
   });
   mocks.from.mockImplementation((table: string) => {
     const data = (table === "user_legal_acceptances" ? acceptances :
-      table === "workspaces" ? [{id:"workspace-1",created_by:options.foreignPersonal ? "another-user" : "user-1",workspace_type:"personal"}] :
+      table === "workspaces" ? [{id:workspaceId,created_by:options.foreignPersonal ? "another-user" : userId,workspace_type:"personal"}] :
       table === "workspace_hub_entitlements" ? (options.inactive ? [] : [{
-        workspace_id: "workspace-1", hub_key: "affiliate", status: options.suspended ? "suspended" : "active", plan_code: "test"
+        workspace_id: workspaceId, hub_key: "affiliate", status: options.suspended ? "suspended" : "active", plan_code: "test"
       }]) : memberships) as Array<Record<string, unknown>>;
     const filters: Array<{
       column: string;
@@ -424,6 +428,112 @@ describe("Shopee Garimpo release gate and authorization", () => {
       }));
       expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
       expect(mocks.generateShopeeAffiliateShortLink).not.toHaveBeenCalled();
+    });
+    function persistentPublic() {
+      releaseCatalog();
+      vi.stubEnv("VERCEL_ENV","production");
+      vi.stubEnv("SHOPEE_AFFILIATE_APP_ID","synthetic-public");
+      vi.stubEnv("LUMINAR_AFFILIATE_PUBLIC_CACHE_RELEASED","true");
+      prepareAuthorizedWorkspace("owner",{inactive:true});
+      mocks.isAffiliateLinksLocalEnabled.mockReturnValue(true);
+      mocks.rpc.mockResolvedValue({data:true,error:null});
+      const pages=new Map<string,unknown>();
+      mocks.adminRpc.mockImplementation(async(name:string,args:{p_key:string,p_page?:unknown})=>{
+        if(name==="luminar_put_garimpo_cache"){pages.set(args.p_key,args.p_page);return {data:true,error:null};}
+        return {data:pages.get(args.p_key)??null,error:null};
+      });
+      const response={productOfferV2:{nodes:[{
+        itemId:"501",shopId:"777",productName:"Teclado Gamer",productLink:"",offerLink:"https://s.shopee.com.br/synthetic-referral",
+        imageUrl:"https://cf.shopee.com.br/file/image",shopName:"Loja",shopType:1,priceMin:"30",priceMax:"30",sales:20
+      }],pageInfo:{page:1,limit:50,hasNextPage:true}}};
+      mocks.searchShopeeAffiliateProducts.mockResolvedValue(response);
+      mocks.listFeaturedShopeeAffiliateProducts.mockResolvedValue(response);
+      return pages;
+    }
+    it("shares only the attribution-free featured catalog after independent auth and quota",async()=>{
+      const pages=persistentPublic();
+      const first=await searchShopeeGarimpo({featured:true});
+      expect(first).toMatchObject({status:"success",products:[{offerLink:""}]});
+      expect(first).not.toHaveProperty("linkWorkspaceId");
+      expect(pages.size).toBe(2);
+      expect([...pages.keys()].every(key=>/^[a-f0-9]{64}$/.test(key))).toBe(true);
+      expect(JSON.stringify([...pages.values()])).not.toMatch(/synthetic-referral|workspace-1|user-1|linkWorkspaceId/);
+      clearGarimpoPages();
+      prepareAuthorizedWorkspace("owner",{inactive:true,userId:"user-2",workspaceId:"workspace-2"});
+      mocks.adminRpc.mockImplementation(async(name:string,args:{p_key:string,p_page?:unknown})=>{
+        if(name==="luminar_put_garimpo_cache"){pages.set(args.p_key,args.p_page);return {data:true,error:null};}
+        return {data:pages.get(args.p_key)??null,error:null};
+      });
+      const repeat=await searchShopeeGarimpo({featured:true});
+      expect(repeat).toEqual({...first,cacheStatus:"saved"});
+      expect(repeat).not.toHaveProperty("linkWorkspaceId");
+      expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+      expect(mocks.rpc).toHaveBeenCalledTimes(2);
+      expect(mocks.rpc).toHaveBeenLastCalledWith("consume_hub_action_rate_limit",expect.objectContaining({p_workspace_id:"workspace-2"}));
+      const reads=mocks.adminRpc.mock.calls.length;
+      mocks.rpc.mockResolvedValueOnce({data:false,error:null});
+      expect((await searchShopeeGarimpo({featured:true})).status).toBe("error");
+      expect(mocks.adminRpc).toHaveBeenCalledTimes(reads);
+    });
+    it("persists keyword pages per account instead of revealing search activity",async()=>{
+      const pages=persistentPublic();
+      const input={keyword:"teclado"};
+      const first=await searchShopeeGarimpo(input);
+      expect(first.status).toBe("success");
+      clearGarimpoPages();
+      expect(await searchShopeeGarimpo(input)).toEqual({...first,cacheStatus:"saved"});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+      prepareAuthorizedWorkspace("owner",{inactive:true,userId:"user-2",workspaceId:"workspace-2"});
+      mocks.adminRpc.mockImplementation(async(name:string,args:{p_key:string,p_page?:unknown})=>{
+        if(name==="luminar_put_garimpo_cache"){pages.set(args.p_key,args.p_page);return {data:true,error:null};}
+        return {data:pages.get(args.p_key)??null,error:null};
+      });
+      clearGarimpoPages();
+      expect(await searchShopeeGarimpo(input)).toMatchObject({status:"success"});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+      expect(pages.size).toBe(4);
+    });
+    it("retains true observation time and uses stale public data only on transient failures",async()=>{
+      persistentPublic();
+      const input={keyword:"teclado"};
+      const first=await searchShopeeGarimpo(input);
+      expect(first.status).toBe("success");
+      clearGarimpoPages();
+      const now=Date.now();
+      vi.spyOn(Date,"now").mockReturnValue(now+6*60_000);
+      try{
+        mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
+        expect(await searchShopeeGarimpo(input)).toEqual({...first,cacheStatus:"stale"});
+        mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10030,"graphql"));
+        expect((await searchShopeeGarimpo(input)).status).toBe("error");
+        vi.mocked(Date.now).mockReturnValue(now+24*60*60_000);
+        mocks.searchShopeeAffiliateProducts.mockRejectedValue(new ShopeeAffiliateApiError("private",10000,"graphql"));
+        expect((await searchShopeeGarimpo(input)).status).toBe("error");
+      } finally {vi.mocked(Date.now).mockRestore();}
+    });
+    it.each([["LUMINAR_AFFILIATE_PUBLIC_CACHE_RELEASED","false"],["VERCEL_ENV","development"],["SHOPEE_AFFILIATE_APP_ID",""]])("does not use a durable public cache when %s is not enabled",async(key,value)=>{
+      persistentPublic();
+      vi.stubEnv(key,value);
+      expect((await searchShopeeGarimpo({keyword:"teclado"})).status).toBe("success");
+      expect(mocks.createSupabaseAdminClient).not.toHaveBeenCalled();
+    });
+    it("separates deployed environments and provider credentials even for shared featured pages",async()=>{
+      const pages=persistentPublic();
+      expect((await searchShopeeGarimpo({featured:true})).status).toBe("success");
+      clearGarimpoPages();
+      vi.stubEnv("VERCEL_ENV","preview");
+      expect((await searchShopeeGarimpo({featured:true})).status).toBe("success");
+      clearGarimpoPages();
+      vi.stubEnv("SHOPEE_AFFILIATE_APP_ID","synthetic-different-app");
+      expect((await searchShopeeGarimpo({featured:true})).status).toBe("success");
+      expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledTimes(3);
+      expect(pages.size).toBe(6);
+    });
+    it("continues official search if the cache RPC fails",async()=>{
+      persistentPublic();
+      mocks.adminRpc.mockRejectedValue(new Error("cache offline"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"success",products:[{itemId:"501"}]});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
     });
     it("requires the independent official release flag", async()=>{
       releaseCatalog();

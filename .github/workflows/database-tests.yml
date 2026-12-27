@@ -87,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/garimpo_catalog_cache.sql supabase/proposals/garimpo_catalog_cache.test.sql; } > supabase/tests/garimpo_catalog_cache_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/garimpo_catalog_cache.sql supabase/proposals/garimpo_catalog_cache_cleanup.sql supabase/proposals/garimpo_catalog_cache.test.sql; } > supabase/tests/garimpo_catalog_cache_proposal.generated.test.sql
 
       - name: Assemble Shopee AppID quota test against committed migration
         shell: bash
