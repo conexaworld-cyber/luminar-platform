@@ -196,8 +196,8 @@ try {
   const submit = () => page.locator('form button[type="submit"]:visible').last().click();
   const login = async password => {
     await page.goto(site+"/login");
-    await page.locator("#email").fill(a.credentials.email);
-    await page.locator("#password").fill(password);
+    await page.getByLabel("E-mail",{exact:true}).fill(a.credentials.email);
+    await page.getByLabel("Senha",{exact:true}).fill(password);
     await submit();
     await page.waitForURL(site+"/seller");
   };

@@ -1,4 +1,4 @@
-select plan(22);
+select plan(26);
 select ok(not has_schema_privilege('anon','luminar_garimpo_internal','USAGE'),'anon cannot access private schema');
 select ok(not has_schema_privilege('authenticated','luminar_garimpo_internal','USAGE'),'authenticated cannot access private schema');
 select ok(not has_table_privilege('service_role','luminar_garimpo_internal.catalog_pages','SELECT'),'service role cannot read table directly');
@@ -31,5 +31,15 @@ set local role service_role;
 select is(public.luminar_put_garimpo_cache(repeat('e',64),now(),jsonb_build_object('pageSize',50,'observedAt',now()::text,'offers',jsonb_build_array(jsonb_build_object('marketplaceId','shopee','hub','affiliate','source',jsonb_build_object('channel','official_api'),'attribution',jsonb_build_object('affiliateUrl',null),'fetchedAt',now()::text)))),true,'write succeeds at capacity');
 reset role;
 select is((select count(*)::int from luminar_garimpo_internal.catalog_pages),100,'write maintains bounded capacity and deletes expired rows');
+select is((select count(*)::int from cron.job where jobname='luminar_garimpo_cache_cleanup' and active and schedule='*/5 * * * *'),1,'cache cleanup is active every five minutes');
+insert into luminar_garimpo_internal.catalog_pages values
+  (repeat('f',64),now()-interval '23 hours 55 minutes','{}'::jsonb),
+  (repeat('9',64),now()-interval '23 hours','{}'::jsonb);
+do $test$ begin
+  execute (select command from cron.job where jobname='luminar_garimpo_cache_cleanup');
+end $test$;
+select ok(not exists(select 1 from luminar_garimpo_internal.catalog_pages where cache_key=repeat('f',64)),'scheduled cleanup removes nearly expired data before retention limit');
+select ok(exists(select 1 from luminar_garimpo_internal.catalog_pages where cache_key=repeat('9',64)),'scheduled cleanup retains fresh data');
+select ok(exists(select 1 from luminar_garimpo_internal.catalog_pages where cache_key=repeat('e',64)),'scheduled cleanup preserves newly fetched data');
 select * from finish();
 rollback;
