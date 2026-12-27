@@ -1,5 +1,8 @@
-import { HubOverview } from "@/components/hub-overview";
+import { redirect } from "next/navigation";
+import { officialPanelPath } from "@/lib/affiliate/official-route";
 
-export default function AffiliatePage() {
-  return <HubOverview hub="affiliate" />;
+// Compatibility entry for onboarding, old bookmarks and existing hub links.
+export default async function AffiliatePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  redirect(officialPanelPath(tab));
 }

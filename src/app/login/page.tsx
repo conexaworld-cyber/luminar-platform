@@ -1,8 +1,9 @@
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
+import { officialPanelPath } from "@/lib/affiliate/official-route";
 import { OfficialLogin } from "@/components/official/official-login";
 
 type LoginPageProps = {
-  searchParams: Promise<{ status?: string; auth?: string }>;
+  searchParams: Promise<{ status?: string; auth?: string; tab?: string }>;
 };
 
 function getLoginNotice(status?: string, auth?: string): string | null {
@@ -18,5 +19,5 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const notice = getLoginNotice(params.status, params.auth);
 
-  return <OfficialLogin notice={notice} preview={!isAuthFeatureEnabled()} />;
+  return <OfficialLogin notice={notice} preview={!isAuthFeatureEnabled() && process.env.VERCEL_ENV !== "production"} panelHref={officialPanelPath(params.tab)} />;
 }

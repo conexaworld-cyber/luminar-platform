@@ -69,3 +69,26 @@ test("updated dashboard demo switches modes and keeps the credit popover isolate
   await expect(page.getByRole("heading", { name: "Catálogo real indisponível nesta prévia" })).toBeVisible();
   await expect(page.locator("#pbody .prod")).toHaveCount(0);
 });
+
+test("official login is the single entry to the isolated dashboard, without fake credentials", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Entrar", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole("link", { name: "Entrar no app" }).click();
+  await expect(page).toHaveURL(/\/affiliate\/official\/demo$/);
+  await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
+  await page.getByRole("button", { name: "Minha conta", exact: true }).click();
+  await page.getByRole("link", { name: "Sair", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("legacy affiliate entry and feature links resolve to the official dashboard", async ({ page }) => {
+  await page.goto("/affiliate?tab=produtos");
+  await expect(page).toHaveURL(/\/affiliate\/official\/demo#produtos$/);
+  await expect(page.getByRole("heading", { name: "Produtos" })).toBeVisible();
+  await page.goto("/login?tab=carteira");
+  await page.getByRole("link", { name: "Entrar no app" }).click();
+  await expect(page).toHaveURL(/\/affiliate\/official\/demo#carteira$/);
+  await page.goto("/affiliate?tab=https%3A%2F%2Fexample.invalid");
+  await expect(page).toHaveURL(/\/affiliate\/official\/demo$/);
+});
