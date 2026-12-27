@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/shopee_affiliate_enrollment.sql supabase/proposals/shopee_affiliate_enrollment.test.sql; } > supabase/tests/shopee_affiliate_enrollment_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/shopee_affiliate_enrollment.sql supabase/proposals/shopee_link_history.sql supabase/proposals/shopee_affiliate_enrollment.test.sql; } > supabase/tests/shopee_affiliate_enrollment_proposal.generated.test.sql
 
       - name: Assemble rollback-only media jobs proposal test
         shell: bash

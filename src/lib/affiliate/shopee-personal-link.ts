@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readMarketplaceCredential } from "@/lib/integrations/credential-vault";
 import { generateShopeeAffiliateShortLink, generateShopeeAffiliateBatchShortLinks } from "@/lib/shopee-affiliate-api";
 import { isAffiliateLinksLocalEnabled } from "@/lib/supabase/config";
-import { shopeeLinkInputSchema, shopeeBatchLinkInputSchema, type ShopeeLinkResult, type ShopeeBatchLinkResult } from "./shopee-link-contract";
+import { shopeeLinkInputSchema, shopeeBatchLinkInputSchema, type ShopeeLinkResult, type ShopeeBatchLinkResult, type ShopeeHistoryStatus } from "./shopee-link-contract";
 
 type Access = { workspaceId:string; userId:string; sessionId?:string; client:NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>> };
 const capability = "affiliate.shopee.link.generate";
@@ -52,6 +52,20 @@ const noConnection = {status:"error",message:"Conecte e valide sua própria cont
 
 type ErrorResult = Extract<ShopeeLinkResult,{status:"error"}>;
 type Credential = z.infer<typeof credentialSchema>;
+export type ShopeeHistoryContext = {
+  workspaceId:string; userId:string; sessionId:string; connectionId:string;
+  verifiedAt:string; operationId:string;
+};
+export type ShopeeHistoryItem = {shopId:string;itemId:string;url:string};
+export type ShopeeHistoryRecorder = (context:ShopeeHistoryContext,items:ShopeeHistoryItem[])=>Promise<ShopeeHistoryStatus>;
+
+async function saveHistory(recorder:ShopeeHistoryRecorder | undefined, context:ShopeeHistoryContext | null, items:ShopeeHistoryItem[]) {
+  if (!recorder) return {};
+  if (!items.length) return {history:"empty" as const};
+  if (!context || !isAffiliateLinksLocalEnabled()) return {history:"unavailable" as const};
+  try { return {history:await recorder(context,items)}; }
+  catch { return {history:"unavailable" as const}; }
+}
 
 function isSharedCredential(appId: string) {
   return appId===process.env.SHOPEE_AFFILIATE_APP_ID?.trim() ||
@@ -63,18 +77,19 @@ function isSharedCredential(appId: string) {
  * Neither path requires a credit wallet. */
 async function withPersonalCredential<T>(
   workspaceId: string, authorize: () => Promise<Access|null>,
-  actionKey: string, execute: (credential: Credential) => Promise<T>
+  actionKey: string, execute: (credential: Credential,context:ShopeeHistoryContext|null) => Promise<T>, requireHistorySession=false
 ): Promise<T|ErrorResult> {
   const batch=actionKey===SHOPEE_BATCH_LINK_ACTION;
   try {
     const access = await authorize();
-    if (!access || access.workspaceId !== workspaceId) return {status:"error",message:"Acesso indisponível. Atualize o workspace."};
+    if (!access || access.workspaceId !== workspaceId || (requireHistorySession && (!isAffiliateLinksLocalEnabled() || !z.string().uuid().safeParse(access.sessionId).success))) return {status:"error",message:"Acesso indisponível. Atualize o workspace."};
     const connection = await findConnection(access);
     if (!connection) return noConnection;
 
     // Independent quota, no wallet, price, reserve, settlement or capture.
+    const operationId=randomUUID();
     const {data:allowed,error:quotaError} = await access.client.rpc("consume_hub_action_rate_limit", {
-      p_workspace_id:access.workspaceId,p_hub_key:"affiliate",p_action_key:actionKey,p_request_id:randomUUID()
+      p_workspace_id:access.workspaceId,p_hub_key:"affiliate",p_action_key:actionKey,p_request_id:operationId
     });
     if (quotaError || allowed !== true) return {status:"error",message:"O limite de uso ou a configuração de links ainda não permite esta operação."};
 
@@ -103,8 +118,11 @@ async function withPersonalCredential<T>(
         latest.data.providerVerifiedAt !== stored.data.providerVerifiedAt ||
         latest.data.appId !== stored.data.appId || latest.data.secret !== stored.data.secret) return noConnection;
 
-    if (batch && (!isAffiliateLinksLocalEnabled() || isSharedCredential(latest.data.appId))) return noConnection;
-    return await execute(latest.data);
+    if ((batch || requireHistorySession) && (!isAffiliateLinksLocalEnabled() || isSharedCredential(latest.data.appId))) return noConnection;
+    return await execute(latest.data,current.sessionId ? {
+      workspaceId:current.workspaceId,userId:current.userId,sessionId:current.sessionId,
+      connectionId:checked.id,verifiedAt:checked.last_validated_at,operationId
+    } : null);
   } catch {
     // Never return provider diagnostics, signing material, credential metadata
     // or a fabricated URL on failure. Do not replay the mutation automatically.
@@ -115,23 +133,24 @@ async function withPersonalCredential<T>(
 
 /** Existing single-link behavior; callers continue to supply server authorization. */
 export async function createPersonalShopeeLink(
-  input: unknown, authorize: () => Promise<Access|null>
+  input: unknown, authorize: () => Promise<Access|null>, record?:ShopeeHistoryRecorder
 ): Promise<ShopeeLinkResult> {
   const parsed=shopeeLinkInputSchema.safeParse(input);
   if (!parsed.success) return {status:"error",message:"Identidade de produto inválida."};
-  return withPersonalCredential(parsed.data.workspaceId,authorize,capability,async latest=>{
+  return withPersonalCredential(parsed.data.workspaceId,authorize,capability,async (latest,context)=>{
     const result=await generateShopeeAffiliateShortLink(
       {shopId:parsed.data.shopId,itemId:parsed.data.itemId},{appId:latest.appId,secret:latest.secret}
     );
-    return {status:"success" as const,url:result.generateShortLink.shortLink};
-  });
+    const url=result.generateShortLink.shortLink;
+    return {status:"success" as const,url,...await saveHistory(record,context,[{shopId:parsed.data.shopId,itemId:parsed.data.itemId,url}])};
+  },Boolean(record));
 }
 
 /** Internal batch operation only; no public action/route or pilot fallback.
  * Require the confirmed session identifier in addition to account identity,
  * and keep the established disposable-stack gate closed on hosted deployments. */
 export async function createPersonalShopeeBatchLinks(
-  input: unknown, authorize: () => Promise<(Access & {sessionId:string})|null>
+  input: unknown, authorize: () => Promise<(Access & {sessionId:string})|null>, record?:ShopeeHistoryRecorder
 ): Promise<ShopeeBatchLinkResult> {
   if (!isAffiliateLinksLocalEnabled()) return {status:"error",message:"Geração em lote ainda não liberada."};
   const parsed=shopeeBatchLinkInputSchema.safeParse(input);
@@ -140,8 +159,9 @@ export async function createPersonalShopeeBatchLinks(
     const access=await authorize();
     return access && z.string().uuid().safeParse(access.sessionId).success ? access : null;
   };
-  return withPersonalCredential(parsed.data.workspaceId,checkedAuthorize,SHOPEE_BATCH_LINK_ACTION,async latest=>{
+  return withPersonalCredential(parsed.data.workspaceId,checkedAuthorize,SHOPEE_BATCH_LINK_ACTION,async (latest,context)=>{
     const result=await generateShopeeAffiliateBatchShortLinks(parsed.data.products,{appId:latest.appId,secret:latest.secret});
-    return {status:"success" as const,...result};
+    const items=result.items.flatMap(item=>item.status==="success" ? [{shopId:item.shopId,itemId:item.itemId,url:item.url}] : []);
+    return {status:"success" as const,...result,...await saveHistory(record,context,items)};
   });
 }

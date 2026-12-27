@@ -234,4 +234,41 @@ describe("individual account batch links",()=>{
     expect((await createPersonalShopeeBatchLinks({...batch,workspaceId:wsB},a.authorize)).status).toBe("error");
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("records only successful items and uses the same quota request ID",async()=>{
+    batchGate.mockReturnValue(true);const f=batchFixture();vault.mockResolvedValue(credential);
+    const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{generateBatchShortLink:{
+      total:2,successCount:1,links:[
+        {originUrl:"https://shopee.com.br/product/777/501",shortLink:"https://s.shopee.com.br/fixture-a",success:true},
+        {originUrl:"https://shopee.com.br/product/777/502",shortLink:"",success:false}
+      ]
+    }}})));
+    vi.stubGlobal("fetch",fetcher);const record=vi.fn().mockResolvedValue("saved");
+    expect(await createPersonalShopeeBatchLinks(batch,f.authorize,record)).toMatchObject({status:"success",successCount:1,history:"saved"});
+    const quota=f.rpc.mock.calls.find(([name])=>name==="consume_hub_action_rate_limit")![1];
+    expect(record).toHaveBeenCalledExactlyOnceWith({workspaceId,userId:actor,sessionId,connectionId,verifiedAt:verified,operationId:quota.p_request_id},[{shopId:"777",itemId:"501",url:"https://s.shopee.com.br/fixture-a"}]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it("reports history failure without retry or losing generated links",async()=>{
+    batchGate.mockReturnValue(true);const f=batchFixture();vault.mockResolvedValue(credential);
+    const fetcher=vi.fn().mockResolvedValue(batchResponse("individual-a"));vi.stubGlobal("fetch",fetcher);
+    const record=vi.fn().mockRejectedValue(new Error("private diagnostic"));
+    expect(await createPersonalShopeeBatchLinks(batch,f.authorize,record)).toMatchObject({status:"success",successCount:2,history:"unavailable"});
+    expect(fetcher).toHaveBeenCalledTimes(1);expect(record).toHaveBeenCalledTimes(1);
+  });
+  it("never records on provider failure",async()=>{
+    batchGate.mockReturnValue(true);const f=batchFixture();vault.mockResolvedValue(credential);
+    const fetcher=vi.fn().mockResolvedValue(new Response("",{status:503}));vi.stubGlobal("fetch",fetcher);
+    const record=vi.fn();
+    expect((await createPersonalShopeeBatchLinks(batch,f.authorize,record)).status).toBe("error");
+    expect(record).not.toHaveBeenCalled();expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it("records the single-link outcome only with the confirmed session",async()=>{
+    batchGate.mockReturnValue(true);const f=batchFixture();vault.mockResolvedValue(credential);
+    const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{generateShortLink:{shortLink:"https://s.shopee.com.br/fixture-single"}}})));
+    vi.stubGlobal("fetch",fetcher);const record=vi.fn().mockResolvedValue("saved");
+    expect(await createPersonalShopeeLink(input,f.authorize,record)).toEqual({status:"success",url:"https://s.shopee.com.br/fixture-single",history:"saved"});
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({sessionId,connectionId}),[{shopId:"777",itemId:"501",url:"https://s.shopee.com.br/fixture-single"}]);
+    expect((await createPersonalShopeeLink(input,fixture().authorize,record)).status).toBe("error");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

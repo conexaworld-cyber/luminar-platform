@@ -132,5 +132,53 @@ select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-80
 reset role;
 select extensions.is((select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'batch rate limit does not create credit accounts');
 select extensions.is((select count(*) from public.workspace_hub_credit_reservations where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'batch rate limit does not create credit reservations');
+
+-- Rollback-only private history tests; reuse the two verified synthetic owners.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_shopee_internal.link_history'::regclass),'history RLS enabled');
+select extensions.ok(not has_table_privilege('service_role','luminar_shopee_internal.link_history','SELECT') and not has_table_privilege('authenticated','luminar_shopee_internal.link_history','INSERT'),'no direct history reads or writes');
+set local role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated"}',true);
+select extensions.throws_ok($$select public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',51,null,null)$$,'42501',null,'browser cannot list privileged history');
+select extensions.throws_ok($$select public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000001','[{"shopId":"10","itemId":"11","url":"https://s.shopee.com.br/fixture-a"},{"shopId":"10","itemId":"12","url":"https://s.shopee.com.br/fixture-b"}]'::jsonb)$$,'42501',null,'browser cannot forge history');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select extensions.is(public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000001','[{"shopId":"10","itemId":"11","url":"https://s.shopee.com.br/fixture-a"},{"shopId":"10","itemId":"12","url":"https://s.shopee.com.br/fixture-b"}]'::jsonb),2,'owner A records both valid links atomically');
+select extensions.is(public.record_shopee_link_history('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002',(select id from public.marketplace_connections where external_account_ref='affiliate:456'),now(),'e5000000-0000-4000-8000-000000000002','[{"shopId":"20","itemId":"21","url":"https://s.shopee.com.br/fixture-c"}]'::jsonb),1,'owner B records independently');
+select extensions.is((select count(*) from public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',51,null,null)),2::bigint,'A sees own two links');
+select extensions.is((select short_link from public.list_shopee_link_history('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000002','e3000000-0000-4000-8000-000000000002',51,null,null)),'https://s.shopee.com.br/fixture-c','B sees only own link');
+select extensions.throws_ok($$select public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000002',51,null,null)$$,'42501','History access denied','foreign session denied');
+select extensions.throws_ok($$select public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:456'),now(),'e5000000-0000-4000-8000-000000000002','[{"shopId":"20","itemId":"21","url":"https://s.shopee.com.br/fixture-c"}]'::jsonb)$$,'42501','History access denied','foreign connection denied');
+select extensions.throws_ok($$select public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000001','[{"shopId":"10","itemId":"11","url":"https://s.shopee.com.br/fixture-a"},{"shopId":"10","itemId":"12","url":"https://s.shopee.com.br/fixture-b"}]'::jsonb)$$,'23505','History operation already recorded','duplicate operation cannot add links');
+select extensions.throws_ok($$select public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000002','[{"shopId":"10","itemId":"11","url":"https://s.shopee.com.br/fixture-a"},{"shopId":"10","itemId":"12","url":"https://s.shopee.com.br/fixture-b?redirect=x"}]'::jsonb)$$,'22023','Invalid history items','unsafe link rejected atomically');
+select extensions.is((select count(*) from public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',1,null,null)),1::bigint,'page limit');
+select extensions.is((select count(*) from public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',1,null,null) first_page cross join lateral public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',51,first_page.created_at,first_page.id) next_page),1::bigint,'cursor returns remaining row without overlap');
+reset role;
+update luminar_shopee_internal.link_history set created_at=now()-interval '25 hours' where short_link='https://s.shopee.com.br/fixture-a';
+set local role service_role;
+select extensions.is((select count(*) from public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',51,null,null)),1::bigint,'expired links excluded from reads');
+select extensions.is(public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000002','[{"shopId":"20","itemId":"21","url":"https://s.shopee.com.br/fixture-c"}]'::jsonb),1,'subsequent write removes expired rows');
+reset role;
+select extensions.is((select count(*) from luminar_shopee_internal.link_history where short_link='https://s.shopee.com.br/fixture-a'),0::bigint,'expired link removed on write');
+select extensions.is((select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'history creates no credit accounts');
+
+-- Bounded account storage, synthetic fixture only; A's prune cannot touch B.
+insert into luminar_shopee_internal.link_history(workspace_id,owner_user_id,connection_id,operation_id,shop_id,item_id,short_link,created_at)
+select b.workspace_id,b.owner_user_id,b.connection_id,gen_random_uuid(),'99',i::text,'https://s.shopee.com.br/fixture-old-'||i,now()-interval '1 hour'
+from luminar_shopee_internal.affiliate_bindings b cross join generate_series(1,500) as series(i)
+where b.external_account_ref='affiliate:123';
+set local role service_role;
+select extensions.is(public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000003','[{"shopId":"30","itemId":"31","url":"https://s.shopee.com.br/fixture-next"}]'::jsonb),1,'bounded history write succeeds');
+reset role;
+select extensions.is((select count(*) from luminar_shopee_internal.link_history where workspace_id='e2000000-0000-4000-8000-000000000001'),500::bigint,'history bound enforced');
+select extensions.is((select count(*) from luminar_shopee_internal.link_history where workspace_id='e2000000-0000-4000-8000-000000000002'),1::bigint,'pruning cannot affect B');
+update public.marketplace_connection_grants set status='revoked',revoked_at=now() where workspace_id='e2000000-0000-4000-8000-000000000001';
+set local role service_role;
+select extensions.throws_ok($$select public.record_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',(select id from public.marketplace_connections where external_account_ref='affiliate:123'),now(),'e5000000-0000-4000-8000-000000000004','[{"shopId":"30","itemId":"32","url":"https://s.shopee.com.br/fixture-revoked"}]'::jsonb)$$,'42501','History access denied','revoked grant prevents new history writes');
+reset role;
+update auth.sessions set not_after=now()-interval '1 minute' where id='e3000000-0000-4000-8000-000000000001';
+set local role service_role;
+select extensions.throws_ok($$select public.list_shopee_link_history('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001',10,null,null)$$,'42501','History access denied','expired session cannot list history');
+reset role;
 select * from extensions.finish();
 rollback;
