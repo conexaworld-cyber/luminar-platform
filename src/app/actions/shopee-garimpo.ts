@@ -263,7 +263,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   function savedResult(value: PersistentGarimpoPage, stale: boolean): SuccessfulPage {
     return {status:"success", products:formatNormalizedProducts(value.offers.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.product.title ?? "",p.shop.name ?? ""))), page:value.page,
       pageSize:value.pageSize, searchSort:value.searchSort, hasNextPage:value.hasNextPage,
-      cacheStatus:stale ? "stale" : "saved", ...(!publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? {linkWorkspaceId:access.workspaceId} : {})};
+      cacheStatus:stale ? "stale" : "saved", ...(access.status === "ready" && !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? {linkWorkspaceId:access.workspaceId} : {})};
   }
   if (saved && Date.now() - Date.parse(saved.observedAt) < GARIMPO_FRESH_MS) return supplement(savedResult(saved,false));
 
