@@ -580,3 +580,14 @@
 .official-painel .wl-pill,.official-painel .wl-av { flex-shrink:0; }
 .official-painel .topbar[data-compact] .wl-pill,.official-painel .topbar[data-compact] .wl-av { height:2.125rem; }
 @media(prefers-reduced-motion:reduce) { .official-painel .fs,.official-painel .pager button { transition:none; animation:none; } .official-painel .fs .spin { animation:none; } }
+
+/* Official wallet: recover the original low-credit composition without fake balances. */
+.official-painel .wl-head small { display: block; overflow-wrap: anywhere; }
+.official-painel .wl-row { align-items: baseline; flex-wrap: wrap; gap: .25rem .5rem; }
+.official-painel .wl-credit-status { font-size: .6875rem; color: var(--mudo-inv); }
+.official-painel .wl-stage .wl-dots { flex: 1; min-width: 0; height: 2.1875rem; margin-top: .5rem; position: relative; background: radial-gradient(circle at 3px 3px, rgba(217,220,225,.20) 1.65px, transparent 1.9px) 0 0 / 7px 7px; mask-image: linear-gradient(to right, transparent 4%, #000 90%); }
+.official-painel .wl-dots::after { content: ""; position: absolute; inset: auto 0 0; height: 7px; background: radial-gradient(circle at 3px 3px, rgba(255,90,31,.75) 1.65px, transparent 1.9px) 0 0 / 7px 7px; }
+.official-painel .wl-dots-right { transform: scaleX(-1); }
+.official-painel .wl-credit-caption { margin: .625rem .125rem .125rem; color: var(--mudo-inv); font-size: var(--fs-xs); line-height: 1.4; text-align: center; text-wrap: balance; }
+.official-painel .wl-card .wl-menu button, .official-painel .wl-card .wl-menu a { min-height: 2.75rem; }
+.official-painel .wl-card :is(button, a):focus-visible { outline: 2px solid var(--prata); outline-offset: -2px; }

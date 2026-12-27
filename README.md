@@ -1,5 +1,9 @@
 # Luminar Platform
 
+## Restauração visual do card de créditos — 27/12/2026
+
+Restauração solicitada pelo fundador: ring do avatar, ícones e chevron originais, elementos pontilhados laterais, número 0 no cabeçalho e card, botão laranja original e aviso compacto de uso exclusivo Shopee Afiliado para imagem/vídeo. O zero é apenas valor de apresentação enquanto o saldo real não está sincronizado; status textual explícito, sem plano fictício, sem efeito em autorizações, débitos ou cobrança. Feedback de compra indisponível mantido. Extraído componente renderizável isoladamente para teste Playwright em 1440/1024/390/320 px e estado de erro/fechado, sem sessão ou API. ECC e fonte fixada PyModel consultadas; MCP e Chromium local indisponíveis, Quality/Preview remotos pendentes. Sem alteração em banco, API ou billing. A publicação foi autorizada pelo fundador condicionada à aprovação dos testes.
+
 ## Alinhamento de cards do catálogo — 27/12/2026
 
 Correção solicitada pelo fundador: cards de Produtos com dimensões uniformes por grade, mídia quadrada de tamanho estável (imagem inteira com `object-fit: contain`, inclusive foto pequena ou ausente), título com duas linhas reservadas, preço e comissão em linhas próprias e ações fixadas ao rodapé. Preservados design, conteúdo, fontes reais, botões e regras de consulta. Teste de geometria Chromium com ofertas sintéticas somente no harness, 1440/1024/390/320 px, mídias variadas/ausentes e preços de comprimento diferente; verifica dimensões, posicionamento, overflow, estado selecionado e foco. ECC e referências PyModel do commit fixado consultados; MCP não exposto neste host. Chromium local sem binário; Quality e Preview remotos pendentes. Nenhuma alteração de banco, API, crédito, credencial ou produção.
