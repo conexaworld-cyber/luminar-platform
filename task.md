@@ -1,5 +1,10 @@
 # task.md — Luminar: quadro de tarefas e continuidade
 
+## Alinhamento de cards do catálogo — 27/12/2026
+
+Correção solicitada pelo fundador: cards de Produtos com dimensões uniformes por grade, mídia quadrada de tamanho estável (imagem inteira com `object-fit: contain`, inclusive foto pequena ou ausente), título com duas linhas reservadas, preço e comissão em linhas próprias e ações fixadas ao rodapé. Preservados design, conteúdo, fontes reais, botões e regras de consulta. Teste de geometria Chromium com ofertas sintéticas somente no harness, 1440/1024/390/320 px, mídias variadas/ausentes e preços de comprimento diferente; verifica dimensões, posicionamento, overflow, estado selecionado e foco. ECC e referências PyModel do commit fixado consultados; MCP não exposto neste host. Chromium local sem binário; Quality e Preview remotos pendentes. Nenhuma alteração de banco, API, crédito, credencial ou produção.
+
+
 ## Fluxo oficial de entrada — 27/12/2026
 
 Decisão do fundador: site → login oficial → painel oficial. A antiga entrada `/affiliate` é um redirecionamento interno ao novo painel, inclusive após onboarding ou retorno por link antigo; links do rodapé passam pelo login com aba permitida. A prévia sem Auth disponibiliza acesso direto identificado, sem sessão e sem ofertas fictícias na aba Produtos; produção não abre o demo e falha fechada se Auth estiver desativado. Cadastro, recuperação, confirmação, revisão legal, autorização e preferência Seller permanecem operacionais nos destinos existentes. A visão anterior de ferramentas fica separada em `/affiliate/tools` para preservar o Garimpo avançado, sem ser destino de entrada. Seller e Estúdio autenticados continuam com seus módulos existentes até a integração visual correspondente. Nenhuma alteração de schema, credenciais, API, saldo ou flags. Branch `fix/official-login-flow`; gates remotos pendentes.

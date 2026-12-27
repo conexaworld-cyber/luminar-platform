@@ -180,17 +180,18 @@
 /* Produtos */
 .official-painel .scroller { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .5rem; scrollbar-width: thin; }
 .official-painel .scroller > * { scroll-snap-align: start; flex: 0 0 14.5rem; }
-.official-painel .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); gap: 1rem; }
+.official-painel .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 1rem; }
 .official-painel .prod { border: 1px solid var(--prata); border-radius: var(--r-lg); padding: .75rem; display: flex; flex-direction: column; gap: .75rem; background: var(--branco); min-width: 0; position: relative; }
 .official-painel .prod[data-sel="true"] { border-color: var(--grafite); box-shadow: 0 0 0 2px var(--grafite); }
 .official-painel .ph { aspect-ratio: 1 / 1; max-width: 100%; border-radius: var(--r-sm); background: repeating-linear-gradient(135deg, var(--prata-1) 0 .75rem, var(--listra) .75rem 1.5rem); display: grid; place-items: center; color: var(--mudo-inv); position: relative; }
 .official-painel .ph svg { width: 2rem; height: 2rem; }
 .official-painel .ph .badge { position: absolute; left: .625rem; top: .625rem; background: var(--grafite); color: var(--branco); font-size: var(--fs-xs); font-weight: 700; padding: .25rem .625rem; border-radius: var(--r-pill); }
-.official-painel .prod h3 { font-size: var(--fs-md); font-weight: 700; line-height: 1.3; letter-spacing: 0; min-height: 2.4em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.official-painel .prod .meta { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.official-painel .prod h3 { font-size: var(--fs-md); font-weight: 700; line-height: 1.3; letter-spacing: 0; block-size: 2.6em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.official-painel .prod .meta { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .375rem; }
 .official-painel .prod .price { font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.02em; }
 .official-painel .prod .from { font-size: var(--fs-xs); color: var(--texto-2); }
-.official-painel .prod .acts { display: grid; grid-template-columns: 1fr; gap: .5rem; }
+.official-painel .prod .acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin-block-start: auto; flex-shrink: 0; }
+.official-painel .prod .acts .btn { min-inline-size: 0; block-size: 2.5rem; line-height: 1.15; white-space: normal; }
 .official-painel .selbar { position: fixed; left: calc(var(--side) + 1.5rem); right: 1.5rem; bottom: 1.5rem; background: var(--grafite); color: var(--branco); border-radius: var(--r-pill); padding: .75rem .75rem .75rem 1.5rem; display: flex; align-items: center; gap: 1rem; z-index: 25; box-shadow: 0 12px 32px rgba(18,20,23,.25); max-width: 40rem; margin: 0 auto; }
 .official-painel .selbar[hidden] { display: none; }
 
@@ -295,7 +296,6 @@
   .official-painel .crumb b { display: none; }
   .official-painel .crumb span { font-size: var(--fs-lg); font-weight: 800; color: var(--grafite); letter-spacing: -0.03em; }
   .official-painel .pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
-  .official-painel .prod .meta { flex-direction: column; align-items: flex-start; gap: 0; }
   .official-painel .prod .btn { padding-inline: var(--sp-2); }
   .official-painel .selbar { gap: var(--sp-2); padding-left: var(--sp-4); }
 
@@ -409,7 +409,8 @@
 .official-painel .ph img { width: 100%; height: 100%; object-fit: contain; }
 .official-painel .prod .ph img { position: absolute; inset: 0; border-radius: inherit; object-fit: contain; }
 .official-painel .prod .ph .badge { max-width: calc(100% - 1.25rem); }
-.official-painel .prod .meta { flex-wrap: wrap; }
+.official-painel .prod .ph { inline-size: 100%; flex: none; min-block-size: 0; overflow: hidden; }
+.official-painel .prod .meta .from { overflow-wrap: anywhere; }
 .official-painel .prod .price { overflow-wrap: anywhere; }
 
 /* Native scrolling remains enabled; official 27/12 update. */
