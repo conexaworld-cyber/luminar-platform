@@ -30,7 +30,7 @@ export function OfficialLogin({ notice, preview, panelHref }: { notice: string |
   }
   useEffect(() => {
     if (notice) showNote(notice);
-    else if (preview) showNote("Prévia de desenvolvimento, sem sessão real.", { href: panelHref, label: "Entrar no app →" });
+    else if (preview) showNote("Prévia de desenvolvimento: nenhuma sessão foi iniciada.", { href: panelHref, label: "Entrar no app →" });
   }, [notice, preview, panelHref]);
   function clear() {
     const el = root.current;

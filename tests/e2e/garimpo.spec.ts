@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("Affiliate hub opens the Shopee Garimpo entry", async ({ page }) => {
-  await page.goto("/affiliate");
+  await page.goto("/affiliate/tools");
   await page.getByRole("link", { name: "Abrir prévia do Garimpo" }).click();
   await expect(page).toHaveURL(/\/affiliate\/shopee\/garimpo$/);
   await expect(page.getByRole("heading", { name: "Garimpo de produtos" })).toBeVisible();

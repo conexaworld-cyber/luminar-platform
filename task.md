@@ -2,7 +2,7 @@
 
 ## Fluxo oficial de entrada — 27/12/2026
 
-Decisão do fundador: site → login oficial → painel oficial. A antiga entrada `/affiliate` é um redirecionamento interno ao novo painel, inclusive após onboarding ou retorno por link antigo; links do rodapé passam pelo login com aba permitida. A prévia sem Auth disponibiliza acesso direto identificado, sem sessão ou ofertas simuladas; produção não abre o demo e falha fechada se Auth estiver desativado. Cadastro, recuperação, confirmação, revisão legal, autorização e preferência Seller permanecem operacionais nos destinos existentes. Seller e Estúdio autenticados continuam com seus módulos existentes até a integração visual correspondente. Nenhuma alteração de schema, credenciais, API, saldo ou flags. Branch `fix/official-login-flow`; gates remotos pendentes.
+Decisão do fundador: site → login oficial → painel oficial. A antiga entrada `/affiliate` é um redirecionamento interno ao novo painel, inclusive após onboarding ou retorno por link antigo; links do rodapé passam pelo login com aba permitida. A prévia sem Auth disponibiliza acesso direto identificado, sem sessão e sem ofertas fictícias na aba Produtos; produção não abre o demo e falha fechada se Auth estiver desativado. Cadastro, recuperação, confirmação, revisão legal, autorização e preferência Seller permanecem operacionais nos destinos existentes. A visão anterior de ferramentas fica separada em `/affiliate/tools` para preservar o Garimpo avançado, sem ser destino de entrada. Seller e Estúdio autenticados continuam com seus módulos existentes até a integração visual correspondente. Nenhuma alteração de schema, credenciais, API, saldo ou flags. Branch `fix/official-login-flow`; gates remotos pendentes.
 
 
 ## Atualização visual oficial — 27/12/2026

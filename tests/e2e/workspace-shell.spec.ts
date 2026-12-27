@@ -18,13 +18,13 @@ test("workspace navigation opens the catalog and switches hubs", async ({ page }
   await expect(page).toHaveURL(/\/seller\/products$/);
   await expect(page.getByRole("heading", { name: "Catálogo de produtos" })).toBeVisible();
   await page.getByRole("link", { name: "Luminar Afiliado" }).first().click();
-  await expect(page).toHaveURL(/\/affiliate$/);
-  await expect(page.getByRole("heading", { name: "Luminar Afiliado" })).toBeVisible();
+  await expect(page).toHaveURL(/\/affiliate\/official\/demo$/);
+  await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
 });
 
 test("Affiliate workspace exposes the Shopee preview without claiming a live integration", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/affiliate");
+  await page.goto("/affiliate/tools");
   await expect(page.getByRole("heading", { name: "Ferramentas do Afiliado" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
   await expect(page.getByText("Integração não conectada").first()).toBeVisible();
@@ -36,7 +36,7 @@ test("Affiliate workspace exposes the Shopee preview without claiming a live int
 
 test("mobile workspace navigation is usable without horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/affiliate");
+  await page.goto("/affiliate/tools");
   await page.getByText("Menu", { exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Navegação do ambiente" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Garimpo Shopee" })).toBeVisible();
@@ -69,7 +69,7 @@ test("Seller overview highlights the catalog as the first workspace action", asy
 
 test("Affiliate overview presents the Garimpo as a preview and keeps future tools clearly marked", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/affiliate");
+  await page.goto("/affiliate/tools");
   await expect(page.getByText("Hub de afiliados")).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
   await expect(page.locator("#garimpo").getByText("Prévia de interface", { exact: true })).toBeVisible();
@@ -85,7 +85,7 @@ test("workspace overview keeps the main content usable on mobile", async ({ page
   await expect(page.getByRole("link", { name: "Abrir catálogo Seller" })).toBeVisible();
   const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(hasHorizontalOverflow).toBe(false);
-  await page.goto("/affiliate");
+  await page.goto("/affiliate/tools");
   await expect(page.getByRole("link", { name: "Abrir prévia do Garimpo" })).toBeVisible();
   const affiliateHasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(affiliateHasHorizontalOverflow).toBe(false);
@@ -117,7 +117,7 @@ test("Affiliate content studio remains usable on mobile without horizontal overf
   expect(hasHorizontalOverflow).toBe(false);
 });
 
-for (const [path, label] of [["/seller", "API Seller pendente"], ["/affiliate", "API oficial em validação"]]) {
+for (const [path, label] of [["/seller", "API Seller pendente"], ["/affiliate/tools", "API oficial em validação"]]) {
   test(`only Shopee offers a marketplace entry on ${path}`, async ({ page }) => {
     await page.goto(path);
     const channels = page.locator("#marketplaces");
