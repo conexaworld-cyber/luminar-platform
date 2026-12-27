@@ -49,12 +49,24 @@ export type PersistentGarimpoPage = z.infer<typeof pageSchema>;
 export const GARIMPO_FRESH_MS = 5 * 60_000;
 const MAX_AGE = 24 * 60 * 60_000;
 
-export function persistentGarimpoKey(key: string): string | null {
-  // Scope includes verified user/workspace (in key), deployment environment and
-  // actual provider App ID. Never send those identifiers or the query to storage.
+export type GarimpoCacheScope = "pilot" | "public";
+export function isPublicGarimpoPersistenceEnabled(): boolean {
+  return process.env.LUMINAR_AFFILIATE_PUBLIC_CACHE_RELEASED === "true" &&
+    process.env.LUMINAR_AFFILIATE_PUBLIC_CATALOG_RELEASED === "true" &&
+    process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED === "true" &&
+    process.env.LUMINAR_SHOPEE_OWNER_PILOT !== "true" &&
+    (process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview") &&
+    !!process.env.SHOPEE_AFFILIATE_APP_ID?.trim();
+}
+
+export function persistentGarimpoKey(key: string, scope: GarimpoCacheScope = "pilot"): string | null {
+  // Separate pilot/public, credential and deployment environment. The caller
+  // supplies an account-scoped search key or a public, attribution-free featured key.
+  // Never store raw search text, account/workspace identifiers or provider credentials.
   const appId = process.env.SHOPEE_AFFILIATE_APP_ID?.trim();
-  if (!appId || process.env.VERCEL_ENV !== "preview") return null;
-  return createHash("sha256").update(JSON.stringify(["garimpo-v1",appId,process.env.VERCEL_ENV,key])).digest("hex");
+  if (!appId || (scope === "pilot" ? process.env.VERCEL_ENV !== "preview" : !isPublicGarimpoPersistenceEnabled())) return null;
+  const namespace = scope === "pilot" ? "garimpo-v1" : "garimpo-public-v1";
+  return createHash("sha256").update(JSON.stringify([namespace,appId,process.env.VERCEL_ENV,key])).digest("hex");
 }
 
 function validatedPage(value: unknown): PersistentGarimpoPage | null {
@@ -64,9 +76,9 @@ function validatedPage(value: unknown): PersistentGarimpoPage | null {
   return age >= 0 && age < MAX_AGE ? parsed.data : null;
 }
 
-export async function readPersistentGarimpoPage(key: string): Promise<PersistentGarimpoPage | null> {
+export async function readPersistentGarimpoPage(key: string, scope: GarimpoCacheScope = "pilot"): Promise<PersistentGarimpoPage | null> {
   try {
-    const digest = persistentGarimpoKey(key);
+    const digest = persistentGarimpoKey(key, scope);
     const client = digest ? createSupabaseAdminClient() : null;
     if (!client || !digest) return null;
     const {data,error} = await client.rpc("luminar_get_garimpo_cache",{p_key:digest});
@@ -74,9 +86,9 @@ export async function readPersistentGarimpoPage(key: string): Promise<Persistent
   } catch { return null; }
 }
 
-export async function writePersistentGarimpoPage(key: string, page: unknown): Promise<void> {
+export async function writePersistentGarimpoPage(key: string, page: unknown, scope: GarimpoCacheScope = "pilot"): Promise<void> {
   try {
-    const digest = persistentGarimpoKey(key);
+    const digest = persistentGarimpoKey(key, scope);
     const value = validatedPage(page);
     const client = digest && value ? createSupabaseAdminClient() : null;
     if (!client || !digest || !value) return;
