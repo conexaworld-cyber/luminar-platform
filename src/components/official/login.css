@@ -64,3 +64,7 @@
 .official-login {min-height:100vh;}
 
 .official-login .split { min-height: 100vh; }
+
+/* Native scrolling remains enabled; official 27/12 update. */
+.official-login, .official-login * { scrollbar-width: none; }
+.official-login::-webkit-scrollbar, .official-login *::-webkit-scrollbar { display: none; }

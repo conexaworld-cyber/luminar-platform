@@ -58,7 +58,7 @@ test("sticky dashboard header compacts and restores without affecting its action
   await page.goto("/affiliate/official");
   const header = page.locator(".topbar");
   const brand = header.locator(".home");
-  const title = header.locator(".crumb b");
+  const title = header.locator("#crumb");
   const action = header.getByRole("button", { name: "Gerar link" });
   await expect(brand).toBeVisible();
   await expect(title).toHaveText("Início");
@@ -69,7 +69,8 @@ test("sticky dashboard header compacts and restores without affecting its action
   await page.mouse.wheel(0, 550);
   await expect(header).toHaveAttribute("data-compact", "");
   await expect(brand).toBeHidden();
-  await expect(title).toBeVisible();
+  await expect(title).toHaveText("Início");
+  await expect(header.getByRole("button", { name: "Voltar ao topo" })).toBeVisible();
   await expect.poll(async () => (await header.boundingBox())!.height).toBeLessThan(initialHeight);
   await expect.poll(async () => (await action.boundingBox())!.height).toBeLessThan(buttonHeight);
   await action.click();
@@ -89,15 +90,16 @@ test.describe("mobile compact header", () => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/affiliate/official");
   const header = page.locator(".topbar");
-  await expect(header.locator(".crumb b")).toBeVisible();
+  await expect(header.locator("#crumb")).toHaveText("Início");
   await expect(page.locator(".demo-mobile-note")).toBeVisible();
   await page.mouse.move(200, 300);
   await page.mouse.wheel(0, 500);
   await expect(header).toHaveAttribute("data-compact", "");
   await expect(header.locator(".home")).toBeHidden();
-  await expect(header.locator(".crumb b")).toBeVisible();
+  await expect(header.locator("#crumb")).toHaveText("Início");
   expect(await header.locator(".topbar-in").evaluate(el => getComputedStyle(el).transitionDuration)).toBe("0s");
   expect((await header.getByRole("button", { name: "Gerar link" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(page.locator(".bottom")).toBeVisible();
 });
 });
+

@@ -1,4 +1,8 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Luminar login</title>
 <meta name="claude:search" content="Tela de login da Luminar em tela dividida: entrada com Google, GitHub ou e-mail e senha à esquerda, e um diagrama de integrações com marketplaces à direita. Protótipo de design, em português.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -65,6 +69,10 @@ input[aria-invalid=true] { border-color:var(--erro); }
 @keyframes in { from { opacity:0; scale:.85; } }
 @media (max-width:52rem) { .split { grid-template-columns:minmax(0,1fr); } .right { display:none; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+
+/* Barras de rolagem ocultas (a rolagem continua funcionando) */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
 </style>
 <div class="split">
   <main class="left">
@@ -84,7 +92,7 @@ input[aria-invalid=true] { border-color:var(--erro); }
       </form>
       <p class="note" id="note" role="status" hidden></p>
       <button type="button" class="lk" data-demo="Ajuda para entrar">Problemas para entrar?</button>
-      <a class="back" href="https://claude.ai/artifact/F7zc8PYp7XsVjRdm2Yokxi" target="_blank" rel="noopener">← Voltar ao site</a>
+      <a class="back" href="../site/index.html" target="_blank" rel="noopener">← Voltar ao site</a>
     </div>
     <p class="terms">Ao continuar, você concorda com os <button type="button" data-demo="Termos de Uso">Termos de Uso</button> e a <button type="button" data-demo="Política de Privacidade">Política de Privacidade</button>.</p>
   </main>
@@ -107,7 +115,7 @@ input[aria-invalid=true] { border-color:var(--erro); }
     if (!/^\S+@\S+\.\S+$/.test($('em').value.trim())) return fail($('em'), 'Digite um e-mail válido.');
     if ($('pw').value.length < 6) return fail($('pw'), 'Digite a senha correta.');
     $('pw').value = '';
-    note('Protótipo: nenhum dado foi enviado. <a href="https://claude.ai/artifact/ThDS1xJLUwJoQHarCnqm2r" target="_blank" rel="noopener">Entrar no app →</a>');
+    note('Protótipo: nenhum dado foi enviado. <a href="../app/index.html" target="_blank" rel="noopener">Entrar no app →</a>');
   });
   $('eye').addEventListener('click', function () {
     var show = $('pw').type === 'password';
@@ -115,7 +123,7 @@ input[aria-invalid=true] { border-color:var(--erro); }
     this.setAttribute('aria-pressed', show); this.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-demo]'), function (b) {
-    b.addEventListener('click', function () { note(b.dataset.demo + ': disponível quando o backend for conectado.' + (/Google|GitHub/.test(b.dataset.demo) ? ' <a href="https://claude.ai/artifact/ThDS1xJLUwJoQHarCnqm2r" target="_blank" rel="noopener">Ver o app de exemplo →</a>' : '')); });
+    b.addEventListener('click', function () { note(b.dataset.demo + ': disponível quando o backend for conectado.' + (/Google|GitHub/.test(b.dataset.demo) ? ' <a href="../app/index.html" target="_blank" rel="noopener">Ver o app de exemplo →</a>' : '')); });
   });
   var slides = [['Escolha, combine e integre.', 'Reúna seus marketplaces em um só painel.'], ['Crie conteúdo que vende.', 'Imagens e vídeos para divulgar seus produtos.'], ['Acompanhe cada resultado.', 'Pedidos, comissões e links no mesmo lugar.']];
   var dots = Array.prototype.slice.call($('dots').children);
@@ -125,5 +133,3 @@ input[aria-invalid=true] { border-color:var(--erro); }
   }); });
 })();
 </script>
-
-</body></html>

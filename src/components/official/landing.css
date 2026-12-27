@@ -608,3 +608,7 @@
     .official-landing .card-icon {  }
   
 .official-landing {min-height:100vh;}
+
+/* Native scrolling remains enabled; official 27/12 update. */
+.official-landing, .official-landing * { scrollbar-width: none; }
+.official-landing::-webkit-scrollbar, .official-landing *::-webkit-scrollbar { display: none; }

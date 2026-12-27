@@ -47,6 +47,25 @@ test("official dashboard preserves all prototype panels in a labeled local demo"
   await expect(page.locator("#pbody .prod")).toHaveCount(0);
   await page.getByRole("link", { name: "Estúdio", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Estúdio" })).toBeVisible();
+  await page.getByRole("button", { name: "Minha conta", exact: true }).click();
   await page.getByRole("link", { name: "Sair", exact: true }).first().click();
   await expect(page).toHaveURL(/\/login$/);
+});
+
+
+
+test("updated dashboard demo switches modes and keeps the credit popover isolated", async ({ page }) => {
+  await page.goto("/affiliate/official");
+  await page.locator(".side").getByRole("button", { name: "Vendedor", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sua loja hoje" })).toBeVisible();
+  await expect(page.locator(".side").getByRole("button", { name: "Vendedor", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Minha conta", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Minha conta e créditos" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Minha conta e créditos" })).toBeHidden();
+  await page.locator(".side").getByRole("button", { name: "Afiliado", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Boas-vindas à Luminar" })).toBeVisible();
+  await page.locator(".side").getByRole("link", { name: "Produtos", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Catálogo real indisponível nesta prévia" })).toBeVisible();
+  await expect(page.locator("#pbody .prod")).toHaveCount(0);
 });

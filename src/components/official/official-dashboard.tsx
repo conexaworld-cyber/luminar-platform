@@ -22,13 +22,38 @@ const icon = (name: string) => <svg className="i" aria-hidden="true"><use href={
 export function OfficialDashboard({ released, initialTab }: { released: boolean; initialTab: Tab }) {
   const account = useWorkspaceShellAccount();
   const topbarRef = useRef<HTMLElement>(null);
+  const walletRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [walletNote, setWalletNote] = useState("");
+  const [headerNote, setHeaderNote] = useState("");
+  useEffect(() => {
+    if (!walletOpen) return;
+    function outside(event: PointerEvent) {
+      if (!walletRef.current?.contains(event.target as Node)) setWalletOpen(false);
+    }
+    function keyboard(event: KeyboardEvent) {
+      if (event.key === "Escape") { setWalletOpen(false); openerRef.current?.focus(); }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", keyboard);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", keyboard); };
+  }, [walletOpen]);
+  const initials = account?.displayName.slice(0, 2).toUpperCase() || "LU";
+  function toggleWallet() { setWalletNote(""); setWalletOpen(value => !value); }
+  function mode(mobile = false) {
+    return <div className={"mode" + (mobile ? " mode-m" : "")} role="group" aria-label="Tipo de painel">
+      <button type="button" aria-pressed="true" onClick={() => setTab("inicio")}>{mobile ? "Afiliado Shopee" : "Afiliado"}</button>
+      <Link href="/seller">{mobile ? "Vendedor Shopee" : "Vendedor"}</Link>
+    </div>;
+  }
   useEffect(() => {
     if (topbarRef.current) return attachOfficialTopbarMotion(topbarRef.current);
   }, []);
   const [tab, setTab] = useState<Tab>(initialTab);
   const items = groups.flatMap(group => [...group.items]);
   const title = items.find(item => item[0] === tab)?.[1] ?? "Início";
-  const navigate = (id: Tab) => setTab(id);
+  const navigate = (id: Tab) => { setTab(id); setHeaderNote(""); window.scrollTo({ top: 0, behavior: "auto" }); };
   const navLink = (item: typeof items[number], mobile = false) => <a key={item[0]} href={"#" + item[0]} aria-current={tab === item[0] ? "page" : undefined} onClick={event => { event.preventDefault(); navigate(item[0]); }}>{icon(item[2])}<span>{mobile ? item[1].replace("Minha carteira", "Carteira").replace("Meus canais", "Canais") : item[1]}</span></a>;
   return <div className="official-painel">
     <style>{officialTopbarCss}</style>
@@ -36,11 +61,25 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
     <div style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: painelSymbolsMarkup }} />
     <aside className="side" aria-label="Menu principal" tabIndex={0}>
       <div className="brand">Luminar<sup>*</sup></div>
-      <nav className="nav">{groups.map(group => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(item => navLink(item))}</div>)}</nav>
-      <div className="me"><div className="avatar">{account?.displayName.slice(0,2).toUpperCase() ?? "LU"}</div><div><b>Minha conta</b><span>{account?.displayName ?? "Prévia sem sessão"}</span><span className="sair">{account && <form action={signOutAccount}><button type="submit">Sair</button></form>}<Link href="/">Ver site</Link></span></div></div>
+      {mode()}<nav className="nav">{groups.map(group => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(item => navLink(item))}</div>)}</nav>
     </aside>
     <div className="main">
-      <header className="topbar" ref={topbarRef}><div className="topbar-in"><div className="crumb"><Link className="home" href="/">Luminar</Link><b>{title}</b></div><div className="sp"/>{account && <form action={signOutAccount}><button className="btn btn-ln btn-sm sair-m" type="submit">Sair</button></form>}<button className="btn btn-or btn-sm topbar-action" disabled type="button">{icon("link")}<span>Gerar link</span></button></div></header>
+      <header className="topbar" ref={topbarRef}><div className="topbar-in">
+        <div className="crumb"><Link className="home" href="/">Luminar</Link><button className="totop" type="button" aria-label="Voltar ao topo" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>{icon("home")}</button><span className="vh">{title}</span></div><div className="sp"/>
+        <div className="wl" ref={walletRef}>
+          <button ref={openerRef} className="wl-pill" type="button" aria-label="Créditos de criação" aria-expanded={walletOpen} aria-controls="wl-card" onClick={toggleWallet}><i className="coin" aria-hidden="true">L</i><span className="wl-num">—</span><span className="wl-word">créditos</span></button>
+          <button className="wl-av" type="button" aria-label="Minha conta" aria-expanded={walletOpen} aria-controls="wl-card" onClick={toggleWallet}><span className="av"><b>{initials}</b></span></button>
+          <div className="wl-card" id="wl-card" role="dialog" aria-label="Minha conta e créditos" hidden={!walletOpen}>
+            <div className="wl-head"><span className="av"><b>{initials}</b></span><span><b>Minha conta</b><small>{account?.displayName ?? "Sem sessão"}</small></span></div>
+            <div className="wl-box"><div className="wl-row"><span>Créditos restantes</span></div><div className="wl-stage"><span className="wl-num wl-big">—</span></div><p className="wl-notice">Saldo ainda não disponível neste painel. Somente geração de imagem e vídeo Shopee Afiliado utiliza créditos.</p><button className="wl-buy" type="button" onClick={() => setWalletNote("Compra de créditos ainda indisponível. Nenhuma cobrança foi realizada.")}>Comprar créditos</button></div>
+            <div className="wl-menu"><button type="button" onClick={() => setWalletNote("Gerenciamento da conta: integração em breve.")}>Gerenciar conta</button><button type="button" onClick={() => setWalletNote("Central de ajuda: em breve.")}>Central de ajuda</button><button type="button" onClick={() => setWalletNote("Comunidade: em breve.")}>Entrar na comunidade</button><Link href="/">Ver site</Link><hr/>{account && <form action={signOutAccount}><button type="submit">Sair</button></form>}</div>
+            {walletNote && <p className="wl-notice" role="status">{walletNote}</p>}
+          </div>
+        </div>
+        <button className="btn btn-or btn-sm topbar-action" id="open-link" type="button" aria-label="Gerar link" onClick={() => setHeaderNote("A geração de links individuais ainda não está liberada. Nenhum link foi criado.")}>{icon("link")}<span>Gerar link</span></button>
+      </div></header>
+      {mode(true)}
+      {headerNote && <p className="sub" role="status">{headerNote}</p>}
       <main className="page">
         {tab === "inicio" ? <>
           <section className="hero"><div><h1>Boas-vindas à <em>Luminar</em></h1><p>Gestão e criação de conteúdo para quem vende e divulga.</p><div className="acts"><button className="btn btn-or" type="button" disabled>Criar canal {icon("arrow")}</button><button className="btn btn-ln" type="button" onClick={() => navigate("produtos")}>Ver produtos</button></div></div>
@@ -57,3 +96,4 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
     <nav className="bottom" aria-label="Menu principal">{items.map(item => navLink(item, true))}</nav>
   </div>;
 }
+

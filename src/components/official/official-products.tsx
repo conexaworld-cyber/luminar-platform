@@ -26,6 +26,13 @@ function ProductCard({ product, selected, select, announce }: { product: Catalog
 
 export function OfficialProducts({ released, active }: { released: boolean; active: boolean }) {
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const sortButton = useRef<HTMLButtonElement>(null);
+  const sortOptions = [["com", "Maior comissão", "Comissão"], ["pre", "Menor preço", "Preço"], ["gan", "Maior ganho", "Ganho"]] as const;
+  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
   const [submitted, setSubmitted] = useState("");
   const [sort, setSort] = useState<CatalogSort>("com");
   const [page, setPage] = useState<CatalogPage | null>(null);
@@ -94,12 +101,18 @@ export function OfficialProducts({ released, active }: { released: boolean; acti
   function linkUnavailable() { setNotice("A geração de links individuais ainda não está liberada. Nenhum link de afiliado foi criado."); }
   return <>
     <div className="page-head"><div><h1>Produtos</h1><p className="sub">Escolha o que divulgar. Consulte as ofertas oficiais da Shopee.</p></div></div>
-    <section className="card card-pad"><form className="toolbar" onSubmit={search}>
-      <div className="field">{icon("search")}<input type="search" aria-label="Buscar produto" placeholder="Buscar produto" value={query} onChange={event => setQuery(event.target.value)} maxLength={120} disabled={!released || pending} /></div>
-      <select aria-label="Marketplace" defaultValue="Shopee"><option>Shopee</option><option disabled>Todos os marketplaces</option><option disabled>Amazon</option><option disabled>Mercado Livre</option><option disabled>Shein</option><option disabled>AliExpress</option></select>
-      <select aria-label="Ordenar" value={sort} onChange={event => setSort(event.target.value as CatalogSort)}><option value="com">Maior comissão</option><option value="pre">Menor preço</option><option value="gan">Maior ganho por venda</option></select>
-      <button className="btn btn-or" type="submit" disabled={!released || pending}>{pending ? "Buscando..." : "Buscar"}</button>
-    </form></section>
+    <div className="tools">
+      <div id="so" className={"fs" + (sortOpen ? " open" : "")}>
+        <button ref={sortButton} className="fico" type="button" aria-label="Ordenar produtos" aria-expanded={sortOpen} onClick={() => { setSortOpen(value => !value); setSearchOpen(false); }}>{icon("sort")}</button>
+        <div className="sopts" hidden={!sortOpen} role="group" aria-label="Ordenar por">{sortOptions.map(([value, label, short]) => <button key={value} type="button" aria-label={label} aria-pressed={sort === value} onClick={() => { setSort(value); setSortOpen(false); sortButton.current?.focus(); }}><span className="long">{label}</span><span className="short">{short}</span></button>)}</div>
+        <button className="fx" hidden={!sortOpen} type="button" aria-label="Fechar ordenação" onClick={() => { setSortOpen(false); sortButton.current?.focus(); }}>{icon("x")}</button>
+      </div>
+      <form id="fs" className={"fs" + (searchOpen ? " open" : "") + (pending ? " busy" : "")} onSubmit={search}>
+        <button ref={searchButton} className="fico" type={searchOpen ? "submit" : "button"} aria-label={searchOpen ? "Buscar produto" : "Pesquisar produto"} aria-expanded={searchOpen} disabled={!released || pending} onClick={event => { if (!searchOpen) { event.preventDefault(); setSearchOpen(true); setSortOpen(false); } }}>{pending ? <svg className="i spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2-3-2-8 0-8s2 5 0 8c3-2 8-2 8 0s-5 2-8 0c2 3 2 8 0 8s-2-5 0-8c-3 2-8 2-8 0s5-2 8 0"/></svg> : icon("search")}</button>
+        <input ref={searchInput} type="search" tabIndex={searchOpen ? 0 : -1} aria-label="Pesquisar produto" placeholder="Pesquisar..." value={query} onChange={event => setQuery(event.target.value)} maxLength={120} disabled={!released || pending} />
+        <button className="fx" tabIndex={searchOpen ? 0 : -1} type="button" aria-label="Fechar busca" onClick={() => { setSearchOpen(false); setQuery(""); searchButton.current?.focus(); if (submitted && !pending) load("", 1); }}>{icon("x")}</button>
+      </form>
+    </div>
     <div className="sub" role="status">{message}{updated && !pending && <span> · {page?.cacheStatus === "stale" ? "Ofertas salvas; confirme preço e disponibilidade" : page?.cacheStatus === "saved" ? "Ofertas em cache" : "Dados da Shopee"} · Consulta: {new Date(updated).toLocaleString("pt-BR")}</span>}</div>
     {notice && <div className="toast on" role="status">{notice}</div>}
     {released && error && !pending && <div className="toolbar"><button className="btn btn-ln" type="button" onClick={() => load(submitted, requestedPage.current, lastContract.current, lastSmaller.current)}>Tentar novamente</button>{retrySmaller && <button className="btn btn-ln" type="button" onClick={() => load(submitted, 1, lastContract.current, true)}>Reiniciar com 10 ofertas por página</button>}</div>}
@@ -112,7 +125,12 @@ export function OfficialProducts({ released, active }: { released: boolean; acti
         return next;
       })} />;
     })}</div>
-    {released && page && <div className="toolbar"><button className="btn btn-ln" type="button" disabled={pending || page.page <= 1} onClick={() => load(submitted, page.page - 1, page)}>Anterior</button><span className="sub">Página {page.page}</span><button className="btn btn-ln" type="button" disabled={pending || !page.hasNextPage} onClick={() => load(submitted, page.page + 1, page)}>Próxima</button></div>}
+    {released && page && <div className="pfoot"><nav className="pager" aria-label="Páginas"><button className="arw prev" type="button" aria-label="Página anterior" disabled={pending || page.page <= 1} onClick={() => { load(submitted, page.page - 1, page); document.querySelector(".tools")?.scrollIntoView({ block: "start" }); }}>{<svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>}</button>
+      {page.page > 1 && <button type="button" aria-label={"Página " + (page.page - 1)} onClick={() => load(submitted, page.page - 1, page)}>{page.page - 1}</button>}
+      <button type="button" aria-current="page" aria-label={"Página " + page.page}>{page.page}</button>
+      {page.hasNextPage && <button type="button" aria-label={"Página " + (page.page + 1)} onClick={() => load(submitted, page.page + 1, page)}>{page.page + 1}</button>}
+      <button className="arw" type="button" aria-label="Próxima página" disabled={pending || !page.hasNextPage} onClick={() => { load(submitted, page.page + 1, page); document.querySelector(".tools")?.scrollIntoView({ block: "start" }); }}>{<svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>}</button></nav><p className="count num">{rows.length} resultados nesta página</p></div>}
     {released && selected.size > 0 && <div className="selbar" id="selbar"><span><b className="num">{selected.size}</b> {selected.size === 1 ? "produto selecionado" : "produtos selecionados"}</span><div className="sp"/><button className="btn btn-ln btn-sm" type="button" onClick={() => setSelected(new Set())} style={{background:"transparent", color:"#fff", borderColor:"var(--linha-inv)"}}>Limpar</button><button className="btn btn-or btn-sm" type="button" onClick={linkUnavailable}>Gerar links</button></div>}
   </>;
 }
+

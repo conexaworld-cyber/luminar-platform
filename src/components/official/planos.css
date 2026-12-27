@@ -43,3 +43,7 @@
 @media (prefers-reduced-motion:reduce) { .official-planos *, .official-planos *::before { transition:none !important; } }
 
 .official-planos {min-height:100vh;}
+
+/* Native scrolling remains enabled; official 27/12 update. */
+.official-planos, .official-planos * { scrollbar-width: none; }
+.official-planos::-webkit-scrollbar, .official-planos *::-webkit-scrollbar { display: none; }

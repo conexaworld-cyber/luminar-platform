@@ -1,4 +1,8 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Luminar planos</title>
 <meta name="claude:search" content="Página de planos da Luminar com três cartões de preço, Core, Advanced e Max, para afiliados e vendedores. Protótipo de design em português, com valores provisórios.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -46,9 +50,13 @@ li { display:flex; align-items:center; gap:.625rem; }
 @media (max-width:56rem) { .grid { grid-template-columns:minmax(0,24rem); justify-content:center; gap:3.25rem; } .desc { min-height:0; } }
 @media (hover:none) { .plan::before, .tab { opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce) { * , *::before { transition:none !important; } }
+
+/* Barras de rolagem ocultas (a rolagem continua funcionando) */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
 </style>
 <div class="wrap">
-<nav><a class="brand" href="https://claude.ai/artifact/F7zc8PYp7XsVjRdm2Yokxi" target="_blank" rel="noopener">Luminar<span>*</span></a><a href="https://claude.ai/artifact/YcJL5cybspqC3bMGon3afi" target="_blank" rel="noopener">Entrar</a></nav>
+<nav><a class="brand" href="../site/index.html" target="_blank" rel="noopener">Luminar<span>*</span></a><a href="../login/index.html" target="_blank" rel="noopener">Entrar</a></nav>
 <header><h1>Escolha seu plano</h1><div class="seg" role="group" aria-label="Tipo de conta"><button type="button" data-who="a" aria-pressed="true">Afiliado</button><button type="button" data-who="v" aria-pressed="false">Vendedor</button></div></header>
 <main class="grid"><article class="plan core"><p class="tab">Ideal para quem está começando</p><div class="card">
 <h2><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg>Core</h2><p class="desc">As ferramentas essenciais para vender e divulgar no dia a dia.</p>
@@ -74,5 +82,3 @@ document.querySelectorAll('[data-who]').forEach(function(b){b.addEventListener('
 });});
 document.querySelectorAll('.cta').forEach(function(b){b.addEventListener('click',function(){document.getElementById('msg').textContent='Plano '+b.dataset.plan+': o contato com especialista estará disponível em breve.';});});
 </script>
-
-</body></html>
