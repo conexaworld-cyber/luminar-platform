@@ -12,7 +12,7 @@ const slides = [
   ["Acompanhe cada resultado.", "Pedidos, comissões e links no mesmo lugar."]
 ];
 
-export function OfficialLogin({ notice, preview }: { notice: string | null; preview: boolean }) {
+export function OfficialLogin({ notice, preview, panelHref }: { notice: string | null; preview: boolean; panelHref: string }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
@@ -24,13 +24,14 @@ export function OfficialLogin({ notice, preview }: { notice: string | null; prev
       const a = document.createElement("a");
       a.href = link.href;
       a.textContent = link.label;
-      el.appendChild(a);
+      el.append(document.createTextNode(" "), a);
     }
     el.hidden = false;
   }
   useEffect(() => {
     if (notice) showNote(notice);
-  }, [notice]);
+    else if (preview) showNote("Prévia de desenvolvimento: nenhuma sessão foi iniciada.", { href: panelHref, label: "Entrar no app →" });
+  }, [notice, preview, panelHref]);
   function clear() {
     const el = root.current;
     const error = el?.querySelector<HTMLElement>("#err");
@@ -59,10 +60,11 @@ export function OfficialLogin({ notice, preview }: { notice: string | null; prev
       if (result.status === "error") fail(null, result.message);
       else if (result.status === "preview") {
         password.value = "";
-        showNote("Protótipo: nenhuma sessão foi iniciada. Você pode navegar pelo painel de exemplo.", { href: "/affiliate/official", label: "Entrar no app →" });
+        if (preview) showNote("Prévia de desenvolvimento: nenhuma sessão foi iniciada.", { href: panelHref, label: "Entrar no app →" });
+        else fail(null, "A autenticação está temporariamente indisponível. Tente novamente mais tarde.");
       } else {
         password.value = "";
-        if (result.redirectTo) router.push(result.redirectTo === "/affiliate" ? "/affiliate/official" : result.redirectTo);
+        if (result.redirectTo) router.replace(result.redirectTo === "/affiliate" ? panelHref : result.redirectTo);
         else showNote(result.message);
       }
     } catch {
@@ -88,7 +90,7 @@ export function OfficialLogin({ notice, preview }: { notice: string | null; prev
     if (d === "Política de Privacidade") return router.push("/legal/privacy");
     if (d === "Ajuda para entrar") return showNote("Problemas para entrar? Você também pode cadastrar sua conta.", { href: "/register", label: "Criar conta" });
     if (d === "Google" || d === "GitHub") {
-      return showNote(d + ": disponível quando o backend OAuth estiver conectado.", preview ? { href: "/affiliate/official", label: "Ver o app de exemplo →" } : undefined);
+      return showNote(d + ": disponível quando o backend OAuth estiver conectado.", preview ? { href: panelHref, label: "Ver o app de exemplo →" } : undefined);
     }
     const dots = Array.from(root.current?.querySelectorAll("#dots button") ?? []);
     const i = dots.indexOf(button);
