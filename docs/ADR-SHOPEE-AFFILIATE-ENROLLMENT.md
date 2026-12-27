@@ -49,3 +49,44 @@ individual; 850 testes unitários aprovados e 13 condicionais ignorados no
 checkout baseado no head da PR #33 `b7a3dd3`. TypeScript, ESLint e build passaram.
 Não equivale a uma conexão real ou teste integrado de RPC. Preview não contém
 controle visual novo: a interface oficial permanece intacta.
+
+## Segundo incremento — sessão e quota de conexão (27/12/2026)
+
+Head anterior `6116b5e`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/52114088507) verde e preview READY. [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/52114088550) falhou no login Chromium da biblioteca de mídia: harness ainda usava seletores dos campos antigos e não admitia o destino oficial. Corrigidos apenas os seletores por rótulo e o destino no harness, sem mudar a tela, os testes de segurança ou o Estúdio.
+
+O adaptador server-only `enrollShopeeAffiliateForSession` resolve a identidade atual com Supabase Auth:
+
+- usa getSession apenas para obter token, getClaims(token) para validar claims
+  e obter session_id, getUser(token) para confirmar o mesmo titular e e-mail;
+  rejeita JWT expirado, role não autenticada, anônimo e sessão inválida;
+- checa consentimentos vinculados ao usuário, membership owner ativo,
+  workspace pessoal próprio, entitlement vigente; cookies apenas selecionam
+  workspace; reexecuta as verificações antes da gravação.
+- consome exatamente uma tentativa de `affiliate.shopee.link.enroll` por
+  conta/workspace, com UUID servidor e política ativa do RPC existente antes
+  do verificador; ausência de política, negação ou erro fecham a operação.
+  A quota de geração de links é independente. Não há limite comercial
+  escolhido ou política ativa provisionada neste incremento.
+- preserva o gate descartável em todas as fases e a revalidação transacional
+  do SQL, sem rota pública, verifier real, migração remota ou crédito.
+  Testes unitários usam mocks de Auth, quota e RPC; não comprovam Auth real
+  nem titularidade Shopee. Acrescentados seis casos pgTAP rollback-only
+  da quota independente/isolada, pendentes do CI.
+
+Fontes oficiais do contrato de Auth:
+<https://supabase.com/docs/reference/javascript/auth-getclaims> e
+<https://supabase.com/docs/guides/auth/sessions>. Em 27/12/2026, acesso direto
+ao portal oficial <https://affiliate.shopee.com.br/open_api> no navegador
+redirecionou à tela de login. Busca pública não confirmou operação de
+identidade/escopo da API de afiliados brasileira. Não usar Seller AMS como
+equivalente nem inferir titularidade de uma oferta ou short link.
+
+Evidência: 876 unitários passaram (13 condicionais ignorados), incluindo
+26 novos em relação ao primeiro incremento; TypeScript, lint e build verdes
+localmente. Sintaxe do harness corrigido verificada via Node. Sem Docker ou
+Supabase CLI disponíveis neste host; Database Tests e novo preview aguardam
+CI remoto. ECC verification-loop e fontes wshobson consultadas, tooling
+pinned verificado; sem UI/PyModel nesta entrega. Próximo: obter documentação
+oficial autenticada da área Open API sem recolher credenciais por chat e,
+se houver método comprovado, implementar o verificador, depois validar
+Auth+Vault com duas contas.

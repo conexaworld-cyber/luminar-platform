@@ -63,10 +63,10 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
       const page=await ctx.newPage();
       page.setDefaultTimeout(15000);
       await page.goto(site+"/login");
-      await page.locator("#email").fill(account.credentials.email);
-      await page.locator("#password").fill(account.credentials.password);
+      await page.getByLabel("E-mail",{exact:true}).fill(account.credentials.email);
+      await page.getByLabel("Senha",{exact:true}).fill(account.credentials.password);
       await page.locator('form button[type="submit"]:visible').last().click();
-      await page.waitForURL(url=>["/onboarding","/affiliate","/seller"].includes(url.pathname));
+      await page.waitForURL(url=>["/onboarding","/affiliate","/affiliate/official","/seller"].includes(url.pathname));
       await ctx.addCookies([{name:"luminar_affiliate_workspace",value:workspace,url:site}]);
       return page;
     };

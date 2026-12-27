@@ -17,7 +17,7 @@ const time = "2026-12-27T10:00:00.000Z";
 const fingerprint = createHash("sha256").update(credentials.appId).digest("hex");
 const proof = {...identity,affiliateId:"fixture-owner",appFingerprint:fingerprint,verifiedAt:time,capability:"affiliate.shopee.link.generate"};
 function deps() {
-  return {authorize:vi.fn(async ():Promise<typeof identity|null>=>identity),verify:vi.fn(async ():Promise<unknown>=>proof)};
+  return {authorize:vi.fn(async ():Promise<typeof identity|null>=>identity),admit:vi.fn(async ()=>true),verify:vi.fn(async ():Promise<unknown>=>proof)};
 }
 beforeEach(()=>{
   vi.useFakeTimers(); vi.setSystemTime(new Date(time));
@@ -32,6 +32,8 @@ describe("Shopee individual enrollment coordinator (local only)",()=>{
     const d=deps();
     expect(await enrollShopeeAffiliate(credentials,d)).toEqual({status:"enrolled"});
     expect(d.authorize).toHaveBeenCalledTimes(2);
+    expect(d.admit).toHaveBeenCalledExactlyOnceWith(identity);
+    expect(d.admit.mock.invocationCallOrder[0]).toBeLessThan(d.verify.mock.invocationCallOrder[0]);
     expect(d.verify).toHaveBeenCalledWith(identity,credentials);
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("enroll_verified_shopee_affiliate",{
       p_workspace_id:identity.workspaceId,p_actor_id:identity.userId,p_session_id:identity.sessionId,
@@ -42,7 +44,7 @@ describe("Shopee individual enrollment coordinator (local only)",()=>{
     const d=deps();
     mocks.gate.mockReturnValueOnce(false);
     expect(await enrollShopeeAffiliate(credentials,d)).toEqual({status:"blocked",reason:"unavailable"});
-    expect(await enrollShopeeAffiliate(credentials,{authorize:d.authorize})).toEqual({status:"blocked",reason:"unavailable"});
+    expect(await enrollShopeeAffiliate(credentials,{authorize:d.authorize,admit:d.admit})).toEqual({status:"blocked",reason:"unavailable"});
     expect(d.authorize).not.toHaveBeenCalled(); expect(d.verify).not.toHaveBeenCalled(); expect(mocks.admin).not.toHaveBeenCalled();
   });
   it.each([{...credentials,affiliateId:"claimed"},{...credentials,workspaceId:other},{...credentials,secret:"bad"},{...credentials,appId:"https://invalid"}])("rejects untrusted or malformed input",async input=>{
@@ -74,8 +76,18 @@ describe("Shopee individual enrollment coordinator (local only)",()=>{
     expect(await enrollShopeeAffiliate(credentials,d)).toEqual({status:"blocked",reason:"denied"});
     expect(d.verify).not.toHaveBeenCalled();
   });
-  it("checks the isolation gate again before the privileged call",async()=>{
+  it("consumes no provider or Vault operation if admission is denied",async()=>{
+    const d=deps();d.admit.mockResolvedValue(false);
+    expect(await enrollShopeeAffiliate(credentials,d)).toEqual({status:"blocked",reason:"rate-limit"});
+    expect(d.verify).not.toHaveBeenCalled();expect(mocks.admin).not.toHaveBeenCalled();
+  });
+  it("does not call the verifier if isolation closes during admission",async()=>{
     const d=deps();mocks.gate.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    expect(await enrollShopeeAffiliate(credentials,d)).toEqual({status:"blocked",reason:"unavailable"});
+    expect(d.verify).not.toHaveBeenCalled();expect(mocks.admin).not.toHaveBeenCalled();
+  });
+  it("checks the isolation gate again before the privileged call",async()=>{
+    const d=deps();mocks.gate.mockReturnValueOnce(true).mockReturnValueOnce(true).mockReturnValueOnce(false);
     expect(await enrollShopeeAffiliate(credentials,d)).toEqual({status:"blocked",reason:"unavailable"});
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

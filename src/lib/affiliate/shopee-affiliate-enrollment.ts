@@ -20,18 +20,22 @@ const proofSchema = identitySchema.extend({
   capability: z.literal("affiliate.shopee.link.generate")
 }).strict();
 
-type Identity = z.infer<typeof identitySchema>;
+export type ShopeeEnrollmentIdentity = z.infer<typeof identitySchema>;
+type Identity = ShopeeEnrollmentIdentity;
 type Credentials = z.infer<typeof credentialsSchema>;
+export type ShopeeEnrollmentVerifier = (identity: Readonly<Identity>, credentials: Readonly<Credentials>) => Promise<unknown>;
 type Dependencies = {
   // Trusted server code must verify session, owner, legal and entitlement.
   authorize: () => Promise<Identity | null>;
+  // Reserve an independent account-scoped attempt before provider verification.
+  admit: (identity: Readonly<Identity>) => Promise<boolean>;
   // Must derive identity and capability from authoritative provider evidence
   // bound to this credential and session, NEVER from a declared affiliate ID,
   // a catalog query, a signed request alone or a successful short-link response.
   // No real implementation is provided until the official contract is verified.
-  verify?: (identity: Readonly<Identity>, credentials: Readonly<Credentials>) => Promise<unknown>;
+  verify?: ShopeeEnrollmentVerifier;
 };
-type EnrollmentResult = {status:"enrolled"} | {status:"blocked"; reason:"unavailable"|"invalid"|"denied"|"verification"|"persistence"};
+export type ShopeeEnrollmentResult = {status:"enrolled"} | {status:"blocked"; reason:"unavailable"|"invalid"|"denied"|"rate-limit"|"verification"|"persistence"};
 
 function sameIdentity(a: Identity, b: Identity) {
   return a.userId === b.userId && a.workspaceId === b.workspaceId && a.sessionId === b.sessionId;
@@ -49,8 +53,8 @@ function isSharedApp(appId: string) {
  * all account/session/affiliate identity is derived by trusted dependencies.
  */
 export async function enrollShopeeAffiliate(
-  input: unknown, {authorize,verify}: Dependencies
-): Promise<EnrollmentResult> {
+  input: unknown, {authorize,admit,verify}: Dependencies
+): Promise<ShopeeEnrollmentResult> {
   if (!isAffiliateLinksLocalEnabled() || !verify) return {status:"blocked",reason:"unavailable"};
   const parsed = credentialsSchema.safeParse(input);
   if (!parsed.success || isSharedApp(parsed.data.appId)) return {status:"blocked",reason:"invalid"};
@@ -59,6 +63,8 @@ export async function enrollShopeeAffiliate(
     const initial = identitySchema.safeParse(await authorize());
     if (!initial.success) return {status:"blocked",reason:"denied"};
     const identity = Object.freeze(initial.data);
+    if (await admit(identity) !== true) return {status:"blocked",reason:"rate-limit"};
+    if (!isAffiliateLinksLocalEnabled()) return {status:"blocked",reason:"unavailable"};
     const proof = proofSchema.safeParse(await verify(identity,credentials));
     if (!proof.success || !sameIdentity(identity,proof.data) ||
         proof.data.appFingerprint !== createHash("sha256").update(credentials.appId).digest("hex")) {

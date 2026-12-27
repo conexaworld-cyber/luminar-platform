@@ -97,6 +97,22 @@ select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-80
 select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate','e4000000-0000-4000-8000-000000000003'),false,'quota request 3');
 select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000002',true);
 select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.generate','e4000000-0000-4000-8000-000000000004'),true,'other user has independent quota');
+-- Independent enrollment attempts must fail closed until a server-owned
+-- policy exists, never share a link-generation bucket or another account's quota.
+select extensions.throws_ok($$select public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.enroll','e4000000-0000-4000-8000-000000000005')$$,
+'42501','Hub action rate policy is not active','enrollment denied without active policy');
 reset role;
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
+values ('affiliate','affiliate.shopee.link.enroll',1,1,60,true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.enroll','e4000000-0000-4000-8000-000000000006'),true,'enrollment quota independent from exhausted link quota');
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.enroll','e4000000-0000-4000-8000-000000000007'),false,'second enrollment attempt denied');
+select extensions.throws_ok($$select public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.enroll','e4000000-0000-4000-8000-000000000008')$$,
+'42501','Active workspace membership is required','other workspace quota cannot be consumed');
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000002',true);
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.enroll','e4000000-0000-4000-8000-000000000009'),true,'second account enroll quota independent');
+reset role;
+select extensions.is((select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'enrollment rate limit does not create credit accounts');
 select * from extensions.finish();
 rollback;
