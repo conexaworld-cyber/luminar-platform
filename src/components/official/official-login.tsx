@@ -24,7 +24,7 @@ export function OfficialLogin({ notice, preview, panelHref }: { notice: string |
       const a = document.createElement("a");
       a.href = link.href;
       a.textContent = link.label;
-      el.appendChild(a);
+      el.append(document.createTextNode(" "), a);
     }
     el.hidden = false;
   }
@@ -60,7 +60,7 @@ export function OfficialLogin({ notice, preview, panelHref }: { notice: string |
       if (result.status === "error") fail(null, result.message);
       else if (result.status === "preview") {
         password.value = "";
-        if (preview) showNote("Prévia de desenvolvimento, sem sessão real.", { href: panelHref, label: "Entrar no app →" });
+        if (preview) showNote("Prévia de desenvolvimento: nenhuma sessão foi iniciada.", { href: panelHref, label: "Entrar no app →" });
         else fail(null, "A autenticação está temporariamente indisponível. Tente novamente mais tarde.");
       } else {
         password.value = "";
