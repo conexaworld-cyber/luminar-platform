@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createPersonalShopeeLink } from "@/lib/affiliate/shopee-personal-link";
+import { createPersonalShopeeLink, createPersonalShopeeBatchLinks, SHOPEE_BATCH_LINK_ACTION } from "@/lib/affiliate/shopee-personal-link";
 
 const vault = vi.hoisted(()=>vi.fn());
+const batchGate = vi.hoisted(()=>vi.fn());
+vi.mock("@/lib/supabase/config",async original=>({...await original<typeof import("@/lib/supabase/config")>(),isAffiliateLinksLocalEnabled:batchGate}));
 vi.mock("@/lib/integrations/credential-vault",()=>({readMarketplaceCredential:vault}));
 
 type Access = NonNullable<Awaited<ReturnType<Parameters<typeof createPersonalShopeeLink>[1]>>>;
@@ -163,5 +165,73 @@ describe("individual Shopee affiliate links",()=>{
     expect((await createPersonalShopeeLink({...input,shopId:"https://example.com"},f.authorize)).status).toBe("error");
     expect((await createPersonalShopeeLink({...input,connectionId},f.authorize)).status).toBe("error");
     expect(f.authorize).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("individual account batch links",()=>{
+  const sessionId="f2000000-0000-4000-8000-000000000020";
+  const batch={workspaceId,products:[{shopId:"777",itemId:"501"},{shopId:"777",itemId:"502"}]};
+  function batchFixture(options:Parameters<typeof fixture>[0]={}) {
+    const f=fixture(options);
+    return {...f,authorize:vi.fn(async()=>({...f.access,sessionId}) as Access & {sessionId:string}|null)};
+  }
+  function batchResponse(appId:string){
+    return new Response(JSON.stringify({data:{generateBatchShortLink:{total:2,successCount:2,links:batch.products.map((p,i)=>({
+      originUrl:"https://shopee.com.br/product/"+p.shopId+"/"+p.itemId,shortLink:"https://s.shopee.com.br/"+appId+"-"+i,success:true
+    }))}}}));
+  }
+  it("uses a distinct server-owned batch quota, exact account grant and one signed request",async()=>{
+    batchGate.mockReturnValue(true);
+    const f=batchFixture();vault.mockResolvedValue(credential);
+    const fetcher=vi.fn(async (_url:unknown,init:RequestInit)=>{
+      expect((init.headers as Record<string,string>).Authorization).toContain("Credential=individual-a,");
+      expect(String(init.body)).toContain("generateBatchShortLink");
+      return batchResponse("individual-a");
+    });
+    vi.stubGlobal("fetch",fetcher);
+    expect(await createPersonalShopeeBatchLinks(batch,f.authorize)).toEqual({status:"success",total:2,successCount:2,items:batch.products.map((p,i)=>({...p,status:"success",url:"https://s.shopee.com.br/individual-a-"+i}))});
+    expect(f.rpc.mock.calls.filter(([name])=>name!=="has_marketplace_connection_capability")).toEqual([["consume_hub_action_rate_limit",expect.objectContaining({p_workspace_id:workspaceId,p_hub_key:"affiliate",p_action_key:SHOPEE_BATCH_LINK_ACTION})]]);
+    expect(f.authorize).toHaveBeenCalledTimes(2);expect(vault).toHaveBeenCalledTimes(2);expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it("closes outside disposable gate; rejects duplicate or foreign workspace before provider call",async()=>{
+    const f=batchFixture(),fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+    batchGate.mockReturnValue(false);
+    expect((await createPersonalShopeeBatchLinks(batch,f.authorize)).status).toBe("error");
+    batchGate.mockReturnValue(true);
+    expect((await createPersonalShopeeBatchLinks({...batch,products:[batch.products[0],batch.products[0]]},f.authorize)).status).toBe("error");
+    expect(f.authorize).not.toHaveBeenCalled();
+    expect((await createPersonalShopeeBatchLinks({...batch,workspaceId:otherId},f.authorize)).status).toBe("error");
+    expect(fetcher).not.toHaveBeenCalled();expect(vault).not.toHaveBeenCalled();
+  });
+  it.each([{quota:false},{grants:[]},{connectedBy:otherId},{owner:otherId}])("blocks missing batch quota/authorization %j",async options=>{
+    batchGate.mockReturnValue(true);const f=batchFixture(options),fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+    expect((await createPersonalShopeeBatchLinks(batch,f.authorize)).status).toBe("error");
+    expect(vault).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
+  });
+  it.each(["changed-session","changed-secret","gate-closed","shared-app","pilot-app"])("blocks %s before the mutation",async variant=>{
+    batchGate.mockReturnValue(true);const f=batchFixture(),fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);vault.mockResolvedValue(credential);
+    if(variant==="changed-session")f.authorize.mockResolvedValueOnce({...f.access,sessionId}).mockResolvedValueOnce({...f.access,sessionId:otherId});
+    if(variant==="changed-secret")vault.mockResolvedValueOnce(credential).mockResolvedValueOnce({...credential,secret:"fixture-changed-secret"});
+    if(variant==="gate-closed")batchGate.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    if(variant==="shared-app")vi.stubEnv("SHOPEE_AFFILIATE_APP_ID",credential.appId);
+    if(variant==="pilot-app")vi.stubEnv("LUMINAR_SHOPEE_PILOT_APP_FINGERPRINT",createHash("sha256").update(credential.appId).digest("hex"));
+    expect((await createPersonalShopeeBatchLinks(batch,f.authorize)).status).toBe("error");expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("isolates two accounts and denies cross-workspace requests with the same products",async()=>{
+    batchGate.mockReturnValue(true);
+    const wsB="f2000000-0000-4000-8000-000000000006",connB="f2000000-0000-4000-8000-000000000007";
+    const a=batchFixture(),b=batchFixture({workspace:wsB,user:otherId,connection:connB,ref:"affiliate-b"});
+    const cb={...credential,ownerUserId:otherId,externalAccountRef:"affiliate-b",appId:"individual-b",secret:"fixture-b-secret"};
+    vault.mockImplementation(async ({workspaceId:ws}: {workspaceId:string})=>ws===workspaceId?credential:cb);
+    const fetcher=vi.fn(async (_url:unknown,init:RequestInit)=>{
+      const auth=(init.headers as Record<string,string>).Authorization;
+      return batchResponse(auth.includes("Credential=individual-a,")?"individual-a":"individual-b");
+    });vi.stubGlobal("fetch",fetcher);
+    expect(await createPersonalShopeeBatchLinks(batch,a.authorize)).toMatchObject({status:"success",items:[{url:"https://s.shopee.com.br/individual-a-0"},{url:"https://s.shopee.com.br/individual-a-1"}]});
+    expect(await createPersonalShopeeBatchLinks({...batch,workspaceId:wsB},b.authorize)).toMatchObject({status:"success",items:[{url:"https://s.shopee.com.br/individual-b-0"},{url:"https://s.shopee.com.br/individual-b-1"}]});
+    expect((await createPersonalShopeeBatchLinks(batch,b.authorize)).status).toBe("error");
+    expect((await createPersonalShopeeBatchLinks({...batch,workspaceId:wsB},a.authorize)).status).toBe("error");
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

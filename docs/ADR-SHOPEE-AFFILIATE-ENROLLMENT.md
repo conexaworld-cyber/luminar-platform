@@ -90,3 +90,13 @@ pinned verificado; sem UI/PyModel nesta entrega. Próximo: obter documentação
 oficial autenticada da área Open API sem recolher credenciais por chat e,
 se houver método comprovado, implementar o verificador, depois validar
 Auth+Vault com duas contas.
+
+## Geração em lote — incremento de 27/12/2026
+
+O [Explorer V2 oficial da Shopee](https://open-api.affiliate.shopee.com.br/explorer/v2#generateBatchShortLink) pôde ser consultado publicamente, sem login, credenciais ou envio da mutation. Documenta `generateBatchShortLink` com lista de até 50 links; retorno `total`, `successCount`, `links { originUrl shortLink longLink success errorMessage }`. O cliente pede apenas os campos necessários: totais, origem, link curto e sucesso. Uma chamada assinada por lote, sem replay automático. Não se pressupõe que o contrato seja prova de titularidade nem que a credencial atual possua acesso real à mutation.
+
+O coordenador interno recebe 1–50 identidades canônicas distintas (shopId/itemId), seleciona uma única conexão elegível em workspace pessoal autenticado, exige sessão confirmada e os mesmos aceites, entitlement, vínculo e capacidade de geração individual; consome uma quota separada `affiliate.shopee.link.generate_batch` antes de ler Vault. Revalida autorização/sessão/conexão/Vault e gate local antes de assinar; bloqueia AppID compartilhado e fingerprint de piloto. Nenhuma política operacional é instalada; ausência de política nega acesso. Não usa carteira, créditos ou fallback para a chave de descoberta.
+
+Mapeia resultados pela URL canônica solicitada, preserva ordem e rejeita lote inteiro com totais divergentes, origens estranhas/duplicadas, URLs curtas inválidas ou repetidas. Sucesso parcial explícito retorna link somente dos itens bem-sucedidos e erro genérico nos demais. O status externo de sucesso significa resposta integralmente validada, não que cada item foi gerado; usar successCount e status por item. Resposta de falha com shortLink diferente de string vazia é rejeitada conservadoramente até prova oficial autenticada do formato real. Sem histórico nesta entrega, sem UI/rota pública, sem criação de links reais.
+
+Testes sintéticos simulam a API e duas contas, não provam disponibilidade real do provedor. Sete asserções pgTAP rollback-only cobrem política ausente, independência da quota, isolamento e ausência de créditos. Próximo incremento: histórico pessoal e estados de resultado; em paralelo, obter comprovação oficial de identidade/AppID/escopo antes de ativar enrollment e testar geração real em stack descartável. Não promover à produção.

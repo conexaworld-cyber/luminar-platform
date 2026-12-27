@@ -114,5 +114,23 @@ select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000002'
 select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.enroll','e4000000-0000-4000-8000-000000000009'),true,'second account enroll quota independent');
 reset role;
 select extensions.is((select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'enrollment rate limit does not create credit accounts');
+-- Batch policy is independent of both enrollment and individual generation.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000001',true);
+select extensions.throws_ok($$select public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate_batch','e4000000-0000-4000-8000-000000000010')$$,
+'42501','Hub action rate policy is not active','batch denied without its own active policy');
+reset role;
+insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
+values ('affiliate','affiliate.shopee.link.generate_batch',1,1,60,true);
+set local role authenticated;
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate_batch','e4000000-0000-4000-8000-000000000011'),true,'batch independent from exhausted single and enrollment quotas');
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000001','affiliate','affiliate.shopee.link.generate_batch','e4000000-0000-4000-8000-000000000012'),false,'second batch denied by its own quota');
+select extensions.throws_ok($$select public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.generate_batch','e4000000-0000-4000-8000-000000000013')$$,
+'42501','Active workspace membership is required','other workspace batch quota cannot be consumed');
+select set_config('request.jwt.claim.sub','e1000000-0000-4000-8000-000000000002',true);
+select extensions.is(public.consume_hub_action_rate_limit('e2000000-0000-4000-8000-000000000002','affiliate','affiliate.shopee.link.generate_batch','e4000000-0000-4000-8000-000000000014'),true,'other account batch quota independent');
+reset role;
+select extensions.is((select count(*) from public.workspace_hub_credit_accounts where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'batch rate limit does not create credit accounts');
+select extensions.is((select count(*) from public.workspace_hub_credit_reservations where workspace_id in ('e2000000-0000-4000-8000-000000000001','e2000000-0000-4000-8000-000000000002')),0::bigint,'batch rate limit does not create credit reservations');
 select * from extensions.finish();
 rollback;
