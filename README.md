@@ -1,5 +1,15 @@
 # Luminar Platform
 
+## Atualização visual oficial — 27/12/2026
+
+Novo arquivo do fundador Luminar.zip: quatro HTML substituídos em docs/design-source; cinco mídias conferidas byte a byte e mantidas. Landing/login/planos mantêm rotas reais e rolagem nativa oculta; título principal acessível. Painel demonstrativo isolado atualizado com modos Afiliado/Vendedor, carteiras, busca/ordenação, paginação e conta, sem conexão a API ou pagamentos; produtos afiliados fictícios continuam suprimidos. Painel autenticado recebe cabeçalho e popover com conta real e saldo não informado (nenhuma compra habilitada), seletor para /seller existente e busca/ordenação/paginação compactas usando a ação Shopee, sem chamada por digitação. Layout Seller autenticado completo e demais integrações de comissões/pedidos/Estúdio permanecem pendentes. Nenhuma alteração de backends, gates, dados, preços, credenciais ou produção. Base PR #29 60be65c; scripts do demo e guard de catálogo verificados localmente; Chromium binário ausente e clone Git bloqueado por TLS (sem desabilitar TLS). CI e Preview do novo head pendentes; validação autenticada não realizada. ECC verification-loop consultada; MCP PyModel e wshobson não disponíveis neste host, fonte de Designer Skill não encontrada no caminho consultado. 
+
+
+## Frontend oficial
+
+Migração em branch `feat/official-frontend-integration`, base `ceeaaeca9203db4e5c5a1d56a7a5a4fefd8fb4ca`. Landing, login e planos integrados; dashboard candidato em `/affiliate/official`; interfaces ausentes e adaptações pendentes em [matriz de migração](docs/OFFICIAL_FRONTEND_MIGRATION.md). Sem mudança de backend, banco, flags, deploy ou custos.
+
+
 ## Tooling ECC + wshobson + Designer Skill (24/12/2026)
 
 Decisão explícita do fundador: substituir Open Design por PyModel Designer Skill e adicionar wshobson como complemento do ECC. Forks públicos criados e confirmados em conexaworld-cyber; pins e setup reproduzível em [docs/AGENT_TOOLING.md](docs/AGENT_TOOLING.md). PR de governança baseada na main `892db951b30103a378f20e200a9b2651521391e8`; não altera app, banco, flags ou produção. A instalação local e descoberta real das ferramentas são verificações separadas; não presumir ativação global.
