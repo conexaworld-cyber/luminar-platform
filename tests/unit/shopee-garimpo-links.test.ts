@@ -1,5 +1,5 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
-import { generateGarimpoAffiliateLinks } from "@/app/actions/shopee-garimpo-links";
+import { generateGarimpoAffiliateLinks,generateManualShopeeAffiliateLink } from "@/app/actions/shopee-garimpo-links";
 import { garimpoLinkFeedback,validateGarimpoLinkResult,type GarimpoLinkRequest } from "@/lib/affiliate/shopee-garimpo-link-request";
 const gate=vi.hoisted(()=>vi.fn());
 const session=vi.hoisted(()=>vi.fn());
@@ -89,5 +89,30 @@ describe("Garimpo result and copy contract",()=>{
     expect(garimpoLinkFeedback(batchInput,result)).toBeNull();
     batch.mockResolvedValue(result);
     expect((await generateGarimpoAffiliateLinks(batchInput)).status).toBe("error");
+  });
+});
+
+describe("manual link action",()=>{
+  const input={marketplace:"shopee",url:"https://shopee.com.br/Produto-i.123.456?affiliate=other"};
+  it("uses the personal single path with canonical identity and history",async()=>{
+    single.mockResolvedValue({status:"success",url,history:"saved"});
+    expect(await generateManualShopeeAffiliateLink(input)).toMatchObject({status:"success",successCount:1,history:"saved"});
+    expect(single).toHaveBeenCalledExactlyOnceWith({workspaceId,...products[0]},expect.any(Function),recorder);
+    expect(batch).not.toHaveBeenCalled();
+  });
+  it.each([{...input,workspaceId},{...input,marketplace:"amazon"},{...input,url:"https://s.shopee.com.br/redirect"},null])("rejects untrusted payload %j",async invalid=>{
+    expect((await generateManualShopeeAffiliateLink(invalid)).status).toBe("error");
+    expect(session).not.toHaveBeenCalled();expect(single).not.toHaveBeenCalled();
+  });
+  it("blocks hosted gate before identity lookup",async()=>{
+    gate.mockReturnValue(false);
+    expect((await generateManualShopeeAffiliateLink(input)).status).toBe("error");
+    expect(session).not.toHaveBeenCalled();expect(single).not.toHaveBeenCalled();
+  });
+  it("discard response after session switch",async()=>{
+    session.mockResolvedValueOnce(access).mockResolvedValueOnce({identity:{...identity,sessionId:otherId},client:{}});
+    single.mockResolvedValue({status:"success",url,history:"saved"});
+    expect((await generateManualShopeeAffiliateLink(input)).status).toBe("error");
+    expect(single).toHaveBeenCalledTimes(1);
   });
 });

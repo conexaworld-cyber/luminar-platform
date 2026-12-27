@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { OfficialWalletCard, WalletAvatar, WalletIcon, walletBalanceLabel, walletDisplayBalance } from "./official-wallet-card";
 import { OfficialProducts } from "./official-products";
+import { OfficialManualLinkDialog } from "./official-manual-link-dialog";
 import { signOutAccount } from "@/app/actions/auth-session";
 import { useWorkspaceShellAccount } from "@/components/workspace-session-provider";
 import { painelSymbolsMarkup } from "./painelSymbols-markup";
@@ -27,7 +28,7 @@ export function OfficialDashboard({ released, initialTab, linksEnabled }: { rele
   const openerRef = useRef<HTMLButtonElement>(null);
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletNote, setWalletNote] = useState("");
-  const [headerNote, setHeaderNote] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
   useEffect(() => {
     if (!walletOpen) return;
     function outside(event: PointerEvent) {
@@ -54,7 +55,7 @@ export function OfficialDashboard({ released, initialTab, linksEnabled }: { rele
   const [tab, setTab] = useState<Tab>(initialTab);
   const items = groups.flatMap(group => [...group.items]);
   const title = items.find(item => item[0] === tab)?.[1] ?? "Início";
-  const navigate = (id: Tab) => { setTab(id); setHeaderNote(""); window.scrollTo({ top: 0, behavior: "auto" }); };
+  const navigate = (id: Tab) => { setTab(id); window.scrollTo({ top: 0, behavior: "auto" }); };
   const navLink = (item: typeof items[number], mobile = false) => <a key={item[0]} href={"#" + item[0]} aria-current={tab === item[0] ? "page" : undefined} onClick={event => { event.preventDefault(); navigate(item[0]); }}>{icon(item[2])}<span>{mobile ? item[1].replace("Minha carteira", "Carteira").replace("Meus canais", "Canais") : item[1]}</span></a>;
   return <div className="official-painel">
     <style>{officialTopbarCss}</style>
@@ -74,10 +75,10 @@ export function OfficialDashboard({ released, initialTab, linksEnabled }: { rele
             siteLink={<Link href="/"><WalletIcon name="external" />Ver site</Link>}
             signOut={account && <form action={signOutAccount}><button type="submit"><WalletIcon name="exit" />Sair</button></form>} />
         </div>
-        <button className="btn btn-or btn-sm topbar-action" id="open-link" type="button" aria-label="Gerar link" onClick={() => setHeaderNote("A geração de links individuais ainda não está liberada. Nenhum link foi criado.")}>{icon("link")}<span>Gerar link</span></button>
+        <button className="btn btn-or btn-sm topbar-action" id="open-link" type="button" aria-label="Gerar link" aria-haspopup="dialog" aria-controls="manual-link-dialog" aria-expanded={manualOpen} onClick={() => setManualOpen(true)}>{icon("link")}<span>Gerar link</span></button>
       </div></header>
       {mode(true)}
-      {headerNote && <p className="sub" role="status">{headerNote}</p>}
+      <OfficialManualLinkDialog open={manualOpen} enabled={linksEnabled && released && !!account} onClose={()=>setManualOpen(false)} />
       <main className="page">
         {tab === "inicio" ? <>
           <section className="hero"><div><h1>Boas-vindas à <em>Luminar</em></h1><p>Gestão e criação de conteúdo para quem vende e divulga.</p><div className="acts"><button className="btn btn-or" type="button" disabled>Criar canal {icon("arrow")}</button><button className="btn btn-ln" type="button" onClick={() => navigate("produtos")}>Ver produtos</button></div></div>

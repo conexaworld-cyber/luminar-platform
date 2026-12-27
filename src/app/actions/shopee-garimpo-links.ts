@@ -5,6 +5,7 @@ import { resolveShopeeEnrollmentAccess } from "@/lib/affiliate/shopee-enrollment
 import { createPersonalShopeeBatchLinks,createPersonalShopeeLink } from "@/lib/affiliate/shopee-personal-link";
 import { recordShopeeLinkHistory } from "@/lib/affiliate/shopee-link-history";
 import { garimpoLinkRequestSchema,validateGarimpoLinkResult } from "@/lib/affiliate/shopee-garimpo-link-request";
+import { manualShopeeLinkInputSchema,manualShopeeInvalidUrlMessage,parseManualShopeeProductUrl } from "@/lib/affiliate/shopee-manual-link";
 import type { ShopeeBatchLinkResult } from "@/lib/affiliate/shopee-link-contract";
 
 const blocked={status:"error",message:"A geração de links de afiliado ainda não está liberada neste ambiente."} as const;
@@ -44,4 +45,15 @@ export async function generateGarimpoAffiliateLinks(input:unknown):Promise<Shope
     if (!await authorize()) return uncertain;
     return validateGarimpoLinkResult(request,result)??uncertain;
   } catch {return uncertain;}
+}
+
+
+// Manual entry shares exactly the same personal generation, quota, history and
+// reauthorization as a single Garimpo card. No arbitrary URL reaches the provider.
+export async function generateManualShopeeAffiliateLink(input:unknown):Promise<ShopeeBatchLinkResult> {
+  if (!enabled()) return blocked;
+  const parsed=manualShopeeLinkInputSchema.safeParse(input);
+  const product=parsed.success ? parseManualShopeeProductUrl(parsed.data.url) : null;
+  if (!product) return {status:"error",message:manualShopeeInvalidUrlMessage};
+  return generateGarimpoAffiliateLinks({mode:"single",products:[product]});
 }
