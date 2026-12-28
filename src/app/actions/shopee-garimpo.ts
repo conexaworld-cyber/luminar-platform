@@ -22,7 +22,7 @@ import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
 
 import { favoriteChangeSchema, favoriteRowsSchema, type FavoritesListResult, type FavoriteChangeResult } from "@/lib/affiliate/favorites-contract";
 
-import { createPersonalShopeeLink } from "@/lib/affiliate/shopee-personal-link";
+import { generateLegacyPersonalShopeeLink } from "@/app/actions/shopee-garimpo-links";
 import { shopeeLinkInputSchema, shopeeProductIdentitySchema, canonicalShopeeProductUrl, type ShopeeLinkResult } from "@/lib/affiliate/shopee-link-contract";
 
 const searchSchema = z.object({
@@ -74,10 +74,9 @@ async function authorizeAffiliateWorkspace(ownerPilot = false, publicCatalog = f
     return { status: "error", message: "A área Afiliado ainda não está habilitada para operações autenticadas." };
   }
 
-  const client = await createSupabaseServerClient();
-  if (!client) return { status: "error", message: "O serviço de autenticação está indisponível." };
-
   try {
+    const client = await createSupabaseServerClient();
+    if (!client) return { status: "error", message: "O serviço de autenticação está indisponível." };
     const { data: authData, error: authError } = await client.auth.getUser();
     const user = authData.user;
     if (authError || !user || !user.email_confirmed_at || user.is_anonymous === true) {
@@ -189,21 +188,40 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   }
   const access = await authorizeAffiliateWorkspace(ownerPilot, publicCatalog);
   if (access.status !== "ready") return access;
+  const original = access;
+
+  // Bind every retry and successful response to the original authorized
+  // account and catalog scope. A revocation while waiting on I/O must not
+  // expose a cached result or dispatch another provider request.
+  const changed = {status:"error",message:"A autorização da busca mudou. Atualize sua sessão."} as const;
+  async function currentSearchAccess() {
+    try {
+      const pilot = await canUseHostedShopeeOwnerPilot();
+      if (pilot !== ownerPilot || (!pilot && (process.env.LUMINAR_SHOPEE_OWNER_PILOT === "true" ||
+          process.env.LUMINAR_AFFILIATE_SEARCH_RELEASED !== "true" ||
+          (process.env.LUMINAR_AFFILIATE_PUBLIC_CATALOG_RELEASED === "true") !== publicCatalog))) return null;
+      const current = await authorizeAffiliateWorkspace(ownerPilot,publicCatalog);
+      return current.status === "ready" && current.userId === original.userId &&
+        current.workspaceId === original.workspaceId ? current : null;
+    } catch {return null;}
+  }
 
   // Each explicitly attempted page-size request gets its own quota. There is
   // no credit/wallet access and no unbounded fan-out to fill a failed page.
-  async function consumeSearchQuota(): Promise<string | null> {
-    if (access.status !== "ready") return "Acesso indisponível.";
-    const { data: rateAllowed, error: rateLimitError } = await access.client.rpc(
-      "consume_hub_action_rate_limit",
-      {
-        p_workspace_id: access.workspaceId, p_hub_key: "affiliate",
-        p_action_key: publicCatalog ? "affiliate.shopee.garimpo.public_search" : "affiliate.shopee.garimpo.search", p_request_id: randomUUID()
-      }
-    );
-    return rateLimitError
-      ? "A busca ainda não está liberada para este workspace. Os controles de uso precisam estar configurados."
-      : rateAllowed !== true ? "Limite de buscas atingido. Aguarde antes de tentar novamente." : null;
+  async function consumeSearchQuota(recheck = false): Promise<string | null> {
+    const current = recheck ? await currentSearchAccess() : access;
+    if (!current || current.status !== "ready") return changed.message;
+    const unavailable = "A busca ainda não está liberada para este workspace. Os controles de uso precisam estar configurados.";
+    try {
+      const { data: rateAllowed, error: rateLimitError } = await current.client.rpc(
+        "consume_hub_action_rate_limit",
+        {
+          p_workspace_id: current.workspaceId, p_hub_key: "affiliate",
+          p_action_key: publicCatalog ? "affiliate.shopee.garimpo.public_search" : "affiliate.shopee.garimpo.search", p_request_id: randomUUID()
+        }
+      );
+      return rateLimitError ? unavailable : rateAllowed !== true ? "Limite de buscas atingido. Aguarde antes de tentar novamente." : null;
+    } catch {return unavailable;}
   }
 
   const quotaError = await consumeSearchQuota();
@@ -240,23 +258,32 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   // Cache only the official page, before joining. At most one product and one
   // campaign lookup, each separately quota-checked; never discard a valid page.
   type SuccessfulPage = Extract<ShopeeGarimpoSearchResult,{status:"success"}>;
+  function maySupplement(primary:SuccessfulPage) {
+    return ownerPilot && page===1 && isShopeeSecondaryConfigured() &&
+      primary.products.length < (primary.pageSize ?? pageSize);
+  }
   async function supplement(primary: SuccessfulPage): Promise<SuccessfulPage> {
-    if (!ownerPilot || page !== 1 || !isShopeeSecondaryConfigured() ||
-        primary.products.length >= (primary.pageSize ?? pageSize)) return primary;
+    if (!maySupplement(primary)) return primary;
     try {
-      if (await consumeSearchQuota()) return primary;
+      if (await consumeSearchQuota(true)) return primary;
       let offers = await fetchSecondaryShopeeOffers(keyword,primary.pageSize ?? pageSize);
-      if (offers?.length === 0 && isLomadeeCampaignConfigured() && !(await consumeSearchQuota())) {
+      if (offers?.length === 0 && isLomadeeCampaignConfigured() && !(await consumeSearchQuota(true))) {
         offers = await fetchSecondaryShopeeCampaignOffers(keyword);
       }
       if (!offers?.length) return primary;
       return {...primary,products:mergeShopeeCatalog(primary.products,formatNormalizedProducts(offers),primary.pageSize ?? pageSize)};
     } catch { return primary; }
   }
+  async function finish(primary: SuccessfulPage): Promise<ShopeeGarimpoSearchResult> {
+    if (!await currentSearchAccess()) return changed;
+    if (!maySupplement(primary)) return primary;
+    const result = await supplement(primary);
+    return await currentSearchAccess() ? result : changed;
+  }
   const initialKey = cacheKey(pageSize, searchSort, fresh);
   const initialDurableKey = durableKey(pageSize, searchSort, fresh);
   const cached = getGarimpoPage(initialKey);
-  if (cached && matchesRequestedPage(cached)) return supplement({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? access.workspaceId : undefined });
+  if (cached && matchesRequestedPage(cached)) return finish({ ...cached, products:cached.products.filter(p=>keyword === null || isRelevantShopeeOffer(keyword,p.productName,p.normalizedOffer.shop.name ?? "")), cacheStatus:"saved", linkWorkspaceId: !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? access.workspaceId : undefined });
 
   const stored = durableScope ? await readPersistentGarimpoPage(initialDurableKey, durableScope) : null;
   const saved = stored && matchesRequestedPage(stored) ? stored : null;
@@ -265,8 +292,9 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       pageSize:value.pageSize, searchSort:value.searchSort, hasNextPage:value.hasNextPage,
       cacheStatus:stale ? "stale" : "saved", ...(access.status === "ready" && !publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled()) ? {linkWorkspaceId:access.workspaceId} : {})};
   }
-  if (saved && Date.now() - Date.parse(saved.observedAt) < GARIMPO_FRESH_MS) return supplement(savedResult(saved,false));
+  if (saved && Date.now() - Date.parse(saved.observedAt) < GARIMPO_FRESH_MS) return finish(savedResult(saved,false));
 
+  if (!await currentSearchAccess()) return changed;
   const query = () => keyword === null
     ? listFeaturedShopeeAffiliateProducts({page,limit:pageSize}, false)
     : searchShopeeAffiliateProducts({keyword,page,limit:pageSize,...(searchSort === 2 ? {sortType: 2} : {})}, false);
@@ -287,7 +315,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       if (!recoverableInternal && !recoverableTransport) throw error;
       // If the exact page was already saved, prefer it to repeated calls.
       if (saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000) throw error;
-      const retryQuotaError = await consumeSearchQuota();
+      const retryQuotaError = await consumeSearchQuota(true);
       if (retryQuotaError) return {status:"error",message:retryQuotaError};
       if (recoverableTransport || !fresh) {
         // One same-page retry, including page 2+. A refusal on the retry is
@@ -299,7 +327,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
           response = await query();
         } catch (alternateError) {
           if (!isInternalError(alternateError) || !(alternateError instanceof ShopeeAffiliateApiError) || alternateError.retryAfterPresent) throw alternateError;
-          const smallerQuotaError = await consumeSearchQuota();
+          const smallerQuotaError = await consumeSearchQuota(true);
           if (smallerQuotaError) return {status:"error",message:smallerQuotaError};
           pageSize = 10;
           response = await query();
@@ -318,12 +346,12 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       if (String(error.code) === "10030" || error.code === 429 || error.retryAfterPresent) return {status:"error",message:"A Shopee limitou as consultas. Aguarde antes de tentar novamente."};
       const transient = !error.retryAfterPresent && (isInternalError(error) || error.stage === "timeout" || error.stage === "network" ||
         (error.stage === "http" && [502,503,504].includes(Number(error.code))));
-      if (transient && saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000) return supplement(savedResult(saved,true));
+      if (transient && saved && Date.now() - Date.parse(saved.observedAt) < 24 * 60 * 60_000) return finish(savedResult(saved,true));
       // No fallback after authorization, throttling or malformed requests.
       // A partner-only first page is terminal rather than inventing pagination.
       if (transient && ownerPilot && page === 1 && isShopeeSecondaryConfigured()) {
-        const fallback = await supplement({status:"success",products:[],page:1,pageSize,hasNextPage:false});
-        if (fallback.products.length) return fallback;
+        const fallback = await finish({status:"success",products:[],page:1,pageSize,hasNextPage:false});
+        if (fallback.status==="error" || fallback.products.length) return fallback;
       }
       if (isInternalError(error)) return {status:"error",message:"A Shopee não conseguiu carregar esta consulta. Tente novamente em instantes.",...(pageSize === 50 && page > 1 ? { retrySmallerPage: true as const } : {})};
     }
@@ -346,6 +374,7 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
   });
   const result = formatResults({...response,productOfferV2:{...response.productOfferV2,nodes}});
   if (result.status === "success") {
+    if (!await currentSearchAccess()) return changed;
     result.pageSize = pageSize;
     if (keyword !== null) result.searchSort = searchSort;
     if (ownerPilot || publicCatalog) result.hasNextPage = result.hasNextPage && result.page < 50;
@@ -361,7 +390,9 @@ export async function searchShopeeGarimpo(input: unknown): Promise<ShopeeGarimpo
       }
     }
     if (!publicCatalog && (ownerPilot || isAffiliateLinksLocalEnabled())) result.linkWorkspaceId = access.workspaceId;
-    return supplement(result);
+    // Without an asynchronous durable write or secondary lookup the last
+    // authorization above is still current; avoid another round trip.
+    return (!durableScope || !result.products.length) && !maySupplement(result) ? result : finish(result);
   }
   return result;
 }
@@ -580,8 +611,5 @@ async function generateOwnerPilotLink(input: unknown): Promise<ShopeeLinkResult>
 export async function generateShopeeProductLink(input: unknown): Promise<ShopeeLinkResult> {
   if (await canUseHostedShopeeOwnerPilot()) return generateOwnerPilotLink(input);
   if (!isAffiliateLinksLocalEnabled()) return {status:"error",message:"Links individuais ainda não estão liberados neste ambiente."};
-  return createPersonalShopeeLink(input, async () => {
-    const access = await authorizeAffiliateWorkspace();
-    return access.status === "ready" ? access : null;
-  });
+  return generateLegacyPersonalShopeeLink(input);
 }

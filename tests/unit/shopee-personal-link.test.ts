@@ -1,9 +1,16 @@
-import { createHash } from "node:crypto";
+import { createHash,randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { generateGarimpoAffiliateLinks,generateManualShopeeAffiliateLink,generateLegacyPersonalShopeeLink } from "@/app/actions/shopee-garimpo-links";
+import { listShopeeLinkHistoryForSession } from "@/lib/affiliate/shopee-link-history";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPersonalShopeeLink, createPersonalShopeeBatchLinks, SHOPEE_BATCH_LINK_ACTION } from "@/lib/affiliate/shopee-personal-link";
 
 const vault = vi.hoisted(()=>vi.fn());
 const batchGate = vi.hoisted(()=>vi.fn());
+const resolveSession = vi.hoisted(()=>vi.fn());
+const admin = vi.hoisted(()=>vi.fn());
+vi.mock("@/lib/affiliate/shopee-enrollment-session",()=>({resolveShopeeEnrollmentAccess:resolveSession}));
+vi.mock("@/lib/supabase/admin",()=>({createSupabaseAdminClient:admin}));
 vi.mock("@/lib/supabase/config",async original=>({...await original<typeof import("@/lib/supabase/config")>(),isAffiliateLinksLocalEnabled:batchGate}));
 vi.mock("@/lib/integrations/credential-vault",()=>({readMarketplaceCredential:vault}));
 
@@ -270,5 +277,71 @@ describe("individual account batch links",()=>{
     expect(record).toHaveBeenCalledWith(expect.objectContaining({sessionId,connectionId}),[{shopId:"777",itemId:"501",url:"https://s.shopee.com.br/fixture-single"}]);
     expect((await createPersonalShopeeLink(input,fixture().authorize,record)).status).toBe("error");
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("integrated disposable link actions and history",()=>{
+  it("isolates two concurrently authenticated accounts across signing, independent quota and history",async()=>{
+    batchGate.mockReturnValue(true);
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED","true");
+    vi.stubEnv("SHOPEE_AFFILIATE_APP_ID","shared-discovery");
+    const wsB=randomUUID(),connB=randomUUID(),sessionA=randomUUID(),sessionB=randomUUID();
+    const a=fixture(),b=fixture({workspace:wsB,user:otherId,connection:connB,ref:"affiliate-b"});
+    const credB={...credential,ownerUserId:otherId,externalAccountRef:"affiliate-b",appId:"individual-b",secret:"synthetic-secret-b"};
+    const ctxA={identity:{workspaceId,userId:actor,sessionId:sessionA},client:a.access.client};
+    const ctxB={identity:{workspaceId:wsB,userId:otherId,sessionId:sessionB},client:b.access.client};
+    const context=new AsyncLocalStorage<typeof ctxA>();
+    resolveSession.mockImplementation(async()=>context.getStore()??null);
+    vault.mockImplementation(async ({workspaceId:ws,connectionId:id})=>{
+      if(ws===workspaceId && id===connectionId) return credential;
+      if(ws===wsB && id===connB) return credB;
+      throw new Error("foreign credential");
+    });
+    const fetcher=vi.fn(async (_url:unknown,init:RequestInit)=>{
+      const body=String(init.body);
+      const auth=(init.headers as Record<string,string>).Authorization;
+      const chosen=context.getStore()?.identity.userId===actor ? credential : credB;
+      const timestamp=auth.match(/Timestamp=(\d+)/)?.[1];
+      expect(auth).toBe("SHA256 Credential="+chosen.appId+", Timestamp="+timestamp+", Signature="+createHash("sha256").update(chosen.appId+timestamp+body+chosen.secret).digest("hex"));
+      expect(body).toContain("https://shopee.com.br/product/777/501");
+      return new Response(JSON.stringify({data:{generateShortLink:{shortLink:"https://s.shopee.com.br/"+chosen.appId}}}));
+    });
+    vi.stubGlobal("fetch",fetcher);
+    // Model only the database boundary. The actual SQL/RLS isolation is
+    // separately exercised by the rollback-only pgTAP suite in CI.
+    type Row={id:string;shop_id:string;item_id:string;short_link:string;created_at:string};
+    const rows=new Map<string,Row[]>();
+    const rpc=vi.fn(async (name:string,args:Record<string,unknown>)=>{
+      const current=context.getStore()!.identity;
+      expect(args).toMatchObject({p_workspace:current.workspaceId,p_actor:current.userId,p_session:current.sessionId});
+      if(name==="record_shopee_link_history"){
+        expect(args.p_connection).toBe(current.userId===actor?connectionId:connB);
+        const items=args.p_items as {shopId:string;itemId:string;url:string}[];
+        rows.set(current.workspaceId,items.map(item=>({id:randomUUID(),shop_id:item.shopId,item_id:item.itemId,short_link:item.url,created_at:new Date().toISOString()})));
+        return {data:items.length,error:null};
+      }
+      if(name==="list_shopee_link_history") return {data:rows.get(current.workspaceId)??[],error:null};
+      throw new Error("unexpected RPC");
+    });
+    admin.mockReturnValue({rpc});
+    const [linkA,linkB]=await Promise.all([
+      context.run(ctxA,()=>generateGarimpoAffiliateLinks({mode:"single",products:[{shopId:"777",itemId:"501"}]})),
+      context.run(ctxB,()=>generateManualShopeeAffiliateLink({marketplace:"shopee",url:"https://shopee.com.br/product/777/501?affiliate=external"}))
+    ]);
+    expect(linkA).toMatchObject({status:"success",history:"saved",items:[{url:"https://s.shopee.com.br/individual-a"}]});
+    expect(linkB).toMatchObject({status:"success",history:"saved",items:[{url:"https://s.shopee.com.br/individual-b"}]});
+    const [historyA,historyB]=await Promise.all([context.run(ctxA,()=>listShopeeLinkHistoryForSession()),context.run(ctxB,()=>listShopeeLinkHistoryForSession())]);
+    expect(historyA).toMatchObject({status:"success",items:[{url:"https://s.shopee.com.br/individual-a"}]});
+    expect(historyB).toMatchObject({status:"success",items:[{url:"https://s.shopee.com.br/individual-b"}]});
+    expect(JSON.stringify(historyA)).not.toContain("individual-b");
+    expect(JSON.stringify(historyB)).not.toContain("individual-a");
+    expect((await context.run(ctxB,()=>generateLegacyPersonalShopeeLink(input))).status).toBe("error");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for(const [f,ws] of [[a,workspaceId],[b,wsB]] as const){
+      expect(f.rpc.mock.calls.filter(([name])=>name==="consume_hub_action_rate_limit")).toEqual([
+        ["consume_hub_action_rate_limit",expect.objectContaining({p_workspace_id:ws,p_action_key:"affiliate.shopee.link.generate"})]
+      ]);
+    }
+    expect(rpc.mock.calls.map(([name])=>name).sort()).toEqual(["list_shopee_link_history","list_shopee_link_history","record_shopee_link_history","record_shopee_link_history"]);
   });
 });

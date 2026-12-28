@@ -529,6 +529,77 @@ describe("Shopee Garimpo release gate and authorization", () => {
       expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledTimes(3);
       expect(pages.size).toBe(6);
     });
+    it("discards a late provider result after account switch without caching it",async()=>{
+      const pages=persistentPublic();
+      const provider=mocks.searchShopeeAffiliateProducts.getMockImplementation()!;
+      mocks.searchShopeeAffiliateProducts.mockImplementationOnce(async(...args:unknown[])=>{
+        const response=await provider(...args);
+        prepareAuthorizedWorkspace("owner",{inactive:true,userId:"user-2",workspaceId:"workspace-2"});
+        return response;
+      });
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error",message:expect.stringContaining("autorização")});
+      expect(pages.size).toBe(0);
+      expect(mocks.adminRpc.mock.calls.filter(([name])=>name==="luminar_put_garimpo_cache")).toHaveLength(0);
+      // A new explicitly authorized request by account B is independent.
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"success"});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(2);
+    });
+    it("does not disclose a durable cache hit after account switch during read",async()=>{
+      const pages=persistentPublic();
+      expect((await searchShopeeGarimpo({keyword:"teclado"})).status).toBe("success");
+      clearGarimpoPages();
+      mocks.adminRpc.mockImplementationOnce(async(_name:string,args:{p_key:string})=>{
+        const data=pages.get(args.p_key);
+        prepareAuthorizedWorkspace("owner",{inactive:true,userId:"user-2",workspaceId:"workspace-2"});
+        return {data,error:null};
+      });
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error",message:expect.stringContaining("autorização")});
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+    });
+    it("fails closed when authentication infrastructure throws",async()=>{
+      persistentPublic();
+      mocks.createSupabaseServerClient.mockRejectedValueOnce(new Error("private diagnostics"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error",message:expect.not.stringContaining("private diagnostics")});
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it("fails closed when the quota service throws before cache or provider access",async()=>{
+      persistentPublic();
+      mocks.rpc.mockRejectedValueOnce(new Error("private diagnostics"));
+      expect(await searchShopeeGarimpo({keyword:"teclado"})).toMatchObject({status:"error",message:expect.not.stringContaining("private diagnostics")});
+      expect(mocks.adminRpc).not.toHaveBeenCalled();
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it("does not dispatch a provider request after a cache miss with revoked consent",async()=>{
+      persistentPublic();
+      mocks.adminRpc.mockImplementationOnce(async()=>{
+        mocks.getCurrentLegalDocuments.mockResolvedValue(null);
+        return {data:null,error:null};
+      });
+      expect((await searchShopeeGarimpo({keyword:"teclado"})).status).toBe("error");
+      expect(mocks.searchShopeeAffiliateProducts).not.toHaveBeenCalled();
+    });
+    it("does not reattempt a transient provider failure after revocation",async()=>{
+      persistentPublic();
+      mocks.searchShopeeAffiliateProducts.mockImplementationOnce(async()=>{
+        mocks.getCurrentLegalDocuments.mockResolvedValue(null);
+        throw new ShopeeAffiliateApiError("private",10000,"graphql");
+      });
+      expect((await searchShopeeGarimpo({keyword:"teclado"})).status).toBe("error");
+      expect(mocks.searchShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+      expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    });
+    it("does not return a cached page when release scope closes during read",async()=>{
+      const pages=persistentPublic();
+      expect((await searchShopeeGarimpo({featured:true})).status).toBe("success");
+      clearGarimpoPages();
+      mocks.adminRpc.mockImplementationOnce(async(_name:string,args:{p_key:string})=>{
+        vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED","false");
+        return {data:pages.get(args.p_key),error:null};
+      });
+      expect((await searchShopeeGarimpo({featured:true})).status).toBe("error");
+      expect(mocks.listFeaturedShopeeAffiliateProducts).toHaveBeenCalledTimes(1);
+    });
     it("continues official search if the cache RPC fails",async()=>{
       persistentPublic();
       mocks.adminRpc.mockRejectedValue(new Error("cache offline"));

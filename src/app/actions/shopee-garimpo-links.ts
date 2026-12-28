@@ -6,7 +6,7 @@ import { createPersonalShopeeBatchLinks,createPersonalShopeeLink } from "@/lib/a
 import { recordShopeeLinkHistory } from "@/lib/affiliate/shopee-link-history";
 import { garimpoLinkRequestSchema,validateGarimpoLinkResult } from "@/lib/affiliate/shopee-garimpo-link-request";
 import { manualShopeeLinkInputSchema,manualShopeeInvalidUrlMessage,parseManualShopeeProductUrl } from "@/lib/affiliate/shopee-manual-link";
-import type { ShopeeBatchLinkResult } from "@/lib/affiliate/shopee-link-contract";
+import { shopeeLinkInputSchema, type ShopeeBatchLinkResult, type ShopeeLinkResult } from "@/lib/affiliate/shopee-link-contract";
 
 const blocked={status:"error",message:"A geração de links de afiliado ainda não está liberada neste ambiente."} as const;
 const uncertain={status:"error",message:"Não foi possível confirmar o resultado da geração. Verifique a conexão antes de tentar novamente."} as const;
@@ -17,7 +17,7 @@ function enabled() {
 
 /** Local disposable only. Workspace, user and session come from verified Auth,
  * not from submitted card data; no pilot or shared-credential fallback. */
-export async function generateGarimpoAffiliateLinks(input:unknown):Promise<ShopeeBatchLinkResult> {
+async function generatePersonalLinks(input:unknown,expectedWorkspaceId?:string):Promise<ShopeeBatchLinkResult> {
   if (!enabled()) return blocked;
   const parsed=garimpoLinkRequestSchema.safeParse(input);
   if (!parsed.success) return {status:"error",message:"Selecione de 1 a 50 produtos válidos e distintos."};
@@ -25,6 +25,7 @@ export async function generateGarimpoAffiliateLinks(input:unknown):Promise<Shope
     const initial=await resolveShopeeEnrollmentAccess();
     if (!initial || !enabled()) return denied;
     const {workspaceId,userId,sessionId}=initial.identity;
+    if (expectedWorkspaceId!==undefined && workspaceId!==expectedWorkspaceId) return denied;
     const authorize=async()=>{
       if (!enabled()) return null;
       const access=await resolveShopeeEnrollmentAccess();
@@ -47,6 +48,23 @@ export async function generateGarimpoAffiliateLinks(input:unknown):Promise<Shope
   } catch {return uncertain;}
 }
 
+
+export async function generateGarimpoAffiliateLinks(input:unknown):Promise<ShopeeBatchLinkResult> {
+  return generatePersonalLinks(input);
+}
+
+// Legacy card payload retains its workspace selector as a mismatch check only.
+// It cannot choose the signing account or bypass the verified-session pipeline.
+export async function generateLegacyPersonalShopeeLink(input:unknown):Promise<ShopeeLinkResult> {
+  if (!enabled()) return blocked;
+  const parsed=shopeeLinkInputSchema.safeParse(input);
+  if (!parsed.success) return {status:"error",message:"Identidade de produto inválida."};
+  const {workspaceId,shopId,itemId}=parsed.data;
+  const result=await generatePersonalLinks({mode:"single",products:[{shopId,itemId}]},workspaceId);
+  if (result.status==="error") return result;
+  const item=result.items[0];
+  return item?.status==="success" ? {status:"success",url:item.url,history:result.history} : uncertain;
+}
 
 // Manual entry shares exactly the same personal generation, quota, history and
 // reauthorization as a single Garimpo card. No arbitrary URL reaches the provider.

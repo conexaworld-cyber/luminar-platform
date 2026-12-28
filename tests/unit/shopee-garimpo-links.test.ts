@@ -1,5 +1,6 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { generateGarimpoAffiliateLinks,generateManualShopeeAffiliateLink } from "@/app/actions/shopee-garimpo-links";
+import { generateShopeeProductLink } from "@/app/actions/shopee-garimpo";
 import { garimpoLinkFeedback,validateGarimpoLinkResult,type GarimpoLinkRequest } from "@/lib/affiliate/shopee-garimpo-link-request";
 const gate=vi.hoisted(()=>vi.fn());
 const session=vi.hoisted(()=>vi.fn());
@@ -113,6 +114,45 @@ describe("manual link action",()=>{
     session.mockResolvedValueOnce(access).mockResolvedValueOnce({identity:{...identity,sessionId:otherId},client:{}});
     single.mockResolvedValue({status:"success",url,history:"saved"});
     expect((await generateManualShopeeAffiliateLink(input)).status).toBe("error");
+    expect(single).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("legacy card action uses the same protected pipeline",()=>{
+  const input={workspaceId,...products[0]};
+  beforeEach(()=>vi.stubEnv("LUMINAR_SHOPEE_OWNER_PILOT","false"));
+  it("passes verified session and same history recorder to the personal generator",async()=>{
+    single.mockImplementation(async(_input,authorize,record)=>{
+      expect(await authorize()).toEqual({...identity,client:access.client});
+      expect(record).toBe(recorder);
+      return {status:"success",url,history:"saved"};
+    });
+    expect(await generateShopeeProductLink(input)).toEqual({status:"success",url,history:"saved"});
+    expect(single).toHaveBeenCalledExactlyOnceWith(input,expect.any(Function),recorder);
+  });
+  it("rejects a foreign or stale workspace selector before generation",async()=>{
+    expect((await generateShopeeProductLink({...input,workspaceId:otherId})).status).toBe("error");
+    expect(single).not.toHaveBeenCalled();
+  });
+  it("denies absent verified session",async()=>{
+    session.mockResolvedValue(null);
+    expect((await generateShopeeProductLink(input)).status).toBe("error");
+    expect(single).not.toHaveBeenCalled();
+  });
+  it("denies legacy entry while catalog release is closed",async()=>{
+    vi.stubEnv("LUMINAR_AFFILIATE_SEARCH_RELEASED","false");
+    expect((await generateShopeeProductLink(input)).status).toBe("error");
+    expect(session).not.toHaveBeenCalled();expect(single).not.toHaveBeenCalled();
+  });
+  it("discards late link after account changes",async()=>{
+    session.mockResolvedValueOnce(access).mockResolvedValueOnce({identity:{...identity,userId:otherId},client:{}});
+    single.mockResolvedValue({status:"success",url,history:"saved"});
+    expect((await generateShopeeProductLink(input)).status).toBe("error");
+    expect(single).toHaveBeenCalledTimes(1);
+  });
+  it("does not return an unsafe provider link",async()=>{
+    single.mockResolvedValue({status:"success",url:"https://evil.invalid/redirect",history:"unavailable"});
+    expect((await generateShopeeProductLink(input)).status).toBe("error");
     expect(single).toHaveBeenCalledTimes(1);
   });
 });
