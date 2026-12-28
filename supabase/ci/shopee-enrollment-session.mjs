@@ -87,7 +87,17 @@ async function run(){
   globalThis.fetch=async(input,init)=>{
     const url=new URL(input instanceof Request?input.url:String(input));
     if(url.origin===base){
-      return nativeFetch(input,{...init,redirect:"error",signal:init?.signal??AbortSignal.timeout(15000)});
+      const response=await nativeFetch(input,{...init,redirect:"error",signal:init?.signal??AbortSignal.timeout(15000)});
+      // Restricted diagnostic on disposable persistence failures. Never log
+      // request bodies, tokens, URLs, returned data or provider messages.
+      if(!response.ok && ["/rest/v1/rpc/enroll_verified_shopee_affiliate","/rest/v1/rpc/record_shopee_link_history"].includes(url.pathname)){
+        try{
+          const error=await response.clone().json();
+          const code=typeof error.code==="string"&&/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(error.code)?error.code:"unknown";
+          console.warn("Disposable Shopee persistence", {rpc:url.pathname.split("/").at(-1),status:response.status,code});
+        }catch{console.warn("Disposable Shopee persistence response unavailable");}
+      }
+      return response;
     }
     if(url.href!=="https://open-api.affiliate.shopee.com.br/graphql"){
       unexpectedNetwork++;throw new Error("Non-local request blocked");
@@ -123,6 +133,13 @@ async function run(){
       await pause(250);
     }
     assert.ok(ready,"PostgREST schema not ready");
+    // Exercise the exact RPC argument names via PostgREST. An arbitrary
+    // nonexistent actor must reach authorization and be denied, not 404.
+    const probe=await request("/rest/v1/rpc/enroll_verified_shopee_affiliate",secretKey,{
+      p_workspace_id:randomUUID(),p_actor_id:randomUUID(),p_session_id:randomUUID(),
+      p_affiliate_id:"ci-probe",p_app_id:"ci-probe",p_secret:"synthetic-probe-only",p_provider_verified_at:new Date(Date.now()-1000).toISOString()
+    });
+    assert.ok(!probe.ok&&probe.data.code==="42501","named enrollment RPC must resolve and deny nonexistent actor");
     async function account(label){
       const login={email:"shopee-ci-"+randomUUID()+"@example.com",password:randomUUID()+"Aa1!"};
       const user=await request("/auth/v1/admin/users",secretKey,{...login,email_confirm:true});

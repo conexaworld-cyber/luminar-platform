@@ -8,6 +8,11 @@ select extensions.ok(not has_schema_privilege('authenticated','luminar_shopee_in
 select extensions.ok(has_function_privilege('service_role','public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)','EXECUTE')
  and not has_function_privilege('authenticated','public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)','EXECUTE')
  and not has_function_privilege('anon','public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)','EXECUTE'),'only trusted role can enroll');
+select extensions.is(
+  (select proargnames from pg_catalog.pg_proc where oid='public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)'::regprocedure),
+  array['p_workspace_id','p_actor_id','p_session_id','p_affiliate_id','p_app_id','p_secret','p_provider_verified_at']::text[],
+  'REST enrollment RPC exposes all seven argument names expected by the server'
+);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,is_sso_user,is_anonymous)
 values ('e1000000-0000-4000-8000-000000000001','authenticated','authenticated','enroll-1@example.invalid','',now(),'{}','{}',now(),now(),false,false),
 ('e1000000-0000-4000-8000-000000000002','authenticated','authenticated','enroll-2@example.invalid','',now(),'{}','{}',now(),now(),false,false),
@@ -55,7 +60,7 @@ select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2
 
 select extensions.throws_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','123','app-a','synthetic-test-only-password',now()+interval '1 second')$$,'22023','Invalid verified enrollment','future proof rejected');
 
-select extensions.lives_ok($$select public.enroll_verified_shopee_affiliate('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','e3000000-0000-4000-8000-000000000001','123','app-a','synthetic-test-only-password',now())$$,'first verified enrollment succeeds');
+select extensions.lives_ok($$select public.enroll_verified_shopee_affiliate(p_workspace_id=>'e2000000-0000-4000-8000-000000000001',p_actor_id=>'e1000000-0000-4000-8000-000000000001',p_session_id=>'e3000000-0000-4000-8000-000000000001',p_affiliate_id=>'123',p_app_id=>'app-a',p_secret=>'synthetic-test-only-password',p_provider_verified_at=>now())$$,'first verified enrollment succeeds');
 reset role;
 select extensions.is((select count(*) from public.marketplace_connections where workspace_id='e2000000-0000-4000-8000-000000000001'),2::bigint,'seller connection preserved alongside affiliate');
 select extensions.is((select count(*) from luminar_shopee_internal.affiliate_bindings where workspace_id='e2000000-0000-4000-8000-000000000001'),1::bigint,'one binding created');

@@ -138,3 +138,7 @@ A action legada `generateShopeeProductLink` mantinha uma via pessoal sem a sess�
 ## Ensaio de homologação Auth/Vault — 28/12/2026
 
 Novo harness CI descartável com código real dos adapters SSR, enrollment, geração, Vault, histórico/gerenciamento; duas contas Auth locais, prova e respostas Shopee sintéticas restritas ao harness, sem fallback a rede externa. Reexecuta o fluxo completo além dos testes unitários simulados e pgTAP. Sem alteração da aplicação, migrations ou release gates. Compile-only verificado; CI integrado pendente. Ver [roteiro de homologação](SHOPEE_REAL_ACCOUNT_VALIDATION.md) para as pendências de contrato externo, retenção de links e testes reais autorizados.
+
+## Correção de contrato REST — 28/12/2026
+
+Database Tests do SHA `f06b8ae` falhou após resolver as duas identidades Auth: persistência negada nos dois cadastros. O wrapper público `enroll_verified_shopee_affiliate` não nomeava os argumentos; o cliente PostgREST usa objeto JSON nomeado. A proposta agora declara os sete nomes exatos enviados pelo coordenador, sem alterar a assinatura de tipos, privilégios ou locks. Fonte: https://docs.postgrest.org/en/stable/references/api/functions.html. Teste rollback-only cobre metadados e chamada nomeada; harness exige que um probe da API real atinja a negação de autorização com actor inexistente. Diagnósticos limitados a código/status sem corpo. CI inteiro pendente; não confundir ajuste com enrollment real na Shopee.
