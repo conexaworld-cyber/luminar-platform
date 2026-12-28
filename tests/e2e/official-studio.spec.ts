@@ -1,0 +1,95 @@
+import { expect, test, type Page } from "@playwright/test";
+import { build } from "esbuild";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const css = readFileSync(resolve(process.cwd(), "src/components/official/painel.css"), "utf8");
+let bundle: string;
+
+test.beforeAll(async () => {
+  const compiled = await build({
+    stdin: { contents: `
+      import React,{useState} from "react";
+      import {createRoot} from "react-dom/client";
+      import {OfficialProducts} from "./src/components/official/official-products";
+      import {OfficialStudio} from "./src/components/official/official-studio";
+      const state=window.__studioFixture={calls:[],copies:[]};
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{state.copies.push(text);}}});
+      function App(){
+        const [name,setName]=useState("");
+        const [studio,setStudio]=useState(window.__startStudio);
+        return <><OfficialProducts released={window.__released} active={!studio} linksEnabled={false} onStudio={name=>{setName(name);setStudio(true);}}/>
+          {studio&&<OfficialStudio released={window.__released} initialProductName={name}/>}</>;
+      }
+      createRoot(document.getElementById("fixture")).render(<App/>);
+    `, resolveDir: process.cwd(), loader: "tsx" },
+    bundle: true, write: false, platform: "browser", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' },
+    plugins: [{ name: "local-fixtures", setup(build) {
+      build.onResolve({ filter: /^@\/app\/actions\/shopee-garimpo(-links)?$|^next\/link$/ }, args => ({ path: args.path, namespace: "fixture" }));
+      build.onLoad({ filter: /.*/, namespace: "fixture" }, args => {
+        if (args.path === "next/link") return { loader: "jsx", resolveDir: process.cwd(), contents: 'import React from "react"; export default function Link(props){return <a {...props}/>;}' };
+        if (args.path.endsWith("-links")) return { loader: "js", contents: 'export async function generateGarimpoAffiliateLinks(){throw new Error("Unexpected link generation");}' };
+        return { loader: "js", contents: `
+          export async function searchShopeeGarimpo(request){
+            window.__studioFixture.calls.push(request);
+            const products=[{normalizedOffer:{marketplaceId:"shopee",shop:{externalId:"123"},product:{externalId:"456",title:"Produto sintético",imageUrl:null},pricing:{min:{value:10},max:{value:10},currencyCode:"BRL"},commission:{rate:{value:10},perSale:{value:1},currencyCode:"BRL"},source:{channel:"official_api"},fetchedAt:"2026-12-27T12:00:00Z"}}];
+            return {status:"success",products,page:1,pageSize:50,hasNextPage:false};
+          }` };
+      });
+    }}],
+  });
+  bundle = compiled.outputFiles[0].text;
+});
+async function mount(page: Page, width: number, studio: boolean, released = true) {
+  await page.setViewportSize({width,height:900});
+  await page.setContent('<style>'+css+'</style><div class="official-painel"><main class="page" id="fixture"></main></div>');
+  await page.evaluate(({studio,released}) => Object.assign(window,{__startStudio:studio,__released:released}),{studio,released});
+  await page.addScriptTag({content:bundle});
+}
+
+for (const width of [1440, 320]) test(`Garimpo to official Studio briefing at ${width}px`, async ({page}, testInfo) => {
+  await mount(page,width,false);
+  await page.getByRole("button",{name:"Selecionar",exact:true}).click();
+  await page.getByRole("button",{name:"Estúdio",exact:true}).click();
+  await expect(page.locator(".picked")).toContainText("Produto sintético");
+  await page.getByRole("button",{name:"10s Mais créditos"}).click();
+  await expect(page.getByText("10 segundos não está disponível.",{exact:false})).toBeVisible();
+  await page.getByRole("button",{name:"Gerar vídeo",exact:true}).click();
+  await expect(page.locator(".copybox")).toContainText("8 segundos");
+  await expect(page.getByText("Briefing organizado.",{exact:false})).toBeVisible();
+  await page.getByRole("button",{name:"Copiar texto",exact:true}).click();
+  const state=await page.evaluate(()=> (window as unknown as {__studioFixture:{calls:unknown[];copies:string[]}}).__studioFixture);
+  expect(state.calls).toHaveLength(1);
+  expect(state.copies[0]).toContain("nenhum arquivo de mídia foi gerado");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath(`official-studio-${width}.png`),fullPage:true});
+  await page.getByRole("button",{name:"Imagem",exact:true}).click();
+  await expect(page.locator(".copybox")).toHaveCount(0);
+  await page.getByRole("button",{name:"Gerar imagem",exact:true}).click();
+  await expect(page.locator(".copybox")).toContainText("Imagem estática");
+});
+
+test("explicit search, no request on typing, select result, and validate free prompt",async({page})=>{
+  await mount(page,1024,true);
+  await page.getByRole("searchbox",{name:"Pesquisar produto"}).fill("produto");
+  expect(await page.evaluate(()=> (window as unknown as {__studioFixture:{calls:unknown[]}}).__studioFixture.calls)).toEqual([]);
+  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("button",{name:"Produto sintético Shopee"}).click();
+  await page.getByRole("button",{name:"Livre Escreva seu prompt"}).click();
+  await page.getByRole("button",{name:"Gerar vídeo",exact:true}).click();
+  await expect(page.getByText("Escreva seu prompt para organizar o roteiro.")).toBeVisible();
+  await page.getByLabel("Seu prompt").fill("Mostrar detalhes.");
+  await page.getByRole("button",{name:"Gerar vídeo",exact:true}).click();
+  await expect(page.locator(".copybox")).toContainText("Mostrar detalhes.");
+});
+
+test("closed catalog stays closed without a synthetic offer or generation",async({page})=>{
+  await mount(page,390,true,false);
+  await page.getByRole("searchbox").fill("produto");
+  await page.getByRole("button",{name:"Pesquisar",exact:true}).click();
+  await expect(page.getByText("Busca oficial indisponível",{exact:false})).toBeVisible();
+  await page.getByRole("button",{name:"Gerar vídeo",exact:true}).click();
+  await expect(page.getByText("Escolha um produto antes de organizar o briefing.")).toBeVisible();
+  await expect(page.locator(".copybox")).toHaveCount(0);
+  expect(await page.evaluate(()=> (window as unknown as {__studioFixture:{calls:unknown[]}}).__studioFixture.calls)).toEqual([]);
+});

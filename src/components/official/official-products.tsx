@@ -5,6 +5,7 @@ import { generateGarimpoAffiliateLinks } from "@/app/actions/shopee-garimpo-link
 import { garimpoLinkFeedback, type GarimpoLinkRequest } from "@/lib/affiliate/shopee-garimpo-link-request";
 import { SHOPEE_MAX_BATCH_LINKS } from "@/lib/affiliate/shopee-link-contract";
 import { searchShopeeGarimpo } from "@/app/actions/shopee-garimpo";
+import { studioProductName } from "@/lib/affiliate/garimpo-selection";
 import { catalogIdentity } from "@/lib/affiliate/shopee-catalog-merge";
 import { catalogRequest, offerCardValues, officialCatalogRows, garimpoSelectionRequest, type CatalogProduct, type CatalogPage, type CatalogSort } from "./product-catalog";
 
@@ -27,7 +28,7 @@ function ProductCard({ product, selected, select, announce, busy }: { product: C
   </article>;
 }
 
-export function OfficialProducts({ released, active, linksEnabled }: { released: boolean; active: boolean; linksEnabled: boolean }) {
+export function OfficialProducts({ released, active, linksEnabled, onStudio }: { released: boolean; active: boolean; linksEnabled: boolean; onStudio?: (name: string) => void }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -112,6 +113,7 @@ export function OfficialProducts({ released, active, linksEnabled }: { released:
 
   if (!active) return null;
   const rows = released && page ? officialCatalogRows(page.products, sort) : [];
+  const studioName = selected.size === 1 ? studioProductName(rows.find(row => selected.has(catalogIdentity(row) ?? ""))?.normalizedOffer.product.title) : "";
   const message = !released ? "Busca oficial indisponível neste ambiente." : pending ? "Consultando ofertas da Shopee…" : error || (page ? rows.length + " ofertas " + (submitted ? "para “" + submitted + "”" : "em destaque") + " · Página " + page.page : "Carregando catálogo da Shopee…");
   const updated = rows[0]?.normalizedOffer.fetchedAt;
   async function copyLinks(text:string,epoch:number) {
@@ -188,7 +190,7 @@ export function OfficialProducts({ released, active, linksEnabled }: { released:
       <button type="button" aria-current="page" aria-label={"Página " + page.page}>{page.page}</button>
       {page.hasNextPage && <button type="button" disabled={linkBusy} aria-label={"Página " + (page.page + 1)} onClick={() => load(submitted, page.page + 1, page)}>{page.page + 1}</button>}
       <button className="arw" type="button" aria-label="Próxima página" disabled={pending || linkBusy || !page.hasNextPage} onClick={() => { load(submitted, page.page + 1, page); document.querySelector(".tools")?.scrollIntoView({ block: "start" }); }}>{<svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>}</button></nav><p className="count num">{rows.length} resultados nesta página</p></div>}
-    {released && selected.size > 0 && <div className="selbar" id="selbar"><span><b className="num">{selected.size}</b> {selected.size === 1 ? "produto selecionado" : "produtos selecionados"}</span><div className="sp"/><button className="btn btn-ln btn-sm" type="button" disabled={linkBusy} onClick={() => setSelected(new Set())} style={{background:"transparent", color:"#fff", borderColor:"var(--linha-inv)"}}>Limpar</button><button className="btn btn-or btn-sm" type="button" disabled={linkBusy} onClick={()=>void generate(selected,"batch")}>Gerar links</button></div>}
+    {released && selected.size > 0 && <div className="selbar" id="selbar"><span><b className="num">{selected.size}</b> {selected.size === 1 ? "produto selecionado" : "produtos selecionados"}</span><div className="sp"/><button className="btn btn-ln btn-sm" type="button" disabled={linkBusy} onClick={() => setSelected(new Set())} style={{background:"transparent", color:"#fff", borderColor:"var(--linha-inv)"}}>Limpar</button>{onStudio && studioName && <button className="btn btn-ln btn-sm studio-transfer" type="button" disabled={linkBusy} onClick={() => onStudio(studioName)}>Estúdio</button>}<button className="btn btn-or btn-sm" type="button" disabled={linkBusy} onClick={()=>void generate(selected,"batch")}>Gerar links</button></div>}
   </>;
 }
 
