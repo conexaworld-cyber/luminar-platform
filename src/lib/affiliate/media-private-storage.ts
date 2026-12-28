@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { MediaDeliveryBusyError, MediaDownloadLimitError } from "./media-library-errors";
 import { z } from "zod";
+import { CREATION_HISTORY_LIMIT, creationHistoryItem } from "./media-creation-history";
 import type { MediaVerificationContext, MediaVerificationPorts } from "./media-outcome-verifier";
 
 // Private, service-only bucket; provision separately through Storage API.
@@ -233,6 +234,13 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
       const rows=z.array(libraryItem).max(limit).parse(await userRpc("list_shopee_media_library",{
         p_workspace:workspace,p_before:cursor?.registeredAt??null,p_before_id:cursor?.assetId??null,p_limit:limit,p_kind:kind}));
       if(rows.some(r=>kind==="videos"?r.mime!=="video/mp4":kind==="imagens"?r.mime==="video/mp4":false)||new Set(rows.map(r=>r.assetId)).size!==rows.length)throw new Error("Media library unavailable");
+      return rows;
+    },
+    async listHistory(rawWorkspace:unknown){
+      const workspace=uuid.parse(rawWorkspace);
+      const rows=z.array(creationHistoryItem).max(CREATION_HISTORY_LIMIT).parse(await userRpc("list_shopee_media_creation_history",{
+        p_workspace:workspace,p_limit:CREATION_HISTORY_LIMIT}));
+      if(new Set(rows.map(r=>r.jobKey)).size!==rows.length)throw new Error("Media history unavailable");
       return rows;
     },
     async download(rawWorkspace:unknown,rawAsset:unknown):Promise<Response>{

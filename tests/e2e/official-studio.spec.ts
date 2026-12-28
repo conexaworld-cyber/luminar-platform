@@ -13,13 +13,17 @@ test.beforeAll(async () => {
       import {createRoot} from "react-dom/client";
       import {OfficialProducts} from "./src/components/official/official-products";
       import {OfficialStudio} from "./src/components/official/official-studio";
-      const state=window.__studioFixture={calls:[],copies:[]};
+      const state=window.__studioFixture={calls:[],copies:[],historyCalls:0,historyResult:{status:"ready",items:[
+        {jobKey:"a".repeat(64),productName:"Criação sintética A",format:"video",status:"reconciliation_required",createdAt:"2026-12-28T12:00:00Z"},
+        {jobKey:"b".repeat(64),productName:"Criação sintética B",format:"image",status:"succeeded",createdAt:"2026-12-28T12:00:00Z"}
+      ]}};
+      const loadHistory=async()=>{state.historyCalls++;return state.historyResult;};
       Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{state.copies.push(text);}}});
       function App(){
         const [name,setName]=useState("");
         const [studio,setStudio]=useState(window.__startStudio);
         return <><OfficialProducts released={window.__released} active={!studio} linksEnabled={false} onStudio={name=>{setName(name);setStudio(true);}}/>
-          {studio&&<OfficialStudio released={window.__released} initialProductName={name}/>}</>;
+          {studio&&<OfficialStudio released={window.__released} initialProductName={name} loadHistory={window.__historyEnabled?loadHistory:undefined}/>}</>;
       }
       createRoot(document.getElementById("fixture")).render(<App/>);
     `, resolveDir: process.cwd(), loader: "tsx" },
@@ -40,10 +44,10 @@ test.beforeAll(async () => {
   });
   bundle = compiled.outputFiles[0].text;
 });
-async function mount(page: Page, width: number, studio: boolean, released = true) {
+async function mount(page: Page, width: number, studio: boolean, released = true, historyEnabled = false) {
   await page.setViewportSize({width,height:900});
   await page.setContent('<style>'+css+'</style><div class="official-painel"><main class="page" id="fixture"></main></div>');
-  await page.evaluate(({studio,released}) => Object.assign(window,{__startStudio:studio,__released:released}),{studio,released});
+  await page.evaluate(({studio,released,historyEnabled}) => Object.assign(window,{__startStudio:studio,__released:released,__historyEnabled:historyEnabled}),{studio,released,historyEnabled});
   await page.addScriptTag({content:bundle});
 }
 
@@ -92,4 +96,23 @@ test("closed catalog stays closed without a synthetic offer or generation",async
   await expect(page.getByText("Escolha um produto antes de organizar o briefing.")).toBeVisible();
   await expect(page.locator(".copybox")).toHaveCount(0);
   expect(await page.evaluate(()=> (window as unknown as {__studioFixture:{calls:unknown[]}}).__studioFixture.calls)).toEqual([]);
+});
+
+test("private history displays durable statuses and removes old rows on denied refresh",async({page},testInfo)=>{
+  await mount(page,320,true,true,true);
+  const history=page.locator(".studio-history");
+  await expect(history).toContainText("Em verificação");
+  await expect(history).toContainText("Concluída");
+  await expect(history.getByRole("link",{name:"Biblioteca"})).toHaveCount(1);
+  await expect(history.getByRole("link",{name:"Biblioteca"})).toHaveAttribute("href","/affiliate/studio/biblioteca");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("official-private-history-320.png"),fullPage:true});
+  await page.evaluate(()=>{Object.assign((window as unknown as {__studioFixture:object}).__studioFixture,{historyResult:{status:"denied"}});});
+  await history.getByRole("button",{name:"Atualizar"}).click();
+  await expect(history).toContainText("Acesso às criações indisponível.");
+  await expect(history.getByText("Criação sintética A")).toHaveCount(0);
+  await expect(history.getByRole("link")).toHaveCount(0);
+  await page.evaluate(()=>{Object.assign((window as unknown as {__studioFixture:object}).__studioFixture,{historyResult:{status:"ready",items:[]}});});
+  await history.getByRole("button",{name:"Atualizar"}).click();
+  await expect(history).toContainText("Nenhuma criação de mídia encontrada.");
 });

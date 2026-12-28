@@ -616,3 +616,8 @@
   .official-painel:has(.studio-transfer) .page { padding-bottom: 12rem; }
   .official-painel .stu .duo .opts { height: auto; }
 }
+
+/* Existing creation list, with real private status separately from local briefs. */
+.official-painel .studio-history { margin-bottom: var(--sp-4); }
+.official-painel .studio-history .hist > div { flex-wrap: wrap; }
+.official-painel .studio-history .two { min-width: 0; overflow-wrap: anywhere; }

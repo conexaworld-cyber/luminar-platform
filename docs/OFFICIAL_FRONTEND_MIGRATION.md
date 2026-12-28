@@ -33,7 +33,7 @@ Decisão do fundador: os quatro arquivos fornecidos são a fonte visual canônic
 | Planos Core, Advanced, Max | Catálogo/entitlements internos, sem checkout liberado | /planos; preços e vantagens do anexo provisórios; sem cobrança, contratação ou mudança de plano. |
 | Painel | getWorkspaceShellAccount, signOutAccount | Candidato /affiliate/official protegido pelo layout existente; conta real; não substituir /affiliate antes dos gates. |
 | Produtos | searchShopeeGarimpo | Destaques, pesquisa e paginação Shopee no grid oficial; gates, quota e autorização intactos. Cards mapeiam ofertas normalizadas, seleção local e feedback de link indisponível; nenhum link pessoal. |
-| Estúdio | briefing, geração gated, biblioteca privada, workers | Formulário oficial integrado ao briefing local, pesquisa com gate, seleção de produto do Garimpo, 8s/9:16, exportação TXT e biblioteca existente. Modelos editoriais não representam motores; mídia, jobs e cobrança continuam fechados. CI/renderização pendentes. |
+| Estúdio | briefing, geração gated, biblioteca privada, workers | Formulário oficial integrado ao briefing local, pesquisa com gate, seleção de produto do Garimpo, 8s/9:16, exportação TXT e biblioteca existente. Modelos editoriais não representam motores; histórico recente de jobs reais conectado sob gate descartável, estados e link à biblioteca; produção, mídia e cobrança continuam fechados. CI/renderização do incremento pendentes. |
 | Carteira financeira, canais, pedidos, insights, indicação, saque | Nenhum backend de comissões/pagamentos verificado | Sem dados; não confundir saldo em reais com créditos de geração. Não exibir números, links simulados ou promessas de ganho. |
 
 ## Backlog de interfaces ausentes no anexo (aguardar desenho oficial)

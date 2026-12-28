@@ -298,6 +298,20 @@ assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
 console.log("Media video pipeline: two synthetic provider outputs stored/captured once; short output held; wallet consistent.");
+// Actual JWT + named REST RPC, no provider call or ledger mutation.
+const creationHistory=await authRequest("/rest/v1/rpc/list_shopee_media_creation_history",
+  {apikey:anonKey,Authorization:"Bearer "+first.token},{p_workspace:workspace,p_limit:20});
+assert.equal(creationHistory.length,6);
+assert.equal(creationHistory.filter(row=>row.status==="succeeded").length,3);
+assert.equal(creationHistory.filter(row=>row.status==="dispatching").length,1);
+assert.ok(creationHistory.every(row=>Object.keys(row).sort().join(",")==="createdAt,format,jobKey,productName,status"));
+const foreignHistory=await fetch(api+"/rest/v1/rpc/list_shopee_media_creation_history",{method:"POST",
+  headers:{apikey:anonKey,Authorization:"Bearer "+libraryOtherSession.access_token,"Content-Type":"application/json"},
+  body:JSON.stringify({p_workspace:workspace,p_limit:20}),redirect:"error",signal:AbortSignal.timeout(10000)});
+if(foreignHistory.ok) assert.deepEqual(await foreignHistory.json(),[]);
+else { assert.equal(foreignHistory.status,403); await foreignHistory.body?.cancel(); }
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Media creation history: own durable statuses, foreign account denied or empty, wallet unchanged.");
 // Mixed history: two newer videos and the previous PNG. A one-row image
 // page must find the older PNG, not filter a page of newer videos in memory.
 const ownLibraryPage=(kind,before=null)=>authRequest("/rest/v1/rpc/list_shopee_media_library",

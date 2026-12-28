@@ -4,6 +4,8 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { searchShopeeGarimpo } from "@/app/actions/shopee-garimpo";
 import { studioProductName } from "@/lib/affiliate/garimpo-selection";
+import { OfficialCreationHistory } from "./official-creation-history";
+import type { CreationHistoryResult } from "@/lib/affiliate/media-creation-history";
 import { makeContentBriefing } from "@/lib/affiliate/content-briefing";
 import { catalogRequest, officialCatalogRows } from "./product-catalog";
 
@@ -28,7 +30,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   return <div className="blk" role="group" aria-label={title}><p className="step-h"><i>{n}</i>{title}</p>{children}</div>;
 }
 
-export function OfficialStudio({ released, initialProductName = "" }: { released: boolean; initialProductName?: string }) {
+export function OfficialStudio({ released, initialProductName = "", loadHistory }: { released: boolean; initialProductName?: string; loadHistory?: () => Promise<CreationHistoryResult> }) {
   const [product, setProduct] = useState(studioProductName(initialProductName));
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<string[]>([]);
@@ -136,8 +138,9 @@ export function OfficialStudio({ released, initialProductName = "" }: { released
       </div>
     </section>
     {copyText && <section className="card card-pad"><label htmlFor="studio-copy">Copiar texto manualmente</label><textarea id="studio-copy" className="link-copy-output" readOnly value={copyText} onFocus={event => event.currentTarget.select()} /></section>}
-    <section className="card card-pad"><div className="card-h"><div><h2 className="h2">Suas criações</h2><p className="sub">Briefings desta abertura do Estúdio · nenhum arquivo de mídia gerado.</p></div><Link className="btn btn-ln btn-sm" href="/affiliate/studio/biblioteca">Minha biblioteca</Link></div>
-      {history.length ? <div className="hist">{history.map((entry,i) => <div key={i}><span className="two"><b>{entry.title}</b><span>{entry.format}</span></span><button className="icon-btn" type="button" aria-label={"Copiar texto de " + entry.title} onClick={() => void copy(entry.text)}>{icon("copy")}</button></div>)}</div> : <div className="empty"><span className="empty-ic">{icon("wand")}</span><h3>Nada criado ainda</h3><p>Sua primeira criação aparece aqui.</p></div>}
+    <section className="card card-pad"><div className="card-h"><div><h2 className="h2">Suas criações</h2><p className="sub">Briefings locais desta abertura do Estúdio e histórico privado de mídia quando disponível.</p></div><Link className="btn btn-ln btn-sm" href="/affiliate/studio/biblioteca">Minha biblioteca</Link></div>
+      {loadHistory && <OfficialCreationHistory load={loadHistory} />}
+      {history.length ? <div className="hist">{history.map((entry,i) => <div key={i}><span className="two"><b>{entry.title}</b><span>{entry.format}</span></span><button className="icon-btn" type="button" aria-label={"Copiar texto de " + entry.title} onClick={() => void copy(entry.text)}>{icon("copy")}</button></div>)}</div> : <div className="empty"><span className="empty-ic">{icon("wand")}</span><h3>{loadHistory ? "Nenhum briefing nesta abertura" : "Nada criado ainda"}</h3><p>{loadHistory ? "O briefing local aparece aqui após organizar." : "Sua primeira criação aparece aqui."}</p></div>}
     </section>
   </>;
 }

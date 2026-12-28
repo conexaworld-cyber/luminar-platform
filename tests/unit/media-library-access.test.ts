@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isMediaLibraryLocalEnabled } from "@/lib/supabase/config";
+import { readStudioCreationHistory } from "@/app/actions/studio-creation-history";
 import { resolveMediaLibrary } from "@/lib/affiliate/media-library-access";
 import { MediaDeliveryBusyError, MediaDownloadLimitError } from "@/lib/affiliate/media-library-errors";
 import { GET, HEAD } from "@/app/api/affiliate/studio/library/[assetId]/route";
@@ -37,6 +38,7 @@ describe("private library route gate",()=>{
       vi.stubEnv("VERCEL_ENV",key);
       expect(isMediaLibraryLocalEnabled()).toBe(false);
       expect((await GET(req,context)).status).toBe(404);
+      expect(await readStudioCreationHistory()).toEqual({status:"closed"});
     }
     expect(mocks.client).not.toHaveBeenCalled();
   });

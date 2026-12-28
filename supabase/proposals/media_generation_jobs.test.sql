@@ -567,6 +567,10 @@ select extensions.throws_ok($q$select public.list_shopee_media_account_recovery_
 reset role;
 select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'fixture closes mode');
 -- Private library: authenticating as a workspace member never reveals another account's asset.
+select extensions.ok(not has_function_privilege('anon','public.list_shopee_media_creation_history(uuid,integer)','EXECUTE')
+ and not has_function_privilege('service_role','public.list_shopee_media_creation_history(uuid,integer)','EXECUTE')
+ and has_function_privilege('authenticated','public.list_shopee_media_creation_history(uuid,integer)','EXECUTE'),'creation history user JWT only');
+
 select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE')
  and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer,text)','EXECUTE')
  and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer,text)','EXECUTE')
@@ -574,6 +578,11 @@ select extensions.ok(not has_schema_privilege('authenticated','luminar_media_int
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and status='succeeded' and format='image'),'own completed job visible');
+select extensions.ok((select count(*) from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',1))=1,'history bounded to requested count');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',21)$q$,'22023',null,'excessive history page denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000099',20)$q$,'42501',null,'workspace spoof rejected for history');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) h where to_jsonb(h) ?| array['benefit','prompt','provider','claimToken','reservationId','price','objectPath','userId']),'history excludes private worker and billing metadata');
 select extensions.is(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001')->>'assetId','fa200000-0000-4000-8000-000000000001','own captured artifact accessible');
 select extensions.ok(not (public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') ?| array['objectPath','claimToken','provider','requestId','signedUrl']),'descriptor excludes secrets and paths');
 select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'own settled artifact listed');
@@ -590,6 +599,11 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'same workspace other member cannot read A asset');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'same workspace member cannot see A history');
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.cap_b1')),'member B sees own job in the shared workspace');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000002',20) where "jobKey"=current_setting('luminar.test.cap_a2')),'member B cannot see A in second workspace');
+
+
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace other member cannot list A asset');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'imagens') where "assetId"='fa200000-0000-4000-8000-000000000001'),'filtered history cannot expose another member asset');
 reset role;
@@ -598,6 +612,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'expired session denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20)$q$,'42501',null,'history: expired session denied');
 reset role;
 update auth.sessions set not_after=null where id='f3000000-0000-4000-8000-000000000001';
 update public.workspace_members set role='analyst' where workspace_id='f2000000-0000-4000-8000-000000000001' and user_id='f1000000-0000-4000-8000-000000000001';
@@ -605,6 +620,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'analyst role denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20)$q$,'42501',null,'history: analyst role denied');
 reset role;
 update public.workspace_members set role='owner' where workspace_id='f2000000-0000-4000-8000-000000000001' and user_id='f1000000-0000-4000-8000-000000000001';
 set local role authenticated;
@@ -612,6 +628,7 @@ select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001'
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"invalid"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'malformed session denied without exception');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20)$q$,'42501',null,'history: malformed session denied without exception');
 reset role;
 
 

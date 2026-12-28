@@ -7,6 +7,7 @@ import { OfficialWalletCard, WalletAvatar, WalletIcon, walletBalanceLabel, walle
 import { OfficialStudio } from "./official-studio";
 import { OfficialProducts } from "./official-products";
 import { OfficialManualLinkDialog } from "./official-manual-link-dialog";
+import { readStudioCreationHistory } from "@/app/actions/studio-creation-history";
 import { signOutAccount } from "@/app/actions/auth-session";
 import { useWorkspaceShellAccount } from "@/components/workspace-session-provider";
 import { painelSymbolsMarkup } from "./painelSymbols-markup";
@@ -91,7 +92,7 @@ export function OfficialDashboard({ released, initialTab, linksEnabled }: { rele
           <section className="grid g2"><div className="card card-pad"><div className="card-h"><h2 className="h2">Primeiros passos</h2></div><div className="steps"><button className="step" type="button" onClick={() => navigate("produtos")}><span className="dot">{icon("check")}</span><span><b>Escolha um produto</b><span>Pesquise ofertas da Shopee.</span></span></button></div></div><div className="card card-pad"><div className="card-h"><h2 className="h2">Marketplaces que mais pagam</h2></div><p className="sub">Ainda não há dados de comissões por marketplace para esta conta.</p></div></section>
           <section className="card card-pad"><div className="card-h"><div><h2 className="h2">Produtos quentes</h2><p className="sub">Pesquise ofertas oficiais, sem recomendações fictícias.</p></div><button type="button" className="btn btn-ln" onClick={() => navigate("produtos")}>Ver produtos</button></div></section>
           <section className="invite"><div><h2>Indique e ganhe</h2><p>Programa de indicação ainda indisponível.</p></div><button className="btn" disabled>Saiba como {icon("arrow")}</button></section>
-        </> : tab === "produtos" ? null : tab === "estudio" ? <OfficialStudio key={studioRevision + ":" + Boolean(released && account)} released={released && !!account} initialProductName={released && account ? studioProduct : ""} /> : <><div className="page-head"><h1>{title}</h1></div><section className="card card-pad"><p className="sub">Este recurso ainda não possui uma fonte de dados validada. Nenhum valor será exibido como real.</p></section></>}
+        </> : tab === "produtos" ? null : tab === "estudio" ? <OfficialStudio key={studioRevision + ":" + Boolean(released && account)} released={released && !!account} initialProductName={released && account ? studioProduct : ""} loadHistory={account ? readStudioCreationHistory : undefined} /> : <><div className="page-head"><h1>{title}</h1></div><section className="card card-pad"><p className="sub">Este recurso ainda não possui uma fonte de dados validada. Nenhum valor será exibido como real.</p></section></>}
         <OfficialProducts released={released && !!account} linksEnabled={linksEnabled && !!account} active={tab === "produtos"} onStudio={name => { setStudioProduct(name); setStudioRevision(value => value + 1); navigate("estudio"); }} />
       </main>
     </div>
