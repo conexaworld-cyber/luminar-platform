@@ -104,6 +104,11 @@ jobs:
           LUMINAR_DISPOSABLE_DB: "yes"
         run: node supabase/ci/shopee-app-quota.mjs
 
+      - name: Exercise personal Shopee enrollment and links through disposable Auth, Vault and REST
+        env:
+          LUMINAR_DISPOSABLE_DB: "yes"
+        run: node supabase/ci/shopee-enrollment-session.mjs
+
       - name: Exercise Seller CRUD and Affiliate favorites through local Auth, REST and Chromium
         env:
           LUMINAR_DISPOSABLE_DB: "yes"
