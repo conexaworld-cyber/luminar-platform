@@ -134,3 +134,31 @@ export function createFalDispatchIdentityGate(config:Config){
       return await Promise.race([run(),timeout]);}finally{clearTimeout(timer);}
   };
 }
+
+const readReferenceSchema=z.object({readId:z.string().uuid(),jobKey:digest,userId:z.string().uuid(),projectRef:project,billingScopeSha256:digest}).strict();
+// The executor MUST be an independently authenticated private operator SQL
+// connection, not REST/RPC or a browser credential. No driver, URL, role
+// escalation or implicit connection here. Return exactly one scalar result.
+export function createFalDispatchIdentityStore(query:(sql:string,params:readonly string[],signal:AbortSignal)=>Promise<unknown>){
+  return {
+    persist:async(evidence:IdentityEvidence,identitySha256:string,signal:AbortSignal)=>{
+      signal.throwIfAborted();
+      const parsed=evidenceSchema.safeParse(evidence);
+      if(!parsed.success||!digest.safeParse(identitySha256).success)throw Error("Identity manifest unavailable");
+      const manifest=JSON.stringify(parsed.data),c=parsed.data.context;
+      if(sha(manifest)!==identitySha256)throw Error("Identity manifest unavailable");
+      const result=await query("select luminar_media_internal.record_pilot_fal_dispatch_identity($1,$2,$3,$4,$5,$6)",
+        [c.jobKey,c.userId,c.projectRef,c.billingScopeSha256,manifest,identitySha256],signal);
+      signal.throwIfAborted();
+      if(result!==identitySha256)throw Error("Identity storage unconfirmed");
+      return result;
+    },
+    load:async(rawReference:unknown,signal:AbortSignal)=>{
+      signal.throwIfAborted();
+      const r=readReferenceSchema.parse(rawReference);
+      const result=await query("select luminar_media_internal.load_pilot_fal_dispatch_identity($1,$2,$3,$4,$5)",
+        [r.readId,r.jobKey,r.userId,r.projectRef,r.billingScopeSha256],signal);
+      signal.throwIfAborted();return result;
+    },
+  };
+}

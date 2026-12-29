@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — identidade fal persistida antes do consumo
+
+Proposta isolada PostgreSQL com vínculo por job/alocação, digest canônico e timestamps do grant, hash do claim, registro anterior ao consumo e lookup por leitura autorizada. Nenhuma alteração no caminho financeiro, APIs reais ou banco hospedado; a observação não prova a titularidade externa. Ver [preflight](STUDIO_PILOT_PREFLIGHT.md).
+
 ### Incremento 29/12/2026 — identidade fal pré-despacho
 
 Proposta isolada de observação read-only de conta e inventário com BILLING separado, escopo de projeto e username, manifesto por job e revalidação antes da leitura de cobrança. Contrato e limites em [STUDIO_PILOT_PREFLIGHT](STUDIO_PILOT_PREFLIGHT.md). Não comprova posse da chave de geração ou ID imutável externo; não autoriza despacho, dados reais ou custos. Persistência privada ainda porta injetada, sem migração ou integração hospedada.

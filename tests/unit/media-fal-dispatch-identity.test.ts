@@ -92,3 +92,20 @@ describe("identity-aware billing bridge",()=>{
     expect(transport).toHaveBeenCalledTimes(1);
   });
 });
+
+import { createFalDispatchIdentityStore } from "@/lib/affiliate/media-fal-dispatch-identity";
+it("uses only parameterized private SQL ports and requires exact receipt",async()=>{
+  const s=setup();await s.gate(context,gen);const [evidence,identitySha256]=s.persist.mock.calls[0];
+  const query=vi.fn(async(_sql:string,_params:readonly string[],_signal:AbortSignal)=>{void _sql;void _params;void _signal;return identitySha256;});
+  const store=createFalDispatchIdentityStore(query),signal=new AbortController().signal;
+  const manifest=evidence as Parameters<typeof store.persist>[0];
+  expect(await store.persist(manifest,identitySha256,signal)).toBe(identitySha256);
+  expect(query).toHaveBeenCalledWith("select luminar_media_internal.record_pilot_fal_dispatch_identity($1,$2,$3,$4,$5,$6)",
+    [context.jobKey,context.userId,context.projectRef,context.billingScopeSha256,JSON.stringify(manifest),identitySha256],signal);
+  await expect(store.persist(manifest,"f".repeat(64),signal)).rejects.toThrow("Identity manifest unavailable");
+  expect(query).toHaveBeenCalledTimes(1);
+  const ref={readId:"123e4567-e89b-42d3-a456-426614174002",jobKey:context.jobKey,userId:context.userId,projectRef,billingScopeSha256:scope};
+  await store.load(ref,signal);expect(query).toHaveBeenLastCalledWith("select luminar_media_internal.load_pilot_fal_dispatch_identity($1,$2,$3,$4,$5)",
+    [ref.readId,ref.jobKey,ref.userId,ref.projectRef,ref.billingScopeSha256],signal);
+  query.mockResolvedValueOnce("wrong");await expect(store.persist(manifest,identitySha256,signal)).rejects.toThrow("Identity storage unconfirmed");
+});

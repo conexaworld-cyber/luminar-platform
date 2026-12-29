@@ -336,6 +336,41 @@ assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"
 console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='not_consumed'"),"3");
 assert.equal((await call(`select luminar_media_internal.pilot_fal_dispatch_binding('${videoBudgetJobs[1].jobKey}','${user}')`,"luminar-fal-unconsumed-read",true)).code,"22023");
+// Synthetic pre-dispatch identity, independently constructed in canonical TS order.
+// Observations are written before the paid-grant simulation (never a provider call).
+const identityScope=sha256(JSON.stringify(["luminar-fal-account-scope-v1",videoBudget.projectRef,"synthetic-fal-account"]));
+const identityQuote=x=>"'"+x.replaceAll("'","''")+"'";
+function makeIdentity(job,overrides={}){
+  const context={jobKey:job.jobKey,userId:job.accountId,projectRef:videoBudget.projectRef,provider:job.provider,
+    requestSha256:job.requestSha256,billingScopeSha256:identityScope,...overrides};
+  const observedAt=read(`select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`);
+  const evidence={version:1,context,observedAt,generationKeyIdSha256:sha256("fixture-gen"),billingKeyIdSha256:sha256("fixture-bill"),
+    accountBodySha256:sha256("account-response"),inventoryPageSha256:[sha256("page1"),sha256("page2")]};
+  return {evidence,manifest:JSON.stringify(evidence),identitySha256:sha256(JSON.stringify(evidence))};
+}
+function recordIdentity(job,e,scope=identityScope){return "select luminar_media_internal.record_pilot_fal_dispatch_identity("+
+  [job.jobKey,job.accountId,videoBudget.projectRef,scope,e.manifest,e.identitySha256].map(identityQuote).join(",")+")";}
+const videoIdentity=makeIdentity(videoBudgetJobs[1]);
+for(const offset of [-61000,61000]){
+  const invalid=makeIdentity(videoBudgetJobs[1]);invalid.evidence.observedAt=new Date(Date.parse(invalid.evidence.observedAt)+offset).toISOString();
+  invalid.manifest=JSON.stringify(invalid.evidence);invalid.identitySha256=sha256(invalid.manifest);
+  assert.equal((await call(recordIdentity(videoBudgetJobs[1],invalid),"luminar-identity-invalid-time",true)).code,"22023");
+}
+
+assert.equal((await call(recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-identity-service-denied")).code,"42501");
+assert.equal((await call(recordIdentity(videoBudgetJobs[0],makeIdentity(videoBudgetJobs[0])),"luminar-identity-grok-denied",true)).code,"22023");
+for(const [name,e] of [["wrong-digest",{...videoIdentity,identitySha256:"0".repeat(64)}],
+  ["wrong-user",makeIdentity(videoBudgetJobs[1],{userId:randomUUID()})],
+  ["wrong-body",makeIdentity(videoBudgetJobs[1],{requestSha256:sha256("wrong")})],
+  ["duplicate",{manifest:videoIdentity.manifest.replace('"version":1','"version":1,"version":1'),identitySha256:sha256(videoIdentity.manifest.replace('"version":1','"version":1,"version":1'))}]]){
+  assert.equal((await call(recordIdentity(videoBudgetJobs[1],e),"luminar-identity-"+name,true)).code,"22023",name);
+}
+const identityReplays=await Promise.all([call(recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-identity-first",true),call(recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-identity-replay",true)]);
+assert.equal(identityReplays.filter(r=>r.ok&&r.value===videoIdentity.identitySha256).length,2,JSON.stringify(identityReplays));
+const changedIdentity=makeIdentity(videoBudgetJobs[1]);changedIdentity.evidence.accountBodySha256=sha256("changed");changedIdentity.manifest=JSON.stringify(changedIdentity.evidence);changedIdentity.identitySha256=sha256(changedIdentity.manifest);
+assert.equal((await call(recordIdentity(videoBudgetJobs[1],changedIdentity),"luminar-identity-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_dispatch_identities"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
 const prematureCost=costReview(firstBudgetJob.jobKey,firstBudgetJob.provider,"unbound-fixture",0);
 assert.equal((await call(costReviewSql(prematureCost),"luminar-cost-unsubmitted",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
@@ -679,6 +714,9 @@ assert.equal((await call(budgetSql(canonicalStudioPilotBudget({...fluxBudget,pro
 assert.equal(fixture(budgetSql(canonicalStudioPilotBudget(fluxBudget))),"t");
 assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"2");
 assert.equal(read(`select maximum_micros from luminar_media_internal.pilot_budget_allocations where job_key='${imageJob.value}'`),"1000");
+const imageIdentityJob={jobKey:imageJob.value,accountId:capacityUser,provider:"fal-flux-schnell",requestSha256:fluxDigest};
+const imageIdentity=makeIdentity(imageIdentityJob);
+assert.equal(fixture(recordIdentity(imageIdentityJob,imageIdentity)),imageIdentity.identitySha256);
 // The gate is rechecked at the submission transaction, even with a valid
 // grant and active claim. Denial must not consume the single-use grant.
 fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
@@ -724,7 +762,7 @@ const readWindow=()=>({
   start:pilotDate(-3600000),end:pilotDate(1000),expires:pilotDate(300000),
 });
 const billingApproval=(jobKey,accountId)=>({readId:randomUUID(),jobKey,accountId,
-  projectRef:videoBudget.projectRef,scope:sha256("synthetic-fal-account"),
+  projectRef:videoBudget.projectRef,scope:identityScope,
   scopeEvidence:sha256(randomUUID()),approval:sha256(randomUUID()),...readWindow()});
 const billingPrepareSql=b=>"select luminar_media_internal.prepare_pilot_fal_billing_read("+
   [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope,b.scopeEvidence,b.approval,b.start,b.end,b.expires].map(quoteBilling).join(",")+")";
@@ -744,6 +782,7 @@ for(const [name,changed] of [
   ["long-expiry",{expires:pilotDate(3600000)}],
   ["approval-reuse",{approval:read("select approval_sha256 from luminar_media_internal.pilot_budgets order by created_at limit 1")}],
   ["scope-evidence-as-approval",{approval:falVideoRead.scopeEvidence}],
+  ["identity-scope-mismatch",{scope:sha256("wrong-pre-dispatch-scope")}],
 ]){
   assert.equal((await call(billingPrepareSql({...falVideoRead,...changed}),"luminar-fal-read-"+name,true)).code,"22023",name);
 }
@@ -777,6 +816,20 @@ assert.equal((await call("update luminar_media_internal.dispatches set request_i
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings"),"2");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"2");
+const identityLoadSql=b=>"select luminar_media_internal.load_pilot_fal_dispatch_identity("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+assert.equal((await call(identityLoadSql(falVideoRead),"luminar-identity-load-denied")).code,"42501");
+assert.equal((await call(identityLoadSql({...falVideoRead,accountId:capacityUser}),"luminar-identity-other-owner",true)).code,"22023");
+assert.equal((await call(identityLoadSql({...falVideoRead,scope:sha256("wrong-scope")}),"luminar-identity-other-scope",true)).code,"22023");
+for(const [b,e,job] of [[falVideoRead,videoIdentity,videoBudgetJobs[1]],[falImageRead,imageIdentity,imageIdentityJob]]){
+  const loaded=JSON.parse(fixture(identityLoadSql(b)));
+  assert.deepEqual(loaded.evidence,e.evidence);assert.equal(loaded.identitySha256,e.identitySha256);
+  assert.ok(Date.parse(loaded.dispatchedAt)>=Date.parse(e.evidence.observedAt));
+  assert.ok(Date.parse(loaded.dispatchedAt)-Date.parse(e.evidence.observedAt)<=60000);
+  assert.equal((await call(recordIdentity(job,e),"luminar-identity-retroactive",true)).code,"22023");
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_dispatch_identities"),"2");
+assert.equal(financialSnapshot(),beforeFinancialReview);
 // Financial custody uses the actual database-issued context, exact bytes,
  // and a digest-bound manifest. No provider or real evidence is contacted.
 const custodyFor=(b,empty=false)=>{
@@ -838,6 +891,7 @@ await sleep(10500);
 assert.equal((await call(billingLoadSql(shortRead),"luminar-fal-read-expired",true)).code,"22023");
 assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-custody-expired",true)).code,"22023");
 assert.deepEqual(JSON.parse(fixture(custodyLoadSql(shortRead))),shortCapture);
+assert.equal((await call(identityLoadSql(shortRead),"luminar-identity-expired-read",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"3");
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"3");

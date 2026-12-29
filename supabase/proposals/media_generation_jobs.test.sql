@@ -825,5 +825,15 @@ select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_c
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture deletion prohibited in disposable proposal');
 select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture truncation prohibited');
 select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_captures),0::bigint,'no automatic custody');
+-- Identity candidates are private, append-only and not generated on admission.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_dispatch_identities'::regclass),'identity RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_dispatch_identities','SELECT'),false,'customer cannot read provider identity');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_dispatch_identities','INSERT'),false,'worker cannot manufacture identity');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_dispatch_identity(text,uuid,text,text,text,text)','EXECUTE'),false,'identity record only operator');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_dispatch_identity(uuid,text,uuid,text,text)','EXECUTE'),false,'identity lookup only operator');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_dispatch_identities set manifest='changed'$q$,'55000',null,'identity mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_dispatch_identities$q$,'55000',null,'identity deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_dispatch_identities$q$,'55000',null,'identity truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_dispatch_identities),0::bigint,'no automatic identity record');
 select * from extensions.finish();
 rollback;

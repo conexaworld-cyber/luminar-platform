@@ -1,5 +1,14 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-29 — Estúdio: identidade fal pré-despacho (PR #34, proposta)
+
+| Objeto privado | RLS / acesso | Regra |
+| --- | --- | --- |
+| pilot_fal_dispatch_identities | RLS, nenhum grant anon/authenticated/service_role | Um manifesto imutável por alocação, hash único, claim hash e tempos de grant |
+| record_pilot_fal_dispatch_identity / load_pilot_fal_dispatch_identity | SECURITY INVOKER, current_user/session_user postgres, nenhum RPC público | Registro pré-consumo com lock job; leitura exige referência vigente e consumo dentro da janela, com comprovante de despacho |
+
+Somente proposta descartável; retenção, purga, rotação, criptografia e revisão de acesso real pendentes.
+
 ### 2026-12-29 — Estúdio: custódia de faturamento fal (PR #34, proposta)
 
 | Objeto privado | RLS / acesso | Regra |

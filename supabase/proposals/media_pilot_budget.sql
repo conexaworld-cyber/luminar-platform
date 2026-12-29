@@ -535,6 +535,11 @@ begin
     or p_approval=binding->>'dispatchEvidenceSha256' or p_scope_evidence=binding->>'dispatchEvidenceSha256' then
     raise exception 'fal read scope or window mismatch' using errcode='22023';
   end if;
+  -- A retained pre-dispatch observation fixes the scope; the historical
+  -- synthetic path without an observation remains unavailable for real use.
+  if exists(select 1 from luminar_media_internal.pilot_fal_dispatch_identities i
+    where i.job_key=p_job and i.scope_sha256<>p_scope) then
+    raise exception 'fal identity scope conflict' using errcode='22023'; end if;
   insert into luminar_media_internal.pilot_fal_billing_scope_bindings(job_key,scope_sha256,dispatch_binding)
     values(p_job,p_scope,binding) on conflict(job_key) do nothing;
   if not exists(select 1 from luminar_media_internal.pilot_fal_billing_scope_bindings
@@ -732,3 +737,132 @@ begin
 end $$;
 revoke all on function luminar_media_internal.load_pilot_fal_billing_capture(uuid,text,uuid,text,text)
   from public,anon,authenticated,service_role;
+
+-- Disposable-only observation of identity BEFORE the single-use grant is consumed.
+-- Does not authenticate fal, grant execution, or change any financial state.
+create table luminar_media_internal.pilot_fal_dispatch_identities (
+  job_key text primary key references luminar_media_internal.pilot_budget_allocations on delete restrict,
+  identity_sha256 text not null unique check(identity_sha256 ~ '^[a-f0-9]{64}$'),
+  scope_sha256 text not null check(scope_sha256 ~ '^[a-f0-9]{64}$'),
+  plan_sha256 text not null,
+  grant_approved_at timestamptz not null,
+  grant_expires_at timestamptz not null,
+  claim_sha256 text not null check(claim_sha256 ~ '^[a-f0-9]{64}$'),
+  observed_at timestamptz not null,
+  recorded_at timestamptz not null,
+  manifest text not null check(pg_catalog.octet_length(manifest) between 1 and 8192),
+  check(observed_at<=recorded_at and recorded_at<grant_expires_at)
+);
+alter table luminar_media_internal.pilot_fal_dispatch_identities enable row level security;
+revoke all on luminar_media_internal.pilot_fal_dispatch_identities from public,anon,authenticated,service_role;
+create trigger pilot_fal_dispatch_identity_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_dispatch_identities for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+create function luminar_media_internal.record_pilot_fal_dispatch_identity(
+  p_job text,p_user uuid,p_project text,p_scope text,p_manifest text,p_identity text
+) returns text language plpgsql security invoker set search_path='' as $$
+declare j luminar_media_internal.jobs%rowtype; a luminar_media_internal.pilot_budget_allocations%rowtype;
+  prior luminar_media_internal.pilot_fal_dispatch_identities%rowtype;
+  m jsonb; ctx jsonb; observed timestamptz; stamp timestamptz; approved timestamptz; expiration timestamptz; consumed timestamptz;
+  pages text; canonical text; claim_hash text;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_user is null or p_project is null or p_project !~ '^[a-z0-9]{20}$'
+    or p_scope is null or p_scope !~ '^[a-f0-9]{64}$' or p_manifest is null or pg_catalog.octet_length(p_manifest) not between 1 and 8192
+    or p_identity is null or p_identity !~ '^[a-f0-9]{64}$'
+    or p_identity<>pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_manifest,'UTF8')),'hex') then
+    raise exception 'invalid fal dispatch identity' using errcode='22023'; end if;
+  begin m:=p_manifest::jsonb;
+  exception when others then raise exception 'invalid fal dispatch identity' using errcode='22023'; end;
+  if pg_catalog.jsonb_typeof(m) is distinct from 'object' then raise exception 'invalid fal identity manifest' using errcode='22023'; end if;
+  ctx:=m->'context';
+  if pg_catalog.jsonb_typeof(ctx) is distinct from 'object' or m->'version' is distinct from '1'::jsonb
+    or coalesce(m->>'observedAt','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
+    or coalesce(m->>'generationKeyIdSha256','') !~ '^[a-f0-9]{64}$'
+    or coalesce(m->>'billingKeyIdSha256','') !~ '^[a-f0-9]{64}$'
+    or m->>'generationKeyIdSha256'=m->>'billingKeyIdSha256'
+    or coalesce(m->>'accountBodySha256','') !~ '^[a-f0-9]{64}$'
+    or pg_catalog.jsonb_typeof(m->'inventoryPageSha256') is distinct from 'array' then
+    raise exception 'invalid fal identity manifest' using errcode='22023'; end if;
+  if pg_catalog.jsonb_array_length(m->'inventoryPageSha256') not between 1 and 10 or exists(
+    select 1 from pg_catalog.jsonb_array_elements(m->'inventoryPageSha256') p(value)
+      where pg_catalog.jsonb_typeof(p.value)<>'string' or (p.value #>> '{}') !~ '^[a-f0-9]{64}$') then
+    raise exception 'invalid fal identity pages' using errcode='22023'; end if;
+  begin observed:=(m->>'observedAt')::timestamptz;
+  exception when others then raise exception 'invalid fal identity date' using errcode='22023'; end;
+  if pg_catalog.to_char(observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')<>m->>'observedAt' then
+    raise exception 'invalid fal identity date' using errcode='22023'; end if;
+  -- Serialize with the same job row locked by consumption; no account/global lock.
+  select * into j from luminar_media_internal.jobs where job_key=p_job and user_id=p_user for update;
+  if not found then raise exception 'fal identity job unavailable' using errcode='22023'; end if;
+  select al.* into a from luminar_media_internal.pilot_budget_allocations al
+    join luminar_media_internal.pilot_budgets b on b.plan_sha256=al.plan_sha256
+    where al.job_key=p_job and al.user_id=p_user and b.project_ref=p_project;
+  if not found or not ((a.provider='fal-minimax-h3-max' and j.action_key='affiliate.shopee.video.minimax.generate')
+    or (a.provider='fal-flux-schnell' and j.action_key='affiliate.shopee.image.generate')) then
+    raise exception 'fal identity allocation unavailable' using errcode='22023'; end if;
+  if ctx is distinct from pg_catalog.jsonb_build_object('jobKey',p_job,'userId',p_user,'projectRef',p_project,
+    'provider',a.provider,'requestSha256',a.request_sha256,'billingScopeSha256',p_scope) then
+    raise exception 'fal identity context mismatch' using errcode='22023'; end if;
+  select pg_catalog.string_agg(value::text,',' order by ord) into pages
+    from pg_catalog.jsonb_array_elements(m->'inventoryPageSha256') with ordinality p(value,ord);
+  -- Exact canonical bytes: rejects duplicate/unknown fields and alternate JSON encodings.
+  canonical:=pg_catalog.format('{"version":1,"context":{"jobKey":"%s","userId":"%s","projectRef":"%s","provider":"%s","requestSha256":"%s","billingScopeSha256":"%s"},"observedAt":"%s","generationKeyIdSha256":"%s","billingKeyIdSha256":"%s","accountBodySha256":"%s","inventoryPageSha256":[%s]}',
+    p_job,p_user,p_project,a.provider,a.request_sha256,p_scope,m->>'observedAt',m->>'generationKeyIdSha256',m->>'billingKeyIdSha256',m->>'accountBodySha256',pages);
+  if canonical is distinct from p_manifest then raise exception 'fal identity not canonical' using errcode='22023'; end if;
+  if a.provider='fal-minimax-h3-max' then
+    select approved_at,expires_at,consumed_at into approved,expiration,consumed from luminar_media_internal.video_submission_grants
+      where job_key=p_job and provider=a.provider and request_sha256=a.request_sha256 and expires_at=a.expires_at;
+  else
+    select approved_at,expires_at,consumed_at into approved,expiration,consumed from luminar_media_internal.image_submission_grants
+      where job_key=p_job and provider=a.provider and request_sha256=a.request_sha256 and expires_at=a.expires_at;
+  end if;
+  stamp:=pg_catalog.clock_timestamp();
+  if not found or approved is null or consumed is not null or expiration<=stamp or j.status<>'dispatching' or j.revision<>2
+    or j.claim_token is null or j.claim_expires_at<=stamp or observed<approved or observed>stamp or observed<stamp-interval '60 seconds'
+    or exists(select 1 from luminar_media_internal.dispatches d where d.job_key=p_job and (d.request_id is not null or d.provider<>a.provider)) then
+    raise exception 'fal identity pre-dispatch window unavailable' using errcode='22023'; end if;
+  claim_hash:=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(j.claim_token::text,'UTF8')),'hex');
+  insert into luminar_media_internal.pilot_fal_dispatch_identities(job_key,identity_sha256,scope_sha256,plan_sha256,grant_approved_at,grant_expires_at,claim_sha256,observed_at,recorded_at,manifest)
+    values(p_job,p_identity,p_scope,a.plan_sha256,approved,expiration,claim_hash,observed,stamp,p_manifest) on conflict(job_key) do nothing;
+  select * into prior from luminar_media_internal.pilot_fal_dispatch_identities where job_key=p_job;
+  if not found or prior.identity_sha256<>p_identity or prior.manifest<>p_manifest or prior.scope_sha256<>p_scope
+    or prior.claim_sha256<>claim_hash or prior.plan_sha256<>a.plan_sha256 or prior.grant_approved_at<>approved or prior.grant_expires_at<>expiration then
+    raise exception 'fal identity conflict' using errcode='22023'; end if;
+  return prior.identity_sha256;
+end $$;
+revoke all on function luminar_media_internal.record_pilot_fal_dispatch_identity(text,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+
+-- Historical lookup only via an exact, still-current billing read authorization.
+-- consumed_at is the local last pre-POST boundary, not a provider timestamp.
+create function luminar_media_internal.load_pilot_fal_dispatch_identity(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare saved luminar_media_internal.pilot_fal_dispatch_identities%rowtype; binding jsonb; consumed timestamptz;
+  approved timestamptz; expiration timestamptz; claim_hash text;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  perform luminar_media_internal.load_pilot_fal_billing_read(p_read,p_job,p_user,p_project,p_scope);
+  binding:=luminar_media_internal.pilot_fal_dispatch_binding(p_job,p_user);
+  select * into saved from luminar_media_internal.pilot_fal_dispatch_identities where job_key=p_job and scope_sha256=p_scope;
+  if not found or saved.plan_sha256 is distinct from binding->>'planSha256'
+    or (saved.manifest::jsonb)->'context' is distinct from pg_catalog.jsonb_build_object('jobKey',p_job,'userId',p_user,'projectRef',p_project,
+      'provider',binding->>'provider','requestSha256',binding->>'requestSha256','billingScopeSha256',p_scope) then
+    raise exception 'fal dispatch identity unavailable' using errcode='22023'; end if;
+  consumed:=(binding->>'consumedAt')::timestamptz;
+  select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(j.claim_token::text,'UTF8')),'hex') into claim_hash
+    from luminar_media_internal.jobs j where j.job_key=p_job and j.user_id=p_user;
+  if binding->>'provider'='fal-minimax-h3-max' then
+    select approved_at,expires_at into approved,expiration from luminar_media_internal.video_submission_grants where job_key=p_job;
+  else
+    select approved_at,expires_at into approved,expiration from luminar_media_internal.image_submission_grants where job_key=p_job;
+  end if;
+  if saved.claim_sha256 is distinct from claim_hash or saved.grant_approved_at is distinct from approved or saved.grant_expires_at is distinct from expiration
+    or consumed<saved.recorded_at or consumed>saved.observed_at+interval '60 seconds' or consumed>=expiration
+    or saved.identity_sha256<>pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(saved.manifest,'UTF8')),'hex') then
+    raise exception 'fal dispatch identity timing or grant mismatch' using errcode='22023'; end if;
+  return pg_catalog.jsonb_build_object('evidence',saved.manifest::jsonb,'identitySha256',saved.identity_sha256,
+    'dispatchedAt',pg_catalog.to_char(consumed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'));
+end $$;
+revoke all on function luminar_media_internal.load_pilot_fal_dispatch_identity(uuid,text,uuid,text,text) from public,anon,authenticated,service_role;
