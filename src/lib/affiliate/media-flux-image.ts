@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { strictJson } from "./media-fal-billing-evidence";
 import { recoverMediaJob, type MediaRecoveryPorts } from "./media-recovery";
 import type { MediaVerificationPorts } from "./media-outcome-verifier";
 import type { createPrivateMediaStore } from "./media-private-storage";
@@ -26,14 +27,14 @@ function prepare(raw:unknown){
     "Produto: "+c.productName,"Benefício informado: "+c.benefit,"Canal editorial: "+c.channel].join("\n");
   const body=JSON.stringify({prompt,image_size:{width,height},num_inference_steps:4,num_images:1,
     enable_safety_checker:true,output_format:"jpeg",sync_mode:false});
-  return {c,body,intent:{jobKey:c.jobKey,provider:FLUX_IMAGE_PROVIDER,requestSha256:hash(body)}};
+  return {c,body,intent:{jobKey:c.jobKey,provider:FLUX_IMAGE_PROVIDER,requestSha256:hash(body)} as const};
 }
 export function describeFluxImageRequest(raw:unknown){return prepare(raw).intent;}
 
 async function bounded(response:Response,max:number,signal:AbortSignal):Promise<Uint8Array>{
   const raw=response.headers.get("content-length");
   const size=raw===null?undefined:Number(raw);
-  if(!response.ok||response.redirected||!response.body||
+  if(signal.aborted||!response.ok||response.redirected||!response.body||
     (size!==undefined&&(!Number.isSafeInteger(size)||size<=0||size>max))){
     void response.body?.cancel().catch(()=>{});throw new Error("Image response unavailable");
   }
@@ -64,25 +65,84 @@ async function exchange<T>(ms:number,run:(signal:AbortSignal)=>Promise<T>):Promi
 }
 const parseJson=(bytes:Uint8Array):unknown=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
 
-// Synthetic wire contract only. Never pass an actual provider transport here.
-// No configuration, credential or mode can enable a paid image POST.
-async function submitFixture(body:string,fixture:(request:Request)=>Promise<Response>){
+// Shared exact wire contract. Simulation supplies a fixed dummy key; the
+// dormant prepared adapter requires a separately consumed durable grant.
+async function submitImage(body:string,key:string,transport:(request:Request)=>Promise<Response>,requireOrigin=false){
   return exchange(5000,async signal=>{
     const request=new Request(submitUrl,{method:"POST",headers:{"Content-Type":"application/json",
-      Authorization:"Key fixture-only","X-Fal-No-Retry":"1"},body,cache:"no-store",redirect:"error",
+      Authorization:"Key "+key,"X-Fal-No-Retry":"1"},body,cache:"no-store",redirect:"error",
       credentials:"omit",referrerPolicy:"no-referrer",signal});
-    const bytes=await bounded(await fixture(request),64*1024,signal);
-    const reply=z.object({request_id:uuid}).parse(parseJson(bytes));
+    const response=await transport(request);
+    if(requireOrigin&&(response.url!==request.url||response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json")){
+      void response.body?.cancel().catch(()=>{});throw new Error("Image response unconfirmed");
+    }
+    const bytes=await bounded(response,64*1024,signal);
+    const reply=z.object({request_id:uuid}).parse(requireOrigin?strictJson(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes)):parseJson(bytes));
     return {requestId:reply.request_id.toLowerCase(),responseSha256:hash(bytes)};
   });
 }
 export function createSyntheticFluxImageSubmit(fixture:(request:Request)=>Promise<Response>){
   return async(raw:unknown)=>{
     const {body}=prepare(raw);
-    return {request_id:(await submitFixture(body,fixture)).requestId};
+    return {request_id:(await submitImage(body,"fixture-only",fixture)).requestId};
   };
 }
 const scopeSchema=z.object({userId:uuid,jobKey:digest,claimToken:uuid}).strict();
+type FluxIntent=Readonly<z.infer<typeof scopeSchema>&{provider:typeof FLUX_IMAGE_PROVIDER;requestSha256:string;
+  generationKeyIdSha256:string;projectRef:string;billingScopeSha256:string}>;
+type FluxReceipt=Readonly<FluxIntent&{requestId:string;responseSha256:string}>;
+type PreparedFluxConfig=Readonly<{mode:"disabled"}>|Readonly<{
+  mode:"approved-pilot";scope:z.infer<typeof scopeSchema>;projectRef:string;billingScopeSha256:string;falKey:string;
+  // A trusted operator adapter must first validate the isolated project,
+  // independent account/credential evidence and retirement guard, AND
+  // atomically consume the exact scoped budget grant. No such live port is
+  // installed. The input/ACK is not itself authentication or permission.
+  authorize:(intent:FluxIntent,signal:AbortSignal)=>Promise<unknown>;
+  recordReceipt:(receipt:FluxReceipt,signal:AbortSignal)=>Promise<unknown>;
+  transport:(request:Request)=>Promise<Response>;
+}>;
+const defer=(reason:"invalid_claim"|"credential_unavailable"|"not_admitted"|"admission_unconfirmed"|"submission_unconfirmed"|"receipt_unconfirmed")=>
+  ({kind:"deferred" as const,reason});
+
+// Dormant composition, no provider fetch default, environment lookup or public
+// route. A potentially consumed grant is never retried or refunded by this
+// adapter. An unknown acknowledgement must be reconciled by the operator.
+export function createPreparedFluxImagePilot(config:PreparedFluxConfig){
+  if(config.mode!=="approved-pilot")return async(raw:unknown)=>{void raw;return {kind:"disabled" as const};};
+  const owner=scopeSchema.parse(config.scope);
+  const projectRef=z.string().regex(/^[a-z0-9]{20}$/).parse(config.projectRef);
+  if(projectRef==="iyckoxyjjnsuaykcjzee")throw new Error("Protected pilot project");
+  const billingScopeSha256=digest.parse(config.billingScopeSha256);
+  const {falKey,authorize,recordReceipt,transport}=config;
+  const credential=typeof falKey==="string"?/^([A-Za-z0-9_-]{1,160}):([!-~]{1,350})$/.exec(falKey):null;
+  return async(raw:unknown)=>{
+    let plan:ReturnType<typeof prepare>;
+    try{plan=prepare(raw);}catch{return defer("invalid_claim");}
+    if(plan.c.jobKey!==owner.jobKey||plan.c.claimToken!==owner.claimToken)return defer("invalid_claim");
+    if(!credential||credential[0]!==falKey||credential[2].includes(":"))return defer("credential_unavailable");
+    const intent:FluxIntent=Object.freeze({...owner,...plan.intent,projectRef,billingScopeSha256,generationKeyIdSha256:hash(credential[1])});
+    try{
+      const allowed=await exchange(5000,async signal=>{
+        const result=await authorize(intent,signal);signal.throwIfAborted();return result;
+      });
+      if(allowed!==true)return defer("not_admitted");
+    }catch{return defer("admission_unconfirmed");}
+    // A claim can expire while the grant is being consumed. Do not send it
+    // afterwards and do not assume a consumed grant can be reclaimed.
+    if(Date.parse(plan.c.claimExpiresAt)<=Date.now())return defer("submission_unconfirmed");
+    let captured:Awaited<ReturnType<typeof submitImage>>;
+    try{captured=await submitImage(plan.body,falKey,transport,true);}
+    catch{return defer("submission_unconfirmed");}
+    try{
+      const receipt=Object.freeze({...intent,...captured});
+      const ack=await exchange(5000,async signal=>{
+        const result=await recordReceipt(receipt,signal);signal.throwIfAborted();return result;
+      });
+      if(ack===true)return {kind:"bound" as const,provider:FLUX_IMAGE_PROVIDER,requestId:captured.requestId};
+    }catch{/* Potentially bound: never resend. */}
+    return defer("receipt_unconfirmed");
+  };
+}
 type ImagePilotConfig=Readonly<{mode:"disabled"}>|Readonly<{
   mode:"simulation";projectUrl:string;serviceCredential:string;fetcher:typeof fetch;
   scope:z.infer<typeof scopeSchema>;fixture:(request:Request)=>Promise<Response>;
@@ -116,8 +176,8 @@ export function createSimulatedFluxImagePilot(config:ImagePilotConfig){
       if(!await rpc("begin_shopee_image_submission",{p_request_sha}))
         return {kind:"deferred" as const,reason:"not_admitted" as const};
     }catch{return {kind:"deferred" as const,reason:"admission_unconfirmed" as const};}
-    let receipt:Awaited<ReturnType<typeof submitFixture>>;
-    try{receipt=await submitFixture(plan.body,fixture);}
+    let receipt:Awaited<ReturnType<typeof submitImage>>;
+    try{receipt=await submitImage(plan.body,"fixture-only",fixture);}
     catch{return {kind:"deferred" as const,reason:"submission_unconfirmed" as const};}
     try{
       if(await rpc("record_shopee_image_submission_receipt",{p_request_sha,p_request:receipt.requestId,p_response_sha:receipt.responseSha256}))

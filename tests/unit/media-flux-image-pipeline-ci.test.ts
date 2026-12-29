@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createSimulatedFluxImagePilot, createFluxImageRecoveryWorker, describeFluxImageRequest, FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
+import { createPreparedFluxImagePilot, createSimulatedFluxImagePilot, createFluxImageRecoveryWorker, describeFluxImageRequest, FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createAccountMediaRecoveryRpc, createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
 import { createPrivateMediaLibrary, createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
@@ -37,28 +37,51 @@ describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX 
     const requestId=randomUUID(),responseBody=JSON.stringify({request_id:requestId});
     const expected=describeFluxImageRequest(claim);
     const fixture=vi.fn(async(req:Request)=>{
-      expect(req.headers.get("authorization")).toBe("Key fixture-only");
+      expect(req.headers.get("authorization")).toBe("Key fixture-gen:fixture-secret");
+      expect(req.headers.get("X-Fal-No-Retry")).toBe("1");
       expect(sha(await req.text())).toBe(expected.requestSha256);
-      return new Response(responseBody,{headers:{"content-type":"application/json"}});
+      const response=new Response(responseBody,{headers:{"content-type":"application/json"}});
+      Object.defineProperty(response,"url",{value:req.url});return response;
     });
     const scope={userId,jobKey:claim.jobKey,claimToken:claim.claimToken};
-    const config={mode:"simulation" as const,projectUrl:base,serviceCredential:service,fetcher:fetch,scope,fixture};
+    const projectRef="disposablefixtureabc";
+    const billingScopeSha256=sha(JSON.stringify(["luminar-fal-account-scope-v1",projectRef,"synthetic-fal-account"]));
+    const headers:Record<string,string>={apikey:service,"Content-Type":"application/json"};
+    if(!service.startsWith("sb_secret_"))headers.Authorization="Bearer "+service;
+    async function rpcCall(name:string,body:object,signal=AbortSignal.timeout(10000)){
+      const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers,body:JSON.stringify(body),redirect:"error",signal});
+      expect(r.ok,"local RPC "+name+" HTTP "+r.status).toBe(true);return r.json() as Promise<unknown>;
+    }
+    // Keep legacy simulation scope regression. The paid-shaped transport now
+    // uses the same durable one-shot RPC under the disposable-only assertions.
+    const oldConfig={mode:"simulation" as const,projectUrl:base,serviceCredential:service,fetcher:fetch,scope,
+      fixture:async()=>{throw Error("Foreign scope must never submit");}};
     expect(await createSimulatedFluxImagePilot({mode:"disabled"})(claim)).toEqual({kind:"disabled"});
-    const wrong=createSimulatedFluxImagePilot({...config,scope:{...scope,userId:randomUUID()}});
+    const wrong=createSimulatedFluxImagePilot({...oldConfig,scope:{...scope,userId:randomUUID()}});
     expect(await wrong(claim)).toEqual({kind:"deferred",reason:"admission_unconfirmed"});
-    const pilot=createSimulatedFluxImagePilot(config);
+    expect(await createPreparedFluxImagePilot({mode:"disabled"})(claim)).toEqual({kind:"disabled"});
+    // These ports are deliberately synthetic for identity and local SQL only.
+    // They do not constitute an independently verified real-provider adapter.
+    const pilot=createPreparedFluxImagePilot({mode:"approved-pilot",scope,projectRef,billingScopeSha256,
+      falKey:"fixture-gen:fixture-secret",transport:fixture,
+      authorize:async(intent,signal)=>{
+        expect(intent).toMatchObject({...scope,provider:FLUX_IMAGE_PROVIDER,projectRef,billingScopeSha256,generationKeyIdSha256:sha("fixture-gen")});
+        return rpcCall("begin_shopee_image_submission",{p_user:intent.userId,p_key:intent.jobKey,p_claim:intent.claimToken,
+          p_provider:intent.provider,p_request_sha:intent.requestSha256},signal);
+      },
+      recordReceipt:async(receipt,signal)=>{
+        expect(receipt).toMatchObject({...scope,provider:FLUX_IMAGE_PROVIDER,projectRef,billingScopeSha256,generationKeyIdSha256:sha("fixture-gen"),
+          requestSha256:expected.requestSha256,responseSha256:sha(responseBody),requestId});
+        return rpcCall("record_shopee_image_submission_receipt",{p_user:receipt.userId,p_key:receipt.jobKey,p_claim:receipt.claimToken,
+          p_provider:receipt.provider,p_request:receipt.requestId,p_request_sha:receipt.requestSha256,p_response_sha:receipt.responseSha256},signal);
+      },
+    });
     expect(await pilot({...claim,benefit:"different"})).toEqual({kind:"deferred",reason:"not_admitted"});
     expect(fixture).not.toHaveBeenCalled();
     const race=await Promise.all([pilot(claim),pilot(claim)]);
     expect(race).toContainEqual({kind:"bound",provider:FLUX_IMAGE_PROVIDER,requestId});
     expect(race).toContainEqual({kind:"deferred",reason:"not_admitted"});
     expect(fixture).toHaveBeenCalledOnce();
-    const headers:Record<string,string>={apikey:service,"Content-Type":"application/json"};
-    if(!service.startsWith("sb_secret_"))headers.Authorization="Bearer "+service;
-    async function rpcCall(name:string,body:object){
-      const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers,body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(10000)});
-      expect(r.ok,"local RPC "+name+" HTTP "+r.status).toBe(true);return r.json() as Promise<unknown>;
-    }
     const receipt={p_user:userId,p_key:claim.jobKey,p_claim:claim.claimToken,p_provider:FLUX_IMAGE_PROVIDER,
       p_request:requestId,p_request_sha:expected.requestSha256,p_response_sha:sha(responseBody)};
     expect(await rpcCall("record_shopee_image_submission_receipt",receipt)).toBe(true);

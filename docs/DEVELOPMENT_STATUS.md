@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — prontidão de homologação dos três motores
+
+FLUX preparado com autorização e recibo injetados, fail-closed, sem runtime de produção. Checklist de saída operacional e primeiro lote real em [preflight](STUDIO_PILOT_PREFLIGHT.md); gratuito somente, dois projetos Free já ativos, não criar terceiro ou comprometer os existentes. Sem mídia externa, custo, migração hospedada ou UI.
+
 ### Incremento 29/12/2026 — revogação local da aprovação fal
 
 Evento privado imutável por aprovação/job, razão enumerada e digest de evidência, binding exata ao titular/projeto/escopo, lock por job para registro/revogação/replay, lookup revogado bloqueado mesmo com nova autorização de leitura. Correlação faz duas releituras sem cache; se revogada durante GET não emite candidato. Não é revogação no fornecedor nem autorização atômica de execução; histórico financeiro independente preservado. Sem novo caminho runtime, migração remota, credenciais, custo ou UI.
