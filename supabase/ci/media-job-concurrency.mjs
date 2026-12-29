@@ -77,7 +77,8 @@ async function call(query,tag,ownerOnly=false){
   }catch(error){
     const code=String(error.stderr??"").match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1];
     if(!code) throw new Error("Local PostgreSQL request failed unexpectedly",{cause:error});
-    return {ok:false,code, message:String(error.stderr??"").split("\n").find(line=>line.startsWith("ERROR:"))};
+    if(tag==="luminar-custody-first"||tag==="luminar-custody-replay") return {ok:false,code,message:String(error.stderr??"").split("\n").find(line=>line.startsWith("ERROR:"))};
+    return {ok:false,code};
   }
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
