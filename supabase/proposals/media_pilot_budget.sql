@@ -686,7 +686,8 @@ begin
     next_value:=payload->>'next_cursor';
     if payload->'has_more' is distinct from pg_catalog.to_jsonb(next_value is not null)
       or (idx=page_count-1 and next_value is not null)
-      or (idx<page_count-1 and (next_value is null or next_value !~ '^[A-Za-z0-9_+/=-]{1,1024}$'
+      or (idx<page_count-1 and (next_value is null or pg_catalog.length(next_value) not between 1 and 1024
+        or next_value !~ '^[A-Za-z0-9_+/=-]+$'
         or next_value=any(seen) or this_count=0)) then
       raise exception 'invalid fal capture pagination' using errcode='22023';
     end if;
