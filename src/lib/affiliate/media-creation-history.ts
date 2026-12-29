@@ -7,7 +7,8 @@ export const creationHistoryItem = z.object({
   format: z.enum(["image", "video"]),
   status: z.enum(["reserved", "dispatching", "reconciliation_required", "capture_pending", "release_pending", "succeeded", "failed", "cancelled"]),
   createdAt: z.iso.datetime({ offset: true }),
-}).strict();
+  assetId: z.string().uuid().transform(value => value.toLowerCase()).nullable(),
+}).strict().refine(item => item.assetId === null || item.status === "succeeded", "Only completed jobs can expose an asset");
 export type CreationHistoryItem = z.infer<typeof creationHistoryItem>;
 export type CreationHistoryResult =
   | { status: "closed" | "denied" | "unavailable" }

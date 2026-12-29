@@ -240,7 +240,8 @@ export function createPrivateMediaLibrary(config:Readonly<{projectUrl:string;pub
       const workspace=uuid.parse(rawWorkspace);
       const rows=z.array(creationHistoryItem).max(CREATION_HISTORY_LIMIT).parse(await userRpc("list_shopee_media_creation_history",{
         p_workspace:workspace,p_limit:CREATION_HISTORY_LIMIT}));
-      if(new Set(rows.map(r=>r.jobKey)).size!==rows.length)throw new Error("Media history unavailable");
+      const assets=rows.flatMap(r=>r.assetId===null?[]:[r.assetId]);
+      if(new Set(rows.map(r=>r.jobKey)).size!==rows.length||new Set(assets).size!==assets.length)throw new Error("Media history unavailable");
       return rows;
     },
     async download(rawWorkspace:unknown,rawAsset:unknown):Promise<Response>{

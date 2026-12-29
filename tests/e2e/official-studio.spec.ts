@@ -14,8 +14,9 @@ test.beforeAll(async () => {
       import {OfficialProducts} from "./src/components/official/official-products";
       import {OfficialStudio} from "./src/components/official/official-studio";
       const state=window.__studioFixture={calls:[],copies:[],historyCalls:0,historyResult:{status:"ready",items:[
-        {jobKey:"a".repeat(64),productName:"Criação sintética A",format:"video",status:"reconciliation_required",createdAt:"2026-12-28T12:00:00Z"},
-        {jobKey:"b".repeat(64),productName:"Criação sintética B",format:"image",status:"succeeded",createdAt:"2026-12-28T12:00:00Z"}
+        {jobKey:"a".repeat(64),productName:"Criação sintética A",format:"video",status:"reconciliation_required",assetId:null,createdAt:"2026-12-28T12:00:00Z"},
+        {jobKey:"b".repeat(64),productName:"Criação sintética B",format:"image",status:"succeeded",assetId:"ca500000-0000-4000-8000-000000000001",createdAt:"2026-12-28T12:00:00Z"},
+        {jobKey:"c".repeat(64),productName:"Criação sem arquivo",format:"image",status:"succeeded",assetId:null,createdAt:"2026-12-28T12:00:00Z"}
       ]}};
       const loadHistory=async()=>{state.historyCalls++;return state.historyResult;};
       Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{state.copies.push(text);}}});
@@ -103,8 +104,10 @@ test("private history displays durable statuses and removes old rows on denied r
   const history=page.locator(".studio-history");
   await expect(history).toContainText("Em verificação");
   await expect(history).toContainText("Concluída");
-  await expect(history.getByRole("link",{name:"Biblioteca"})).toHaveCount(1);
-  await expect(history.getByRole("link",{name:"Biblioteca"})).toHaveAttribute("href","/affiliate/studio/biblioteca");
+  await expect(history.getByRole("link")).toHaveCount(1);
+  await expect(history.getByRole("link",{name:"Baixar Criação sintética B"})).toHaveAttribute("href","/api/affiliate/studio/library/ca500000-0000-4000-8000-000000000001");
+  await expect(history.getByText("Arquivo indisponível")).toBeVisible();
+  await expect(history.getByRole("link",{name:"Baixar Criação sem arquivo"})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("official-private-history-320.png"),fullPage:true});
   await page.evaluate(()=>{Object.assign((window as unknown as {__studioFixture:object}).__studioFixture,{historyResult:{status:"denied"}});});

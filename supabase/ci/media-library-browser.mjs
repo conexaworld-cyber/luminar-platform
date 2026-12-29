@@ -116,6 +116,19 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     await denied(a,"/api/affiliate/studio/library/"+randomUUID());
     await denied(a,"/api/affiliate/studio/library/not-a-uuid");
 
+    step="owner direct download from official creation history";
+    await page.goto(site+"/affiliate/official?tab=estudio");
+    const history=page.locator(".studio-history");
+    const historyDownload=history.getByRole("link",{name:"Baixar Fone Bluetooth"});
+    await historyDownload.waitFor();
+    assert.equal(await history.getByRole("link",{name:/Baixar /}).count(),1);
+    assert.equal(await historyDownload.getAttribute("href"),downloadPath);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const historyPending=page.waitForEvent("download");
+    await historyDownload.click();
+    const historyFile=await historyPending;
+    assert.deepEqual(readFileSync(await historyFile.path()),image);
+
     step="same workspace different account";
     const b=await context();
     const bp=await login(b,other);
@@ -123,6 +136,11 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     await bp.getByRole("heading",{name:"Nenhum arquivo disponível nesta página"}).waitFor();
     assert.equal(await bp.getByRole("link",{name:/Baixar /}).count(),0);
     await denied(b);
+    await bp.goto(site+"/affiliate/official?tab=estudio");
+    await bp.locator(".studio-history").getByText("Nenhuma criação de mídia encontrada.").waitFor();
+    assert.equal(await bp.locator(".studio-history").getByRole("link",{name:/Baixar /}).count(),0);
+    await denied(b);
+    await bp.goto(site+pagePath);
     // The two contexts are independent. A denied request does not affect A.
     assert.equal((await a.request.get(site+downloadPath)).status(),200);
     step="concurrent owner downloads and quota isolation";

@@ -304,7 +304,17 @@ const creationHistory=await authRequest("/rest/v1/rpc/list_shopee_media_creation
 assert.equal(creationHistory.length,6);
 assert.equal(creationHistory.filter(row=>row.status==="succeeded").length,3);
 assert.equal(creationHistory.filter(row=>row.status==="dispatching").length,1);
-assert.ok(creationHistory.every(row=>Object.keys(row).sort().join(",")==="createdAt,format,jobKey,productName,status"));
+assert.equal(creationHistory.find(row=>row.jobKey===key).assetId,"ca500000-0000-4000-8000-000000000001");
+assert.equal(creationHistory.filter(row=>row.assetId!==null).length,3);
+assert.ok(creationHistory.filter(row=>row.status!=="succeeded").every(row=>row.assetId===null));
+for (const row of creationHistory.filter(row=>row.assetId!==null)) {
+  const descriptor=await authRequest("/rest/v1/rpc/get_shopee_media_library_asset",
+    {apikey:anonKey,Authorization:"Bearer "+first.token},{p_workspace:workspace,p_asset:row.assetId});
+  assert.equal(descriptor.jobKey,row.jobKey);
+  assert.equal(descriptor.assetId,row.assetId);
+}
+
+assert.ok(creationHistory.every(row=>Object.keys(row).sort().join(",")==="assetId,createdAt,format,jobKey,productName,status"));
 const foreignHistory=await fetch(api+"/rest/v1/rpc/list_shopee_media_creation_history",{method:"POST",
   headers:{apikey:anonKey,Authorization:"Bearer "+libraryOtherSession.access_token,"Content-Type":"application/json"},
   body:JSON.stringify({p_workspace:workspace,p_limit:20}),redirect:"error",signal:AbortSignal.timeout(10000)});

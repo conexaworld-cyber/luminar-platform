@@ -343,7 +343,7 @@ create index media_jobs_owner_history_idx
   on luminar_media_internal.jobs(user_id,workspace_id,created_at desc,job_key desc);
 
 create function luminar_media_library.list_creation_history(p_workspace uuid,p_limit integer)
-returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz)
+returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz,"assetId" uuid)
 language plpgsql stable security definer set search_path='' as $$
 declare actor uuid;
 begin
@@ -354,17 +354,30 @@ begin
   if actor is null then
     raise exception using errcode='42501',message='Media access denied';
   end if;
-  return query select j.job_key,j.product_name,
+  -- Limit the own-history page before resolving each exact asset through the
+  -- same policy that authorizes downloads. Never fall back to another asset.
+  return query
+  with recent as materialized (
+    select j.job_key,j.product_name,j.action_key,j.status,j.created_at
+    from luminar_media_internal.jobs j
+    where j.user_id=actor and j.workspace_id=p_workspace
+    order by j.created_at desc,j.job_key desc limit p_limit
+  )
+  select j.job_key,j.product_name,
     case when j.action_key='affiliate.shopee.image.generate' then 'image' else 'video' end,
-    j.status,j.created_at
-  from luminar_media_internal.jobs j
-  where j.user_id=actor and j.workspace_id=p_workspace
-  order by j.created_at desc,j.job_key desc limit p_limit;
+    j.status,j.created_at,
+    case when j.status='succeeded' then (
+      select v.asset_id from luminar_media_internal.assets a
+      cross join lateral luminar_media_library.visible_assets(p_workspace,a.asset_id,null,null,1,'todos') v
+      where a.job_key=j.job_key and v.job_key=j.job_key and v.asset_id=a.asset_id
+    ) else null::uuid end
+  from recent j
+  order by j.created_at desc,j.job_key desc;
 end; $$;
 revoke all on function luminar_media_library.list_creation_history(uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_library.list_creation_history(uuid,integer) to authenticated;
 create function public.list_shopee_media_creation_history(p_workspace uuid,p_limit integer)
-returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz)
+returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz,"assetId" uuid)
 language sql stable security invoker set search_path='' as $$
   select * from luminar_media_library.list_creation_history($1,$2);
 $$;

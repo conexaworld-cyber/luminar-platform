@@ -579,6 +579,8 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and status='succeeded' and format='image'),'own completed job visible');
+select extensions.is((select "assetId" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'fa200000-0000-4000-8000-000000000001'::uuid,'completed history points to exact authorized asset');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where status<>'succeeded' and "assetId" is not null),'all non-completed statuses hide asset');
 select extensions.ok((select count(*) from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',1))=1,'history bounded to requested count');
 select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',21)$q$,'22023',null,'excessive history page denied');
 select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000099',20)$q$,'42501',null,'workspace spoof rejected for history');
@@ -595,11 +597,23 @@ select extensions.throws_ok($q$select * from public.list_shopee_media_library('f
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',now(),null,1)$q$,'22023',null,'partial cursor rejected');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',(select "registeredAt" from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'fa200000-0000-4000-8000-000000000001',50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'cursor excludes previously delivered asset');
 reset role;
+-- Deliberately corrupt metadata in the disposable fixture. The completed job
+-- remains visible, but its file is withheld by the shared library policy.
+update luminar_media_internal.assets set object_path='fixture-invalid-history-path'
+  where asset_id='fa200000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and status='succeeded' and "assetId" is null),'invalid private path hides asset without hiding job');
+reset role;
+update luminar_media_internal.assets a set object_path=j.workspace_id::text||'/'||j.user_id::text||'/'||j.job_key||'/'||a.sha256||'.png'
+  from luminar_media_internal.jobs j where a.job_key=j.job_key and a.asset_id='fa200000-0000-4000-8000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'same workspace other member cannot read A asset');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'same workspace member cannot see A history');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace member cannot see A asset ID in history');
 select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.cap_b1')),'member B sees own job in the shared workspace');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000002',20) where "jobKey"=current_setting('luminar.test.cap_a2')),'member B cannot see A in second workspace');
 

@@ -195,3 +195,7 @@ pending_reservation → reserved → dispatching → processing → capture_pend
 ## Histórico privado de criação — proposta 28/12/2026
 
 Leitura autenticada de até 20 jobs por conta e workspace, ordenada por created_at/job_key e índice correspondente. Reusa authorized_actor da biblioteca; nega sessão inválida, entitlement/aceites/membership ausentes e workspace não autorizado, mesmo com JWT válido. Retorna apenas jobKey opaco, productName, format, status e createdAt. Nenhum prompt, preço, recibo, caminho, URL ou credencial. A UI não calcula percentual, não reenvia jobs e não presume arquivo disponível a partir do status: encaminha concluídos à biblioteca que verifica separadamente o asset e a captura. Atualização manual, sem fila/polling global. Gate local descartável; não há migração hosted nem operação paga.
+
+## Download diretamente do histórico — proposta 28/12/2026
+
+O resultado de list_creation_history inclui assetId opcional em valor (UUID ou null). Somente job sucedido e asset de mesmo job, workspace e titular que passa visible_assets (registro, resultado verificado, captura e ledger correspondente, path canônico e autorização atual) pode expor o ID. A página é limitada antes das verificações individuais. O ID não concede acesso: Baixar reutiliza GET da biblioteca, com reautorização e verificação dos bytes, sem URL assinada ou custo de crédito. Completed sem asset mostra indisponível. Não se afirma existência física no Storage até GET. A proposta permanece descartável; nenhum schema hosted alterado.

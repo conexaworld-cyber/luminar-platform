@@ -6,7 +6,7 @@ import { readStudioCreationHistory } from "@/app/actions/studio-creation-history
 const resolve = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/affiliate/media-library-access", () => ({ resolveMediaLibrary: resolve }));
 const workspace = "ca200000-0000-4000-8000-000000000001";
-const row = { jobKey: "a".repeat(64), productName: "Produto", format: "image", status: "reserved", createdAt: "2026-12-28T00:00:00+00:00" };
+const row = { jobKey: "a".repeat(64), productName: "Produto", format: "image", status: "reserved", assetId: null, createdAt: "2026-12-28T00:00:00+00:00" };
 const config = { projectUrl: "https://example.invalid", publishableKey: "sb_publishable_fake", accessToken: "user-fixture", serviceCredential: "sb_secret_fake" };
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
@@ -24,6 +24,25 @@ describe("creation history read-only transport", () => {
   });
   it.each([{ rows: [{...row,status:"unknown"}] }, { rows: [{...row,provider:"secret"}] }, { rows: [row,row] }, { rows: Array(21).fill(row) }])("rejects malformed, excess or duplicate metadata", async ({rows}) => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(rows)));
+    await expect(createPrivateMediaLibrary(config).listHistory(workspace)).rejects.toThrow();
+  });
+  it("allows the exact verified asset only on completed jobs", async () => {
+    const assetId = "ca500000-0000-4000-8000-000000000001";
+    const completed = {...row,status:"succeeded",assetId};
+    const unavailable = {...row,jobKey:"b".repeat(64),status:"succeeded",assetId:null};
+    vi.stubGlobal("fetch",vi.fn(async()=>Response.json([completed,unavailable])));
+    expect(await createPrivateMediaLibrary(config).listHistory(workspace)).toEqual([completed,unavailable]);
+  });
+  it.each(["reserved","dispatching","capture_pending","release_pending","reconciliation_required","failed","cancelled"])("rejects a downloadable ID on %s",async status=>{
+    vi.stubGlobal("fetch",vi.fn(async()=>Response.json([{...row,status,assetId:"ca500000-0000-4000-8000-000000000001"}])));
+    await expect(createPrivateMediaLibrary(config).listHistory(workspace)).rejects.toThrow();
+  });
+  it("rejects an invalid asset UUID and duplicate asset association", async () => {
+    const completed = {...row,status:"succeeded",assetId:"ca500000-0000-4000-8000-000000000001"};
+    const fetcher=vi.fn().mockResolvedValueOnce(Response.json([{...completed,assetId:"../other"}]))
+      .mockResolvedValueOnce(Response.json([completed,{...completed,jobKey:"b".repeat(64)}]));
+    vi.stubGlobal("fetch",fetcher);
+    await expect(createPrivateMediaLibrary(config).listHistory(workspace)).rejects.toThrow();
     await expect(createPrivateMediaLibrary(config).listHistory(workspace)).rejects.toThrow();
   });
   it("rejects invalid workspace before transport", async () => {

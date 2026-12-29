@@ -45,7 +45,9 @@ export function OfficialCreationHistory({ load }: { load: () => Promise<Creation
     {result?.status === "ready" && result.items.length > 0 && <div className="hist">
       {result.items.map(item => <div key={item.jobKey}>
         <span className="two"><b>{item.productName}</b><span>{item.format === "video" ? "Vídeo" : "Imagem"} · {creationStatusLabels[item.status]} · <time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time></span></span>
-        {item.status === "succeeded" && <a className="btn btn-ln btn-sm" href="/affiliate/studio/biblioteca">Biblioteca</a>}
+        {item.status === "succeeded" && (item.assetId ?
+          <a className="btn btn-ln btn-sm" href={"/api/affiliate/studio/library/" + item.assetId} aria-label={"Baixar " + item.productName}>Baixar</a> :
+          <span className="sub">Arquivo indisponível</span>)}
       </div>)}
     </div>}
   </div>;
