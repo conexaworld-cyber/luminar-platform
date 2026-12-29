@@ -77,7 +77,7 @@ async function call(query,tag,ownerOnly=false){
   }catch(error){
     const code=String(error.stderr??"").match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1];
     if(!code) throw new Error("Local PostgreSQL request failed unexpectedly",{cause:error});
-    return {ok:false,code};
+    return {ok:false,code, message:String(error.stderr??"").split("\n").find(line=>line.startsWith("ERROR:"))};
   }
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -811,7 +811,7 @@ assert.equal((await call(custodyRecordSql({...falVideoRead,accountId:capacityUse
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"0");
 const custodyReplay=await Promise.all([call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-first",true),
   call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-replay",true)]);
-assert.equal(custodyReplay.filter(r=>r.ok&&r.value===videoCapture.captureSha256).length,2);
+assert.equal(custodyReplay.filter(r=>r.ok&&r.value===videoCapture.captureSha256).length,2,JSON.stringify(custodyReplay));
 assert.equal(fixture(custodyRecordSql(falImageRead,imageCapture)),imageCapture.captureSha256);
 assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
 assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
