@@ -621,3 +621,4 @@
 .official-painel .studio-history { margin-bottom: var(--sp-4); }
 .official-painel .studio-history .hist > div { flex-wrap: wrap; }
 .official-painel .studio-history .two { min-width: 0; overflow-wrap: anywhere; }
+.official-painel .studio-history .credit-state { display: block; }

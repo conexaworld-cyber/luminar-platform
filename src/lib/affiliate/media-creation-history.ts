@@ -7,8 +7,14 @@ export const creationHistoryItem = z.object({
   format: z.enum(["image", "video"]),
   status: z.enum(["reserved", "dispatching", "reconciliation_required", "capture_pending", "release_pending", "succeeded", "failed", "cancelled"]),
   createdAt: z.iso.datetime({ offset: true }),
+  creditState: z.enum(["reserved", "captured", "released", "unverified"]),
   assetId: z.string().uuid().transform(value => value.toLowerCase()).nullable(),
-}).strict().refine(item => item.assetId === null || item.status === "succeeded", "Only completed jobs can expose an asset");
+}).strict().refine(item => item.assetId === null || (item.status === "succeeded" && item.creditState === "captured"), "Only verified captured jobs can expose an asset")
+  .refine(item => item.creditState === "unverified" ||
+    (item.creditState === "captured" && item.status === "succeeded") ||
+    (item.creditState === "released" && ["failed", "cancelled"].includes(item.status)) ||
+    (item.creditState === "reserved" && !["succeeded", "failed", "cancelled"].includes(item.status)),
+  "Credit state must match the verified job lifecycle");
 export type CreationHistoryItem = z.infer<typeof creationHistoryItem>;
 export type CreationHistoryResult =
   | { status: "closed" | "denied" | "unavailable" }
@@ -23,4 +29,11 @@ export const creationStatusLabels: Record<CreationHistoryItem["status"], string>
   succeeded: "Concluída",
   failed: "Falhou",
   cancelled: "Cancelada",
+};
+
+export const creationCreditLabels: Record<CreationHistoryItem["creditState"], string> = {
+  reserved: "Créditos reservados",
+  captured: "Créditos cobrados",
+  released: "Créditos liberados",
+  unverified: "Situação dos créditos em verificação",
 };

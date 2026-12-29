@@ -304,6 +304,9 @@ const creationHistory=await authRequest("/rest/v1/rpc/list_shopee_media_creation
 assert.equal(creationHistory.length,6);
 assert.equal(creationHistory.filter(row=>row.status==="succeeded").length,3);
 assert.equal(creationHistory.filter(row=>row.status==="dispatching").length,1);
+assert.equal(creationHistory.filter(row=>row.creditState==="captured"&&row.status==="succeeded").length,3);
+assert.equal(creationHistory.filter(row=>row.creditState==="released"&&["failed","cancelled"].includes(row.status)).length,2);
+assert.equal(creationHistory.filter(row=>row.creditState==="reserved"&&row.status==="dispatching").length,1);
 assert.equal(creationHistory.find(row=>row.jobKey===key).assetId,"ca500000-0000-4000-8000-000000000001");
 assert.equal(creationHistory.filter(row=>row.assetId!==null).length,3);
 assert.ok(creationHistory.filter(row=>row.status!=="succeeded").every(row=>row.assetId===null));
@@ -314,7 +317,7 @@ for (const row of creationHistory.filter(row=>row.assetId!==null)) {
   assert.equal(descriptor.assetId,row.assetId);
 }
 
-assert.ok(creationHistory.every(row=>Object.keys(row).sort().join(",")==="assetId,createdAt,format,jobKey,productName,status"));
+assert.ok(creationHistory.every(row=>Object.keys(row).sort().join(",")==="assetId,createdAt,creditState,format,jobKey,productName,status"));
 const foreignHistory=await fetch(api+"/rest/v1/rpc/list_shopee_media_creation_history",{method:"POST",
   headers:{apikey:anonKey,Authorization:"Bearer "+libraryOtherSession.access_token,"Content-Type":"application/json"},
   body:JSON.stringify({p_workspace:workspace,p_limit:20}),redirect:"error",signal:AbortSignal.timeout(10000)});

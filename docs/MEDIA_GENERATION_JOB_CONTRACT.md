@@ -1,5 +1,9 @@
 # Contrato interno de jobs de mídia — Shopee Afiliado
 
+### 2026-12-28 — Estado de créditos por criação no painel oficial (PR #34)
+
+O RPC de histórico JWT-only retorna `creditState` derivado da reserva vinculada ao job e do conjunto completo de recibos por reserva (exatamente um reserve; terminal exige exatamente mais um capture ou release com valor/sinal/chave/workspace/hub corretos). A captura exige outcome de arquivo verificado e revisão terminal correspondente; a liberação exige não-envio comprovado antes de claim ou outcome definitivo de ausência/cancelamento após claim. A reconciliação de envio ambíguo não constitui liberação. Inconsistência retorna unverified e não oferece download no histórico; não corrige recibos, não estorna, não cria uma nova cobrança e não modifica a política de download existente. O índice parcial por reservation_id limita a busca à reserva correspondente após autorização e limite de 20. Tráfego de leitura não altera ledger, saldo ou reserva. O painel mostra apenas estado textual, sem dados financeiros detalhados ou valores comerciais. Ambiente descartável, não instalado no Supabase hospedado.
+
 ### 2026-12-22 — Estúdio: biblioteca privada e entrega autorizada (PR #23)
 
 - Base validada `cc75c1f8b3bd9e4dd0fb6740289b2422f5d4e3c5`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772729) 666 unitários, 10 decoder, 46 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772762) 689 pgTAP, 500 claims/tokens; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51100772767); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7957591039).

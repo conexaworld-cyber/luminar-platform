@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { creationStatusLabels, type CreationHistoryResult } from "@/lib/affiliate/media-creation-history";
+import { creationCreditLabels, creationStatusLabels, type CreationHistoryResult } from "@/lib/affiliate/media-creation-history";
 
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
 
@@ -44,7 +44,7 @@ export function OfficialCreationHistory({ load }: { load: () => Promise<Creation
     </div>
     {result?.status === "ready" && result.items.length > 0 && <div className="hist">
       {result.items.map(item => <div key={item.jobKey}>
-        <span className="two"><b>{item.productName}</b><span>{item.format === "video" ? "Vídeo" : "Imagem"} · {creationStatusLabels[item.status]} · <time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time></span></span>
+        <span className="two"><b>{item.productName}</b><span>{item.format === "video" ? "Vídeo" : "Imagem"} · {creationStatusLabels[item.status]} · <time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time></span><span className="credit-state">{creationCreditLabels[item.creditState]}</span></span>
         {item.status === "succeeded" && (item.assetId ?
           <a className="btn btn-ln btn-sm" href={"/api/affiliate/studio/library/" + item.assetId} aria-label={"Baixar " + item.productName}>Baixar</a> :
           <span className="sub">Arquivo indisponível</span>)}

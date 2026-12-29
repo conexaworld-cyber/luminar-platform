@@ -121,6 +121,7 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     const history=page.locator(".studio-history");
     const historyDownload=history.getByRole("link",{name:"Baixar Fone Bluetooth"});
     await historyDownload.waitFor();
+    await history.getByText("Créditos cobrados",{exact:true}).waitFor();
     assert.equal(await history.getByRole("link",{name:/Baixar /}).count(),1);
     assert.equal(await historyDownload.getAttribute("href"),downloadPath);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

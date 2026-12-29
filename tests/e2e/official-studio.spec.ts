@@ -14,9 +14,10 @@ test.beforeAll(async () => {
       import {OfficialProducts} from "./src/components/official/official-products";
       import {OfficialStudio} from "./src/components/official/official-studio";
       const state=window.__studioFixture={calls:[],copies:[],historyCalls:0,historyResult:{status:"ready",items:[
-        {jobKey:"a".repeat(64),productName:"Criação sintética A",format:"video",status:"reconciliation_required",assetId:null,createdAt:"2026-12-28T12:00:00Z"},
-        {jobKey:"b".repeat(64),productName:"Criação sintética B",format:"image",status:"succeeded",assetId:"ca500000-0000-4000-8000-000000000001",createdAt:"2026-12-28T12:00:00Z"},
-        {jobKey:"c".repeat(64),productName:"Criação sem arquivo",format:"image",status:"succeeded",assetId:null,createdAt:"2026-12-28T12:00:00Z"}
+        {jobKey:"a".repeat(64),productName:"Criação sintética A",format:"video",status:"reconciliation_required",creditState:"reserved",assetId:null,createdAt:"2026-12-28T12:00:00Z"},
+        {jobKey:"b".repeat(64),productName:"Criação sintética B",format:"image",status:"succeeded",creditState:"captured",assetId:"ca500000-0000-4000-8000-000000000001",createdAt:"2026-12-28T12:00:00Z"},
+        {jobKey:"c".repeat(64),productName:"Criação sem arquivo",format:"image",status:"succeeded",creditState:"unverified",assetId:null,createdAt:"2026-12-28T12:00:00Z"},
+        {jobKey:"d".repeat(64),productName:"Criação com falha confirmada",format:"video",status:"failed",creditState:"released",assetId:null,createdAt:"2026-12-28T12:00:00Z"}
       ]}};
       const loadHistory=async()=>{state.historyCalls++;return state.historyResult;};
       Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{state.copies.push(text);}}});
@@ -103,6 +104,10 @@ test("private history displays durable statuses and removes old rows on denied r
   await mount(page,320,true,true,true);
   const history=page.locator(".studio-history");
   await expect(history).toContainText("Em verificação");
+  await expect(history.getByText("Créditos reservados",{exact:true})).toBeVisible();
+  await expect(history.getByText("Créditos cobrados",{exact:true})).toBeVisible();
+  await expect(history.getByText("Créditos liberados",{exact:true})).toBeVisible();
+  await expect(history.getByText("Situação dos créditos em verificação",{exact:true})).toBeVisible();
   await expect(history).toContainText("Concluída");
   await expect(history.getByRole("link")).toHaveCount(1);
   await expect(history.getByRole("link",{name:"Baixar Criação sintética B"})).toHaveAttribute("href","/api/affiliate/studio/library/ca500000-0000-4000-8000-000000000001");

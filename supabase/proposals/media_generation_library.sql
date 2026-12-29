@@ -342,8 +342,12 @@ revoke all on function luminar_media_delivery.recover_orphaned_slot(uuid,bigint,
 create index media_jobs_owner_history_idx
   on luminar_media_internal.jobs(user_id,workspace_id,created_at desc,job_key desc);
 
+-- Bounded receipt lookup by reservation, including unexpected additional entries.
+create index media_credit_ledger_reservation_idx on public.workspace_hub_credit_ledger(reservation_id)
+  where reservation_id is not null;
+
 create function luminar_media_library.list_creation_history(p_workspace uuid,p_limit integer)
-returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz,"assetId" uuid)
+returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz,"assetId" uuid,"creditState" text)
 language plpgsql stable security definer set search_path='' as $$
 declare actor uuid;
 begin
@@ -358,26 +362,62 @@ begin
   -- same policy that authorizes downloads. Never fall back to another asset.
   return query
   with recent as materialized (
-    select j.job_key,j.product_name,j.action_key,j.status,j.created_at
+    select j.*
     from luminar_media_internal.jobs j
     where j.user_id=actor and j.workspace_id=p_workspace
     order by j.created_at desc,j.job_key desc limit p_limit
+  ), billing as materialized (
+    select j.job_key,
+      case
+        when r.id is null or receipts.reserve_count<>1 then 'unverified'
+        when r.status='reserved' and receipts.total=1
+          and j.status in ('reserved','dispatching','reconciliation_required','capture_pending','release_pending') then 'reserved'
+        when r.status='captured' and receipts.total=2 and receipts.capture_count=1
+          and j.status='succeeded' and o.outcome='verified_output_stored'
+          and o.asset_id is not null and j.revision=o.source_revision+2 then 'captured'
+        when r.status='released' and receipts.total=2 and receipts.release_count=1
+          and j.status in ('failed','cancelled') and j.release_outcome=j.status and (
+            (j.status='cancelled' and j.claim_token is null and o.job_key is null and j.revision=3)
+            or (j.claim_token is not null and o.asset_id is null and j.revision=o.source_revision+2
+              and ((j.status='failed' and o.outcome='verified_no_output')
+                or (j.status='cancelled' and o.outcome='verified_provider_cancelled')))
+          ) then 'released'
+        else 'unverified'
+      end as credit_state
+    from recent j
+    left join public.workspace_hub_credit_reservations r on r.id=j.reservation_id
+      and r.workspace_id=j.workspace_id and r.hub_key='affiliate' and r.created_by=j.user_id
+      and r.idempotency_key='media:'||j.job_key and r.amount_credits=j.price_credits
+    left join luminar_media_internal.outcomes o on o.job_key=j.job_key
+    cross join lateral (
+      select count(*) as total,
+        count(*) filter (where l.workspace_id=j.workspace_id and l.hub_key='affiliate'
+          and l.entry_type='reserve' and l.amount_credits=j.price_credits
+          and l.idempotency_key='reserve:'||r.id::text) as reserve_count,
+        count(*) filter (where l.workspace_id=j.workspace_id and l.hub_key='affiliate'
+          and l.entry_type='capture' and l.amount_credits=-j.price_credits
+          and l.idempotency_key='capture:'||r.id::text) as capture_count,
+        count(*) filter (where l.workspace_id=j.workspace_id and l.hub_key='affiliate'
+          and l.entry_type='release' and l.amount_credits=j.price_credits
+          and l.idempotency_key='release:'||r.id::text) as release_count
+      from public.workspace_hub_credit_ledger l where l.reservation_id=r.id
+    ) receipts
   )
   select j.job_key,j.product_name,
     case when j.action_key='affiliate.shopee.image.generate' then 'image' else 'video' end,
     j.status,j.created_at,
-    case when j.status='succeeded' then (
+    case when j.status='succeeded' and b.credit_state='captured' then (
       select v.asset_id from luminar_media_internal.assets a
       cross join lateral luminar_media_library.visible_assets(p_workspace,a.asset_id,null,null,1,'todos') v
       where a.job_key=j.job_key and v.job_key=j.job_key and v.asset_id=a.asset_id
-    ) else null::uuid end
-  from recent j
+    ) else null::uuid end,b.credit_state
+  from recent j join billing b using(job_key)
   order by j.created_at desc,j.job_key desc;
 end; $$;
 revoke all on function luminar_media_library.list_creation_history(uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function luminar_media_library.list_creation_history(uuid,integer) to authenticated;
 create function public.list_shopee_media_creation_history(p_workspace uuid,p_limit integer)
-returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz,"assetId" uuid)
+returns table("jobKey" text,"productName" text,format text,status text,"createdAt" timestamptz,"assetId" uuid,"creditState" text)
 language sql stable security invoker set search_path='' as $$
   select * from luminar_media_library.list_creation_history($1,$2);
 $$;

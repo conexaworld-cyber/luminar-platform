@@ -6,7 +6,7 @@ import { readStudioCreationHistory } from "@/app/actions/studio-creation-history
 const resolve = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/affiliate/media-library-access", () => ({ resolveMediaLibrary: resolve }));
 const workspace = "ca200000-0000-4000-8000-000000000001";
-const row = { jobKey: "a".repeat(64), productName: "Produto", format: "image", status: "reserved", assetId: null, createdAt: "2026-12-28T00:00:00+00:00" };
+const row = { jobKey: "a".repeat(64), productName: "Produto", format: "image", status: "reserved", creditState: "reserved", assetId: null, createdAt: "2026-12-28T00:00:00+00:00" };
 const config = { projectUrl: "https://example.invalid", publishableKey: "sb_publishable_fake", accessToken: "user-fixture", serviceCredential: "sb_secret_fake" };
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
@@ -28,8 +28,8 @@ describe("creation history read-only transport", () => {
   });
   it("allows the exact verified asset only on completed jobs", async () => {
     const assetId = "ca500000-0000-4000-8000-000000000001";
-    const completed = {...row,status:"succeeded",assetId};
-    const unavailable = {...row,jobKey:"b".repeat(64),status:"succeeded",assetId:null};
+    const completed = {...row,status:"succeeded",creditState:"captured",assetId};
+    const unavailable = {...row,jobKey:"b".repeat(64),status:"succeeded",creditState:"captured",assetId:null};
     vi.stubGlobal("fetch",vi.fn(async()=>Response.json([completed,unavailable])));
     expect(await createPrivateMediaLibrary(config).listHistory(workspace)).toEqual([completed,unavailable]);
   });
@@ -37,8 +37,31 @@ describe("creation history read-only transport", () => {
     vi.stubGlobal("fetch",vi.fn(async()=>Response.json([{...row,status,assetId:"ca500000-0000-4000-8000-000000000001"}])));
     await expect(createPrivateMediaLibrary(config).listHistory(workspace)).rejects.toThrow();
   });
+  it.each([
+    {status:"succeeded",creditState:"reserved"},
+    {status:"failed",creditState:"captured"},
+    {status:"dispatching",creditState:"released"},
+    {status:"cancelled",creditState:"reserved"},
+    {status:"reserved",creditState:"unknown"},
+    {status:"reserved",creditState:undefined},
+    {status:"succeeded",creditState:"unverified",assetId:"ca500000-0000-4000-8000-000000000001"},
+  ])("rejects contradictory or missing credit state: %j",async patch=>{
+    vi.stubGlobal("fetch",vi.fn(async()=>Response.json([{...row,...patch}])));
+    await expect(createPrivateMediaLibrary(config).listHistory(workspace)).rejects.toThrow();
+  });
+  it.each([
+    {status:"reconciliation_required",creditState:"reserved"},
+    {status:"failed",creditState:"released"},
+    {status:"cancelled",creditState:"released"},
+    {status:"succeeded",creditState:"unverified"},
+    {status:"release_pending",creditState:"reserved"},
+  ])("preserves verified or uncertain credit state: %j",async patch=>{
+    const fixture={...row,...patch};
+    vi.stubGlobal("fetch",vi.fn(async()=>Response.json([fixture])));
+    expect(await createPrivateMediaLibrary(config).listHistory(workspace)).toEqual([fixture]);
+  });
   it("rejects an invalid asset UUID and duplicate asset association", async () => {
-    const completed = {...row,status:"succeeded",assetId:"ca500000-0000-4000-8000-000000000001"};
+    const completed = {...row,status:"succeeded",creditState:"captured",assetId:"ca500000-0000-4000-8000-000000000001"};
     const fetcher=vi.fn().mockResolvedValueOnce(Response.json([{...completed,assetId:"../other"}]))
       .mockResolvedValueOnce(Response.json([completed,{...completed,jobKey:"b".repeat(64)}]));
     vi.stubGlobal("fetch",fetcher);

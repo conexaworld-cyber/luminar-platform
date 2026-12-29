@@ -228,6 +228,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'library denies registered but unsettled artifact');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'reserved','verified output pending capture still holds credits');
 select extensions.is((select count(*) from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50)),0::bigint,'library omits pending capture');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -580,6 +581,9 @@ select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001'
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and status='succeeded' and format='image'),'own completed job visible');
 select extensions.is((select "assetId" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'fa200000-0000-4000-8000-000000000001'::uuid,'completed history points to exact authorized asset');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'captured','history confirms one captured receipt');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.failure_key')),'released','verified failure restores reserved credits');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.cancel_key')),'released','verified provider cancellation releases credits');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where status<>'succeeded' and "assetId" is not null),'all non-completed statuses hide asset');
 select extensions.ok((select count(*) from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',1))=1,'history bounded to requested count');
 select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',21)$q$,'22023',null,'excessive history page denied');
@@ -597,6 +601,17 @@ select extensions.throws_ok($q$select * from public.list_shopee_media_library('f
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',now(),null,1)$q$,'22023',null,'partial cursor rejected');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',(select "registeredAt" from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'fa200000-0000-4000-8000-000000000001',50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'cursor excludes previously delivered asset');
 reset role;
+-- Extra receipt must not be presented as a verified charge. Only this
+-- rollback-only postgres fixture can introduce and remove the corrupt event.
+insert into public.workspace_hub_credit_ledger(workspace_id,hub_key,entry_type,amount_credits,reservation_id,idempotency_key)
+select j.workspace_id,'affiliate','capture',-j.price_credits,j.reservation_id,'fixture-duplicate-credit-receipt'
+from luminar_media_internal.jobs j where j.job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and "creditState"='unverified' and "assetId" is null),'conflicting ledger receipt suppresses confirmed credit state and download');
+reset role;
+delete from public.workspace_hub_credit_ledger where idempotency_key='fixture-duplicate-credit-receipt';
 -- Deliberately corrupt metadata in the disposable fixture. The completed job
 -- remains visible, but its file is withheld by the shared library policy.
 update luminar_media_internal.assets set object_path='fixture-invalid-history-path'
