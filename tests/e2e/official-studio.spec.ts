@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const css = readFileSync(resolve(process.cwd(), "src/components/official/painel.css"), "utf8");
@@ -123,4 +124,43 @@ test("private history displays durable statuses and removes old rows on denied r
   await page.evaluate(()=>{Object.assign((window as unknown as {__studioFixture:object}).__studioFixture,{historyResult:{status:"ready",items:[]}});});
   await history.getByRole("button",{name:"Atualizar"}).click();
   await expect(history).toContainText("Nenhuma criação de mídia encontrada.");
+});
+
+
+test("official Studio exports both free briefings offline without another HTTP request", async ({page, context}) => {
+  await mount(page,390,false);
+  await page.getByRole("button",{name:"Selecionar",exact:true}).click();
+  await page.getByRole("button",{name:"Estúdio",exact:true}).click();
+  await expect(page.locator(".picked")).toContainText("Produto sintético");
+  const externalRequests: string[] = [];
+  // The product is selected; from here even the catalog is unavailable.
+  // All preparation/export must remain in the browser.
+  page.on("request", request => {
+    if (/^https?:/.test(request.url())) externalRequests.push(request.method());
+  });
+  await context.setOffline(true);
+  try {
+    for (const [button, format] of [["Gerar vídeo","8 segundos"],["Gerar imagem","Imagem estática"]] as const) {
+      if (button === "Gerar imagem") {
+        await page.getByRole("button",{name:"Imagem",exact:true}).click();
+        await expect(page.locator(".copybox")).toHaveCount(0);
+      }
+      await page.getByRole("button",{name:button,exact:true}).click();
+      const text = page.locator(".copybox p");
+      await expect(text).toContainText(format);
+      await expect(text).toContainText("nenhum arquivo de mídia foi gerado ou publicado");
+      await expect(page.locator("form").getByRole("status").filter({hasText:"nenhum crédito foi consumido."})).toBeVisible();
+      const downloadable = page.waitForEvent("download");
+      await page.getByRole("button",{name:"Baixar texto",exact:true}).click();
+      const download = await downloadable;
+      expect(download.suggestedFilename()).toBe("luminar-briefing.txt");
+      expect(await readFile(await download.path(),"utf8")).toBe(await text.textContent());
+    }
+    const state = await page.evaluate(() => (window as unknown as {__studioFixture:{calls:unknown[];historyCalls:number}}).__studioFixture);
+    expect(state.calls).toHaveLength(1);
+    expect(state.historyCalls).toBe(0);
+    expect(externalRequests).toEqual([]);
+  } finally {
+    await context.setOffline(false);
+  }
 });

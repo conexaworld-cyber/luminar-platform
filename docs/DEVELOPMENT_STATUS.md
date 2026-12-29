@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — escopo gratuito do Estúdio
+
+Quality e Database do head 0b58af0 aprovados, preview READY; correção da colisão concorrente confirmada. GitHub Actions padrão em repositório público e stack local descartável comprovados. Fundador recusou geração paga; não ativar motores ou credenciais. Somente briefing/exportação, com novo E2E offline do componente oficial em validação. [Checklist](STUDIO_PILOT_PREFLIGHT.md). Sem alteração de produção.
+
 ### Incremento 29/12/2026 — prontidão de homologação dos três motores
 
 FLUX preparado com autorização e recibo injetados, fail-closed, sem runtime de produção. Checklist de saída operacional e primeiro lote real em [preflight](STUDIO_PILOT_PREFLIGHT.md); gratuito somente, dois projetos Free já ativos, não criar terceiro ou comprometer os existentes. Sem mídia externa, custo, migração hospedada ou UI.
