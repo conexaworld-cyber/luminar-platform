@@ -26,8 +26,14 @@ const contextSchema = z.object({
     issue.addIssue({code:"custom", message:"invalid billing window"});
 });
 
-type Context = z.infer<typeof contextSchema>;
-const maxPages = 20, maxPageBytes = 64*1024, maxRows = 100;
+export type FalBillingContext = Readonly<z.infer<typeof contextSchema>>;
+type Context = FalBillingContext;
+export const falBillingCaptureLimits = Object.freeze({maxPages:20,maxPageBytes:64*1024,maxRows:100});
+const {maxPages,maxPageBytes,maxRows}=falBillingCaptureLimits;
+export function parseFalBillingContext(raw:unknown):Context|null {
+  const parsed=contextSchema.safeParse(raw);
+  return parsed.success?Object.freeze(parsed.data):null;
+}
 const maxMicros = BigInt(Number.MAX_SAFE_INTEGER);
 const thousand = BigInt(1000);
 const hash = (data: Uint8Array|string) => createHash("sha256").update(data).digest("hex");
@@ -153,6 +159,34 @@ function eventNanos(row: Record<string,unknown>, context: Context): bigint|null 
   return nanos;
 }
 
+type PageResult = {kind:"invalid";reason:"invalid_capture"|"incomplete_pagination"|"invalid_event"}
+  | {kind:"page";nextCursor:string|null;values:bigint[]};
+function parsePage(bytes:Uint8Array,c:Context):PageResult {
+  if(bytes.byteLength<1||bytes.byteLength>maxPageBytes)return {kind:"invalid",reason:"invalid_capture"};
+  let page:unknown;
+  try {page=strictJson(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes));}
+  catch {return {kind:"invalid",reason:"invalid_capture"};}
+  if(!record(page)||!Array.isArray(page.billing_events)||page.billing_events.length>maxRows
+    ||typeof page.has_more!=="boolean"||!cursorSchema.nullable().safeParse(page.next_cursor).success
+    ||page.has_more!==(page.next_cursor!==null))return {kind:"invalid",reason:"incomplete_pagination"};
+  const values:bigint[]=[];
+  for(const row of page.billing_events as unknown[]){
+    const value=record(row)?eventNanos(row,c):null;
+    if(value===null)return {kind:"invalid",reason:"invalid_event"};
+    values.push(value);
+  }
+  return {kind:"page",nextCursor:page.next_cursor as string|null,values};
+}
+
+// Transport may inspect one page without taking its cursor from an untrusted
+// JSON.parse or relying on an incomplete capture as final financial evidence.
+export function describeFalBillingPage(rawContext:unknown,bytes:Uint8Array) {
+  const context=parseFalBillingContext(rawContext);
+  if(!context||!(bytes instanceof Uint8Array))return {kind:"invalid" as const,reason:"invalid_capture" as const};
+  const page=parsePage(bytes,context);
+  return page.kind==="invalid"?page:{kind:"page" as const,nextCursor:page.nextCursor,eventCount:page.values.length};
+}
+
 export type FalBillingCapture = Readonly<{
   requestUrl:string;
   requestedCursor:string|null;
@@ -189,23 +223,16 @@ export function inspectFalBillingCapture(rawContext: unknown, rawObservedScope: 
       || !(capture.body instanceof Uint8Array)||capture.body.byteLength<1||capture.body.byteLength>maxPageBytes)
       return unconfirmed("invalid_capture");
     const bytes=Uint8Array.from(capture.body);
-    let page:unknown;
-    try { page=strictJson(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes)); }
-    catch { return unconfirmed("invalid_capture"); }
-    if (!record(page)||!Array.isArray(page.billing_events)||page.billing_events.length>maxRows
-      || typeof page.has_more!=="boolean"||!cursorSchema.nullable().safeParse(page.next_cursor).success
-      || page.has_more!==(page.next_cursor!==null)) return unconfirmed("incomplete_pagination");
-    for (const row of page.billing_events as unknown[]) {
-      if (!record(row)) return unconfirmed("invalid_event");
-      const value=eventNanos(row,c);
-      if (value===null) return unconfirmed("invalid_event");
+    const page=parsePage(bytes,c);
+    if(page.kind==="invalid")return unconfirmed(page.reason);
+    for (const value of page.values) {
       if (nanos!==null) return unconfirmed("ambiguous_events"); // no inference from duplicate/multiple lines
       nanos=value;
     }
     digests.push(hash(bytes));
-    const next=page.next_cursor as string|null;
+    const next=page.nextCursor;
     if (next!==null) {
-      if (seen.has(next)||page.billing_events.length===0||index===rawPages.length-1) return unconfirmed("incomplete_pagination");
+      if (seen.has(next)||page.values.length===0||index===rawPages.length-1) return unconfirmed("incomplete_pagination");
       seen.add(next);
     } else if (index!==rawPages.length-1) return unconfirmed("incomplete_pagination");
     cursor=next;
