@@ -37,9 +37,9 @@ create table luminar_media_internal.pilot_budget_allocations (
   unique(job_key,provider,request_sha256,expires_at)
 );
 alter table luminar_media_internal.video_submission_grants add constraint video_grant_budget_fk
-  foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations on delete restrict;
+  foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations(job_key,provider,request_sha256,expires_at) on delete restrict;
 alter table luminar_media_internal.image_submission_grants add constraint image_grant_budget_fk
-  foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations on delete restrict;
+  foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations(job_key,provider,request_sha256,expires_at) on delete restrict;
 alter table luminar_media_internal.pilot_budget_issuance enable row level security;
 alter table luminar_media_internal.pilot_budgets enable row level security;
 alter table luminar_media_internal.pilot_budget_quotes enable row level security;
