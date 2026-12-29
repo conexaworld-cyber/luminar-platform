@@ -65,7 +65,7 @@ export function describeFalBillingLookup(rawContext: unknown, rawCursor: unknown
 class ExactNumber {
   constructor(readonly lexeme: string) {}
 }
-function strictJson(text: string): unknown {
+export function strictJson(text: string): unknown {
   let pos = 0, nodes = 0;
   const number = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
   const fail = (): never => { throw new Error("invalid billing JSON"); };
