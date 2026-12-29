@@ -206,37 +206,6 @@ const release=`select public.settle_shopee_media_job('${other}',2)`;
 const releases=await barrierRace(release,release,`select 1 from luminar_media_internal.jobs where job_key='${other}' for update`);
 assert.deepEqual(releases,[{ok:true,value:"cancelled"},{ok:true,value:"cancelled"}]);
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"1");
-const videoBudget=budgetPlan(videoBudgetJobs);
-const videoCanonical=canonicalStudioPilotBudget(videoBudget);
-const firstBudgetJob=videoBudgetJobs[0];
-assert.equal((await call(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at) values ('${firstBudgetJob.jobKey}','${firstBudgetJob.provider}','${firstBudgetJob.requestSha256}',clock_timestamp()+interval '10 minutes')`,"luminar-budget-unallocated",true)).code,"23503");
-assert.equal((await call(budgetSql(videoCanonical),"luminar-budget-service-denied")).code,"42501");
-assert.equal((await call(budgetSql(videoCanonical,sha256(randomUUID()),"0".repeat(64)),"luminar-budget-digest",true)).code,"22023");
-for(const [name,change] of [
-  ["over-budget",{budgetMicros:videoBudget.budgetMicros-1}],
-  ["account-cost",{maxMicrosPerAccount:1}],
-  ["account-attempt",{maxAttemptsPerAccount:1}],
-  ["wrong-owner",{jobs:videoBudgetJobs.map((j,i)=>i===0?{...j,accountId:randomUUID()}:j)}],
-  ["provider-cap",{quotes:videoBudget.quotes.map(q=>({...q,maxAttempts:1}))}],
-  ["expired",{expiresAt:pilotDate(-1000)}],
-]){
-  assert.equal((await call(budgetSql(JSON.stringify({...videoBudget,...change})),"luminar-budget-"+name,true)).code,"22023",name);
-}
-assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"0");
-assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"0");
-assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"0");
-assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants"),"0");
-const publishVideoBudget=budgetSql(videoCanonical);
-const duplicateBudget=await Promise.all([call(publishVideoBudget,"luminar-budget-first",true),call(publishVideoBudget,"luminar-budget-replay",true)]);
-assert.equal(duplicateBudget.filter(r=>r.ok && r.value==="t").length,1);
-assert.equal(duplicateBudget.filter(r=>r.code==="23505").length,1);
-assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
-assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"3");
-assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"3000");
-assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"1");
-assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-job-reuse",true)).code,"23505");
-assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
-console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 console.log("Media settlement: two contended pairs, one capture and one release; wallet and ledger consistent.");
 // Actual post-settlement user JWT + private Storage read, isolated data only.
@@ -325,6 +294,37 @@ for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   videoBudgetJobs.push({accountId:user,jobKey:data.jobKey,provider,requestSha256:digest});
   videoClaims.push(data);
 }
+const videoBudget=budgetPlan(videoBudgetJobs);
+const videoCanonical=canonicalStudioPilotBudget(videoBudget);
+const firstBudgetJob=videoBudgetJobs[0];
+assert.equal((await call(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at) values ('${firstBudgetJob.jobKey}','${firstBudgetJob.provider}','${firstBudgetJob.requestSha256}',clock_timestamp()+interval '10 minutes')`,"luminar-budget-unallocated",true)).code,"23503");
+assert.equal((await call(budgetSql(videoCanonical),"luminar-budget-service-denied")).code,"42501");
+assert.equal((await call(budgetSql(videoCanonical,sha256(randomUUID()),"0".repeat(64)),"luminar-budget-digest",true)).code,"22023");
+for(const [name,change] of [
+  ["over-budget",{budgetMicros:videoBudget.budgetMicros-1}],
+  ["account-cost",{maxMicrosPerAccount:1}],
+  ["account-attempt",{maxAttemptsPerAccount:1}],
+  ["wrong-owner",{jobs:videoBudgetJobs.map((j,i)=>i===0?{...j,accountId:randomUUID()}:j)}],
+  ["provider-cap",{quotes:videoBudget.quotes.map(q=>({...q,maxAttempts:1}))}],
+  ["expired",{expiresAt:pilotDate(-1000)}],
+]){
+  assert.equal((await call(budgetSql(JSON.stringify({...videoBudget,...change})),"luminar-budget-"+name,true)).code,"22023",name);
+}
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants"),"0");
+const publishVideoBudget=budgetSql(videoCanonical);
+const duplicateBudget=await Promise.all([call(publishVideoBudget,"luminar-budget-first",true),call(publishVideoBudget,"luminar-budget-replay",true)]);
+assert.equal(duplicateBudget.filter(r=>r.ok && r.value==="t").length,1);
+assert.equal(duplicateBudget.filter(r=>r.code==="23505").length,1);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"3");
+assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"3000");
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"1");
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-job-reuse",true)).code,"23505");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
   env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_WORKSPACE:workspace,LUMINAR_VIDEO_PIPELINE_OWNER_TOKEN:first.token,LUMINAR_VIDEO_PIPELINE_OTHER_TOKEN:libraryOtherSession.access_token,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
