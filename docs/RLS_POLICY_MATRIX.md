@@ -291,3 +291,7 @@ A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o
 ### Recuperação de entrega privada — Sprint de Retomada
 
 Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.
+
+### Aprovação de associação fal — proposta isolada
+
+`luminar_media_internal.pilot_fal_account_approvals`: RLS habilitada, sem policies/grants para anon/authenticated/service_role, sem Data API; funções SECURITY INVOKER com search_path vazio e current/session_user=postgres; FK por job ao registro de identidade e digest único. UPDATE/DELETE/TRUNCATE bloqueados na proposta descartável; replay idêntico somente antes do consumo local. Lookup requer referência e autorização financeira ainda vigente, sem efeito em grant ou ledger. Hash do identificador externo não é anonimização. Retenção/purga/revogação devem ser definidas antes da migração real.

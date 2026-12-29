@@ -12,7 +12,7 @@ type Reference=Readonly<z.infer<typeof referenceSchema>>;
 const savedSchema=z.object({billingContext:z.unknown(),identity:z.object({evidence:z.unknown(),identitySha256:digest,
   dispatchedAt:z.iso.datetime({offset:true})}).strict()}).strict();
 const approvalSchema=z.object({reference:referenceSchema,identitySha256:digest,requestId:z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
-  providerAccountId:z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),approvalSha256:digest,
+  providerAccountSha256:digest,approvalSha256:digest,
   validFrom:z.iso.datetime({offset:true}),validUntil:z.iso.datetime({offset:true})}).strict();
 const sha=(raw:string)=>createHash("sha256").update(raw).digest("hex");
 type Config=Readonly<{mode:"disabled"}>|Readonly<{mode:"isolated-read-only";reference:Reference;
@@ -53,8 +53,8 @@ export function createFalCallbackIdentityGate(config:Config){
       if(!approved.success)return fail("approval_unconfirmed");
       const a=approved.data,from=Date.parse(a.validFrom),until=Date.parse(a.validUntil),valid=()=>until>now()&&from<=now();
       if(JSON.stringify(a.reference)!==JSON.stringify(reference)||a.identitySha256!==bound.identitySha256||a.requestId!==context.requestId||
-        from>Date.parse(observation.observedAt)||!valid()||a.approvalSha256===bound.identitySha256)return fail("approval_unconfirmed");
-      const verify=createFalWebhookVerifier({providerUserId:a.providerAccountId,loadKeys,now});
+        from>Date.parse(observation.observedAt)||until-from>86400000||!valid()||a.approvalSha256===bound.identitySha256)return fail("approval_unconfirmed");
+      const verify=createFalWebhookVerifier({providerUserIdSha256:a.providerAccountSha256,loadKeys,now});
       const result=await verify(snapshot,body);signal.throwIfAborted();
       if(result.kind!=="authenticated_candidate"||result.evidence.requestId!==context.requestId)return fail("signature_unconfirmed");
       const signedAt=Number(snapshot.get("x-fal-webhook-timestamp"))*1000;
@@ -65,7 +65,7 @@ export function createFalCallbackIdentityGate(config:Config){
         observation.generationKeyIdSha256,transport,signal);signal.throwIfAborted();
       if(!statusBodySha256||!valid())return fail("credential_unconfirmed");
       const evidence={identitySha256:bound.identitySha256,approvalSha256:a.approvalSha256,
-        signedAccountSha256:sha(JSON.stringify(["fal-webhook-account-v1",a.providerAccountId])),
+        signedAccountSha256:a.providerAccountSha256,
         callbackEvidenceSha256:result.evidence.evidenceSha256,statusBodySha256};
       return {kind:"correlation_candidate" as const,evidence:Object.freeze(evidence),
         correlationSha256:sha(JSON.stringify(["fal-callback-correlation-v1",reference,context.requestId,evidence])),
@@ -86,5 +86,34 @@ export function createFalCallbackBindingLookup(query:(sql:string,params:readonly
     const result=await query("select pg_catalog.jsonb_build_object('billingContext',luminar_media_internal.load_pilot_fal_billing_read($1,$2,$3,$4,$5),'identity',luminar_media_internal.load_pilot_fal_dispatch_identity($1,$2,$3,$4,$5))",
       [r.readId,r.jobKey,r.userId,r.projectRef,r.billingScopeSha256],signal);
     signal.throwIfAborted();return result;
+  };
+}
+
+const declarationSchema=z.object({jobKey:digest,userId:z.string().uuid(),projectRef:z.string().regex(/^[a-z0-9]{20}$/),
+  billingScopeSha256:digest,identitySha256:digest,providerAccountSha256:digest,sourceEvidenceSha256:digest,
+  validFrom:z.iso.datetime({precision:3}),validUntil:z.iso.datetime({precision:3})}).strict();
+export function prepareFalAccountApproval(raw:unknown){
+  const parsed=declarationSchema.safeParse(raw);if(!parsed.success)return null;
+  const d=parsed.data,from=Date.parse(d.validFrom),until=Date.parse(d.validUntil);
+  if(d.userId!==d.userId.toLowerCase()||new Date(from).toISOString()!==d.validFrom||new Date(until).toISOString()!==d.validUntil||until<=from||until-from>86400000||[d.billingScopeSha256,d.identitySha256,d.providerAccountSha256].includes(d.sourceEvidenceSha256)||
+    [d.billingScopeSha256,d.identitySha256].includes(d.providerAccountSha256))return null;
+  const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.identitySha256,d.providerAccountSha256,d.sourceEvidenceSha256,d.validFrom,d.validUntil];
+  return {declaration:d,approvalSha256:sha(JSON.stringify(["fal-account-approval-v1",...params])),params};
+}
+// Private operator adapter only. No HTTP endpoint or actual DB connection.
+export function createFalAccountApprovalStore(query:(sql:string,params:readonly string[],signal:AbortSignal)=>Promise<unknown>){
+  return {
+    persist:async(raw:unknown,signal:AbortSignal)=>{
+      signal.throwIfAborted();const prepared=prepareFalAccountApproval(raw);if(!prepared)throw Error("Account approval unavailable");
+      const result=await query("select luminar_media_internal.record_pilot_fal_account_approval($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [...prepared.params,prepared.approvalSha256],signal);
+      signal.throwIfAborted();if(result!==prepared.approvalSha256)throw Error("Account approval unconfirmed");return result;
+    },
+    load:async(raw:unknown,signal:AbortSignal)=>{
+      signal.throwIfAborted();const r=referenceSchema.parse(raw);
+      const result=await query("select luminar_media_internal.load_pilot_fal_account_approval($1,$2,$3,$4,$5)",
+        [r.readId,r.jobKey,r.userId,r.projectRef,r.billingScopeSha256],signal);
+      signal.throwIfAborted();return approvalSchema.parse(result);
+    },
   };
 }

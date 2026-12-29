@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — aprovação privada da associação fal
+
+Proposta SQL privada por job, sem ID fal bruto, digest canônico com identidade e fonte declarada, vigência de até 24h e registro anterior ao consumo. RLS/ACL, append-only, revalidação de claim/grant, lookup somente operador por read_id vigente, request vinculado ao despacho. Adapter de consulta injetado; verificador suporta hash de conta assinado, caminho anterior preservado. Sem prova externa real, credencial, rotação/revogação/purga, migração hospedada, custo ou ativação.
+
 ### Incremento 29/12/2026 — correlação isolada de callback fal
 
 Contrato administrativo server-only com lookup parametrizado da leitura financeira e identidade persistida, referência fixa por job/titular, aprovação independente vigente do ID fal, assinatura Ed25519, correspondência de request original e tempo local. GET status de request existente usando chave de geração com ID observado, sem POST/cancelamento/resultado, retorno exclusivamente de digests, bloqueio por timeout e divergência. Não autentica a aprovação externa nem comprova a chave usada no POST histórico; DESATIVADO fora do fixture, sem rota/worker, nova migração, chamada real, custo ou UI. Retenção/rotação e fonte externa de identidade ainda pendentes.

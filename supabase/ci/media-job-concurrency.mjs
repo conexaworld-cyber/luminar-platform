@@ -371,6 +371,31 @@ const changedIdentity=makeIdentity(videoBudgetJobs[1]);changedIdentity.evidence.
 assert.equal((await call(recordIdentity(videoBudgetJobs[1],changedIdentity),"luminar-identity-conflict",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_dispatch_identities"),"1");
 assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
+// Independent account approval is recorded BEFORE consumption. All identifiers
+// and external evidence hashes here are synthetic, never a provider claim.
+const providerAccountHash=sha256(JSON.stringify(["fal-webhook-account-v1","synthetic-fal-account-id"]));
+function makeAccountApproval(job,e,overrides={}){
+  const d={jobKey:job.jobKey,userId:job.accountId,projectRef:videoBudget.projectRef,billingScopeSha256:identityScope,
+    identitySha256:e.identitySha256,providerAccountSha256:providerAccountHash,sourceEvidenceSha256:sha256("external-fixture-evidence"),
+    validFrom:new Date(Date.parse(e.evidence.observedAt)-1000).toISOString(),validUntil:new Date(Date.parse(e.evidence.observedAt)+3600000).toISOString(),...overrides};
+  const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.identitySha256,d.providerAccountSha256,d.sourceEvidenceSha256,d.validFrom,d.validUntil];
+  return {d,params,approvalSha256:sha256(JSON.stringify(["fal-account-approval-v1",...params]))};
+}
+const accountApprovalSql=a=>"select luminar_media_internal.record_pilot_fal_account_approval("+[...a.params,a.approvalSha256].map(identityQuote).join(",")+")";
+const videoApproval=makeAccountApproval(videoBudgetJobs[1],videoIdentity);
+assert.equal((await call(accountApprovalSql(videoApproval),"luminar-account-approval-service-denied")).code,"42501");
+for(const [name,change] of [["owner",{userId:randomUUID()}],["scope",{billingScopeSha256:sha256("other-scope")}],["identity",{identitySha256:sha256("other-identity")}],
+ ["self-evidence",{sourceEvidenceSha256:videoIdentity.identitySha256}],["inventory-evidence",{sourceEvidenceSha256:videoIdentity.evidence.inventoryPageSha256[0]}],
+ ["future-source",{validFrom:new Date(Date.parse(videoIdentity.evidence.observedAt)+1000).toISOString()}],
+ ["expired",{validUntil:videoIdentity.evidence.observedAt}],["long",{validUntil:new Date(Date.parse(videoIdentity.evidence.observedAt)+86400000).toISOString()}]]){
+  assert.equal((await call(accountApprovalSql(makeAccountApproval(videoBudgetJobs[1],videoIdentity,change)),"luminar-account-approval-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(accountApprovalSql({...videoApproval,approvalSha256:sha256("tampered")}),"luminar-account-approval-digest",true)).code,"22023");
+const accountApprovalReplays=await Promise.all([call(accountApprovalSql(videoApproval),"luminar-account-approval-first",true),call(accountApprovalSql(videoApproval),"luminar-account-approval-replay",true)]);
+assert.equal(accountApprovalReplays.filter(r=>r.ok&&r.value===videoApproval.approvalSha256).length,2,JSON.stringify(accountApprovalReplays));
+assert.equal((await call(accountApprovalSql(makeAccountApproval(videoBudgetJobs[1],videoIdentity,{providerAccountSha256:sha256("wrong-account")})),"luminar-account-approval-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
 const prematureCost=costReview(firstBudgetJob.jobKey,firstBudgetJob.provider,"unbound-fixture",0);
 assert.equal((await call(costReviewSql(prematureCost),"luminar-cost-unsubmitted",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
@@ -717,6 +742,8 @@ assert.equal(read(`select maximum_micros from luminar_media_internal.pilot_budge
 const imageIdentityJob={jobKey:imageJob.value,accountId:capacityUser,provider:"fal-flux-schnell",requestSha256:fluxDigest};
 const imageIdentity=makeIdentity(imageIdentityJob);
 assert.equal(fixture(recordIdentity(imageIdentityJob,imageIdentity)),imageIdentity.identitySha256);
+const imageApproval=makeAccountApproval(imageIdentityJob,imageIdentity);
+assert.equal(fixture(accountApprovalSql(imageApproval)),imageApproval.approvalSha256);
 // The gate is rechecked at the submission transaction, even with a valid
 // grant and active claim. Denial must not consume the single-use grant.
 fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
@@ -829,6 +856,19 @@ for(const [b,e,job] of [[falVideoRead,videoIdentity,videoBudgetJobs[1]],[falImag
   assert.equal((await call(recordIdentity(job,e),"luminar-identity-retroactive",true)).code,"22023");
 }
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_dispatch_identities"),"2");
+const approvalLoadSql=b=>"select luminar_media_internal.load_pilot_fal_account_approval("+[b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+assert.equal((await call(approvalLoadSql(falVideoRead),"luminar-account-approval-load-denied")).code,"42501");
+assert.equal((await call(approvalLoadSql({...falVideoRead,accountId:capacityUser}),"luminar-account-approval-other-owner",true)).code,"22023");
+assert.equal((await call(approvalLoadSql({...falVideoRead,scope:sha256("wrong-scope")}),"luminar-account-approval-other-scope",true)).code,"22023");
+for(const [b,a] of [[falVideoRead,videoApproval],[falImageRead,imageApproval]]){
+  const loaded=JSON.parse(fixture(approvalLoadSql(b)));
+  assert.deepEqual(loaded,{reference:{readId:b.readId,jobKey:b.jobKey,userId:b.accountId,projectRef:b.projectRef,billingScopeSha256:b.scope},
+    identitySha256:a.d.identitySha256,requestId:JSON.parse(fixture(billingLoadSql(b))).requestId,providerAccountSha256:a.d.providerAccountSha256,
+    approvalSha256:a.approvalSha256,validFrom:a.d.validFrom,validUntil:a.d.validUntil});
+  assert.equal((await call(accountApprovalSql(a),"luminar-account-approval-retroactive",true)).code,"22023");
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"2");
+
 assert.equal(financialSnapshot(),beforeFinancialReview);
 // Financial custody uses the actual database-issued context, exact bytes,
  // and a digest-bound manifest. No provider or real evidence is contacted.
@@ -892,6 +932,7 @@ assert.equal((await call(billingLoadSql(shortRead),"luminar-fal-read-expired",tr
 assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-custody-expired",true)).code,"22023");
 assert.deepEqual(JSON.parse(fixture(custodyLoadSql(shortRead))),shortCapture);
 assert.equal((await call(identityLoadSql(shortRead),"luminar-identity-expired-read",true)).code,"22023");
+assert.equal((await call(approvalLoadSql(shortRead),"luminar-account-approval-expired-read",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"3");
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"3");

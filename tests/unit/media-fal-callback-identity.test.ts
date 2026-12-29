@@ -11,7 +11,7 @@ function fixtures(provider:"fal-minimax-h3-max"|"fal-flux-schnell"="fal-minimax-
   const evidence={version:1,context,observedAt:iso(-6000),generationKeyIdSha256:sha("generation-id"),billingKeyIdSha256:sha("billing-id"),accountBodySha256:sha("account"),inventoryPageSha256:[sha("keys")]};
   const identity={evidence,identitySha256:sha(JSON.stringify(evidence)),dispatchedAt:iso(-5000)};
   const billingContext={jobKey:reference.jobKey,requestSha256:context.requestSha256,billingScopeSha256:reference.billingScopeSha256,provider,requestId:req,start:"2026-12-29T00:00:00Z",end:"2026-12-30T00:00:00Z",maximumMicros:1000};
-  return {binding:{billingContext,identity},approval:{reference,identitySha256:identity.identitySha256,requestId:req,providerAccountId:account,approvalSha256:sha("independent review"),validFrom:iso(-10000),validUntil:iso(60000)},req};
+  return {binding:{billingContext,identity},approval:{reference,identitySha256:identity.identitySha256,requestId:req,providerAccountSha256:sha(JSON.stringify(["fal-webhook-account-v1",account])),approvalSha256:sha("independent review"),validFrom:iso(-10000),validUntil:iso(60000)},req};
 }
 function signed(req=requestId,user=account,time=String(NOW/1000),body=new TextEncoder().encode(JSON.stringify({request_id:req,status:"OK",payload:{url:"https://untrusted.invalid"}}))){
   const message=[req,user,time,sha(body)].join("\n");
@@ -80,4 +80,22 @@ describe("isolated fal callback identity correlation",()=>{
     expect(await lookup(reference,signal)).toEqual(fixtures().binding);expect(query).toHaveBeenCalledWith(expect.stringContaining("load_pilot_fal_dispatch_identity($1,$2,$3,$4,$5)"),[reference.readId,reference.jobKey,reference.userId,reference.projectRef,reference.billingScopeSha256],signal);
     await expect(lookup({...reference,jobKey:"malicious"},signal)).rejects.toThrow();expect(query).toHaveBeenCalledOnce();
   });
+});
+
+import {createFalAccountApprovalStore,prepareFalAccountApproval} from "@/lib/affiliate/media-fal-callback-identity";
+it("prepares canonical private approval and exact ACK without raw account identity",async()=>{
+  const {approval}=fixtures(),d={jobKey:reference.jobKey,userId:reference.userId,projectRef:reference.projectRef,billingScopeSha256:reference.billingScopeSha256,
+    identitySha256:approval.identitySha256,providerAccountSha256:approval.providerAccountSha256,sourceEvidenceSha256:sha("review source"),validFrom:approval.validFrom,validUntil:approval.validUntil};
+  const prepared=prepareFalAccountApproval(d)!;
+  expect(prepared.approvalSha256).toBe(sha(JSON.stringify(["fal-account-approval-v1",d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.identitySha256,d.providerAccountSha256,d.sourceEvidenceSha256,d.validFrom,d.validUntil])));
+  expect(JSON.stringify(prepared)).not.toContain(account);
+  const query=vi.fn(async()=>prepared.approvalSha256 as unknown),store=createFalAccountApprovalStore(query),signal=new AbortController().signal;
+  expect(await store.persist(d,signal)).toBe(prepared.approvalSha256);
+  expect(query).toHaveBeenCalledWith("select luminar_media_internal.record_pilot_fal_account_approval($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[...prepared.params,prepared.approvalSha256],signal);
+  query.mockResolvedValueOnce("wrong");await expect(store.persist(d,signal)).rejects.toThrow("Account approval unconfirmed");
+  for(const changed of [{...d,providerAccountId:account},{...d,sourceEvidenceSha256:d.identitySha256},{...d,validUntil:iso(86400000)},{...d,validUntil:iso(-10001)}]){
+    expect(prepareFalAccountApproval(changed)).toBeNull();await expect(store.persist(changed,signal)).rejects.toThrow("Account approval unavailable");}
+  expect(query).toHaveBeenCalledTimes(2);
+  query.mockResolvedValueOnce(approval);expect(await store.load(reference,signal)).toEqual(approval);
+  expect(query).toHaveBeenLastCalledWith("select luminar_media_internal.load_pilot_fal_account_approval($1,$2,$3,$4,$5)",[reference.readId,reference.jobKey,reference.userId,reference.projectRef,reference.billingScopeSha256],signal);
 });

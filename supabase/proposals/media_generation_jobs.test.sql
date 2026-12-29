@@ -833,7 +833,18 @@ select extensions.is(has_function_privilege('service_role','luminar_media_intern
 select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_dispatch_identity(uuid,text,uuid,text,text)','EXECUTE'),false,'identity lookup only operator');
 select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_dispatch_identities set manifest='changed'$q$,'55000',null,'identity mutation prohibited');
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_dispatch_identities$q$,'55000',null,'identity deletion prohibited');
-select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_dispatch_identities$q$,'55000',null,'identity truncation prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_dispatch_identities$q$,'0A000',null,'identity FK blocks truncation');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_dispatch_identities cascade$q$,'55000',null,'identity cascade truncation prohibited');
 select extensions.is((select count(*) from luminar_media_internal.pilot_fal_dispatch_identities),0::bigint,'no automatic identity record');
+-- Independent account approvals are not public and cannot be fabricated by a worker.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_account_approvals'::regclass),'account approval RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_account_approvals','SELECT'),false,'customer cannot read provider approval');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_account_approvals','INSERT'),false,'worker cannot manufacture approval');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_account_approval(text,uuid,text,text,text,text,text,text,text,text)','EXECUTE'),false,'approval record operator only');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_account_approval(uuid,text,uuid,text,text)','EXECUTE'),false,'approval lookup operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_account_approvals set provider_account_sha256=repeat('a',64)$q$,'55000',null,'approval mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_account_approvals$q$,'55000',null,'approval deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_approvals$q$,'55000',null,'approval truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_account_approvals),0::bigint,'no automatic approval');
 select * from extensions.finish();
 rollback;

@@ -866,3 +866,99 @@ begin
     'dispatchedAt',pg_catalog.to_char(consumed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'));
 end $$;
 revoke all on function luminar_media_internal.load_pilot_fal_dispatch_identity(uuid,text,uuid,text,text) from public,anon,authenticated,service_role;
+
+-- Disposable-only independent account association declaration. No raw fal
+-- account ID, provider credential, evidence body, or authority to submit.
+create table luminar_media_internal.pilot_fal_account_approvals (
+  job_key text primary key references luminar_media_internal.pilot_fal_dispatch_identities(job_key) on delete restrict,
+  identity_sha256 text not null check(identity_sha256 ~ '^[a-f0-9]{64}$'),
+  provider_account_sha256 text not null check(provider_account_sha256 ~ '^[a-f0-9]{64}$'),
+  source_evidence_sha256 text not null check(source_evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  approval_sha256 text not null unique check(approval_sha256 ~ '^[a-f0-9]{64}$'),
+  valid_from timestamptz not null,
+  valid_until timestamptz not null,
+  recorded_at timestamptz not null,
+  check(valid_from<=recorded_at and recorded_at<valid_until and valid_until-valid_from<=interval '24 hours')
+);
+alter table luminar_media_internal.pilot_fal_account_approvals enable row level security;
+revoke all on luminar_media_internal.pilot_fal_account_approvals from public,anon,authenticated,service_role;
+create trigger pilot_fal_account_approval_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_account_approvals for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+-- All arguments are fixed ASCII after caller validation; canonical array bytes
+-- match JSON.stringify exactly and the digest binds the independent declaration.
+create function luminar_media_internal.fal_account_approval_digest(
+  p_job text,p_user uuid,p_project text,p_scope text,p_identity text,p_account text,p_source text,p_from text,p_until text
+) returns text language sql immutable security invoker set search_path='' as $$
+  select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.format(
+    '["fal-account-approval-v1","%s","%s","%s","%s","%s","%s","%s","%s","%s"]',
+    p_job,p_user,p_project,p_scope,p_identity,p_account,p_source,p_from,p_until),'UTF8')),'hex');
+$$;
+revoke all on function luminar_media_internal.fal_account_approval_digest(text,uuid,text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
+
+create function luminar_media_internal.record_pilot_fal_account_approval(
+  p_job text,p_user uuid,p_project text,p_scope text,p_identity text,p_account text,p_source text,p_from text,p_until text,p_approval text
+) returns text language plpgsql security invoker set search_path='' as $$
+declare obs luminar_media_internal.pilot_fal_dispatch_identities%rowtype;
+  prior luminar_media_internal.pilot_fal_account_approvals%rowtype; start_at timestamptz; end_at timestamptz; stamp timestamptz;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_user is null or p_project is null or p_project !~ '^[a-z0-9]{20}$'
+    or p_scope is null or p_scope !~ '^[a-f0-9]{64}$' or p_identity is null or p_identity !~ '^[a-f0-9]{64}$'
+    or p_account is null or p_account !~ '^[a-f0-9]{64}$' or p_source is null or p_source !~ '^[a-f0-9]{64}$'
+    or p_source in (p_scope,p_identity,p_account) or p_account in (p_scope,p_identity)
+    or p_approval is null or p_approval !~ '^[a-f0-9]{64}$'
+    or coalesce(p_from,'') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
+    or coalesce(p_until,'') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
+    or p_approval<>luminar_media_internal.fal_account_approval_digest(p_job,p_user,p_project,p_scope,p_identity,p_account,p_source,p_from,p_until) then
+    raise exception 'invalid fal account approval' using errcode='22023'; end if;
+  begin start_at:=p_from::timestamptz; end_at:=p_until::timestamptz;
+  exception when others then raise exception 'invalid fal account approval date' using errcode='22023'; end;
+  if pg_catalog.to_char(start_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')<>p_from
+    or pg_catalog.to_char(end_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')<>p_until then
+    raise exception 'invalid fal account approval date' using errcode='22023'; end if;
+  perform 1 from luminar_media_internal.jobs where job_key=p_job and user_id=p_user for update;
+  if not found then raise exception 'fal account approval job unavailable' using errcode='22023'; end if;
+  select * into obs from luminar_media_internal.pilot_fal_dispatch_identities where job_key=p_job and identity_sha256=p_identity and scope_sha256=p_scope;
+  if not found then raise exception 'fal account approval identity unavailable' using errcode='22023'; end if;
+  -- Reuse the existing pre-consumption guard, exact job/claim/grant and 60s window.
+  perform luminar_media_internal.record_pilot_fal_dispatch_identity(p_job,p_user,p_project,p_scope,obs.manifest,p_identity);
+  stamp:=pg_catalog.clock_timestamp();
+  if start_at>obs.observed_at or end_at<=stamp or end_at-start_at>interval '24 hours'
+    or stamp>obs.observed_at+interval '60 seconds' or stamp>=obs.grant_expires_at
+    or p_source in (obs.claim_sha256,obs.plan_sha256,(obs.manifest::jsonb)->>'accountBodySha256',
+       (obs.manifest::jsonb)->>'generationKeyIdSha256',(obs.manifest::jsonb)->>'billingKeyIdSha256')
+    or exists(select 1 from pg_catalog.jsonb_array_elements_text((obs.manifest::jsonb)->'inventoryPageSha256') p(value) where p.value=p_source) then
+    raise exception 'fal account approval window or source mismatch' using errcode='22023'; end if;
+  insert into luminar_media_internal.pilot_fal_account_approvals(job_key,identity_sha256,provider_account_sha256,source_evidence_sha256,approval_sha256,valid_from,valid_until,recorded_at)
+    values(p_job,p_identity,p_account,p_source,p_approval,start_at,end_at,stamp) on conflict(job_key) do nothing;
+  select * into prior from luminar_media_internal.pilot_fal_account_approvals where job_key=p_job;
+  if not found or prior.approval_sha256<>p_approval then raise exception 'fal account approval conflict' using errcode='22023'; end if;
+  return prior.approval_sha256;
+end $$;
+revoke all on function luminar_media_internal.record_pilot_fal_account_approval(text,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
+
+create function luminar_media_internal.load_pilot_fal_account_approval(p_read uuid,p_job text,p_user uuid,p_project text,p_scope text)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare retained luminar_media_internal.pilot_fal_account_approvals%rowtype; obs jsonb; ctx jsonb; stamp timestamptz;
+  from_text text; until_text text; consumed timestamptz;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  ctx:=luminar_media_internal.load_pilot_fal_billing_read(p_read,p_job,p_user,p_project,p_scope);
+  obs:=luminar_media_internal.load_pilot_fal_dispatch_identity(p_read,p_job,p_user,p_project,p_scope);
+  select * into retained from luminar_media_internal.pilot_fal_account_approvals where job_key=p_job and identity_sha256=obs->>'identitySha256';
+  stamp:=pg_catalog.clock_timestamp(); consumed:=(obs->>'dispatchedAt')::timestamptz;
+  if not found or retained.recorded_at>consumed or consumed>=retained.valid_until or retained.valid_until<=stamp
+    or retained.valid_from>(obs->'evidence'->>'observedAt')::timestamptz then
+    raise exception 'fal account approval unavailable' using errcode='22023'; end if;
+  from_text:=pg_catalog.to_char(retained.valid_from at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  until_text:=pg_catalog.to_char(retained.valid_until at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  if retained.approval_sha256<>luminar_media_internal.fal_account_approval_digest(p_job,p_user,p_project,p_scope,retained.identity_sha256,
+    retained.provider_account_sha256,retained.source_evidence_sha256,from_text,until_text) then
+    raise exception 'fal account approval digest mismatch' using errcode='22023'; end if;
+  return pg_catalog.jsonb_build_object('reference',pg_catalog.jsonb_build_object('readId',p_read,'jobKey',p_job,'userId',p_user,
+    'projectRef',p_project,'billingScopeSha256',p_scope),'identitySha256',retained.identity_sha256,'requestId',ctx->>'requestId',
+    'providerAccountSha256',retained.provider_account_sha256,'approvalSha256',retained.approval_sha256,'validFrom',from_text,'validUntil',until_text);
+end $$;
+revoke all on function luminar_media_internal.load_pilot_fal_account_approval(uuid,text,uuid,text,text) from public,anon,authenticated,service_role;
