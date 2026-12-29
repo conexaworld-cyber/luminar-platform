@@ -1,5 +1,7 @@
 # Luminar Platform
 
+- Estúdio (proposta isolada): revogação local irreversível da aprovação fal por job, evento privado e imutável, revalidação antes/depois do GET de status, preservação do histórico; sem revogar credencial no provedor, chamada real ou produção. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
+
 - Estúdio (proposta isolada): aprovação privada pré-consumo da associação fal, digest do ID da conta e da evidência externa, validade máxima de 24h e lookup por autorização; nenhum registro financeiro ou ativação real. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
 
 - Estúdio (proposta isolada): correlação do callback fal com identidade de despacho, aprovação independente obrigatória e GET de status com a chave de geração; sem ativar wake, crédito, API real ou produção. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).

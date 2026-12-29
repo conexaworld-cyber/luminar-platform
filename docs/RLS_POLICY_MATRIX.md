@@ -295,3 +295,7 @@ Recuperação de entrega privada (proposta): pausa e retomada por revisão somen
 ### Aprovação de associação fal — proposta isolada
 
 `luminar_media_internal.pilot_fal_account_approvals`: RLS habilitada, sem policies/grants para anon/authenticated/service_role, sem Data API; funções SECURITY INVOKER com search_path vazio e current/session_user=postgres; FK por job ao registro de identidade e digest único. UPDATE/DELETE/TRUNCATE bloqueados na proposta descartável; replay idêntico somente antes do consumo local. Lookup requer referência e autorização financeira ainda vigente, sem efeito em grant ou ledger. Hash do identificador externo não é anonimização. Retenção/purga/revogação devem ser definidas antes da migração real.
+
+### Revogação da aprovação fal — proposta isolada
+
+`luminar_media_internal.pilot_fal_account_revocations`: PK/FK por job de aprovação, RLS sem policy e ACL revogada de anon/authenticated/service_role. `revoke_pilot_fal_account_approval` invoker/search_path vazio somente current/session_user=postgres, lock do job, contexto exato e digest canônico, replay igual converge e conflito falha. UPDATE/DELETE/TRUNCATE bloqueados; a aprovação permanece histórica, mas registro/lookup ativo rejeitam revogação. Não afeta outro titular ou estado financeiro, não revoga chave no fornecedor.

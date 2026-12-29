@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — revogação local da aprovação fal
+
+Evento privado imutável por aprovação/job, razão enumerada e digest de evidência, binding exata ao titular/projeto/escopo, lock por job para registro/revogação/replay, lookup revogado bloqueado mesmo com nova autorização de leitura. Correlação faz duas releituras sem cache; se revogada durante GET não emite candidato. Não é revogação no fornecedor nem autorização atômica de execução; histórico financeiro independente preservado. Sem novo caminho runtime, migração remota, credenciais, custo ou UI.
+
 ### Incremento 29/12/2026 — aprovação privada da associação fal
 
 Proposta SQL privada por job, sem ID fal bruto, digest canônico com identidade e fonte declarada, vigência de até 24h e registro anterior ao consumo. RLS/ACL, append-only, revalidação de claim/grant, lookup somente operador por read_id vigente, request vinculado ao despacho. Adapter de consulta injetado; verificador suporta hash de conta assinado, caminho anterior preservado. Sem prova externa real, credencial, rotação/revogação/purga, migração hospedada, custo ou ativação.

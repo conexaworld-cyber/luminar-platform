@@ -396,6 +396,21 @@ assert.equal(accountApprovalReplays.filter(r=>r.ok&&r.value===videoApproval.appr
 assert.equal((await call(accountApprovalSql(makeAccountApproval(videoBudgetJobs[1],videoIdentity,{providerAccountSha256:sha256("wrong-account")})),"luminar-account-approval-conflict",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"1");
 assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
+// Revocation is an independent append-only administrative action. Prove
+// pre-consumption replay rejection inside a transaction that rolls back.
+function makeRevocation(a,overrides={}){
+  const d={jobKey:a.d.jobKey,userId:a.d.userId,projectRef:a.d.projectRef,billingScopeSha256:a.d.billingScopeSha256,
+    approvalSha256:a.approvalSha256,reason:"credential_rotated",evidenceSha256:sha256("synthetic-revocation-evidence"),...overrides};
+  const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.approvalSha256,d.reason,d.evidenceSha256];
+  return {d,params,revocationSha256:sha256(JSON.stringify(["fal-account-revocation-v1",...params]))};
+}
+const revokeApprovalSql=r=>"select luminar_media_internal.revoke_pilot_fal_account_approval("+[...r.params,r.revocationSha256].map(identityQuote).join(",")+")";
+const preRevocation=makeRevocation(videoApproval);
+assert.equal((await call(revokeApprovalSql(preRevocation),"luminar-account-revoke-service-denied")).code,"42501");
+assert.equal(fixture("begin;"+revokeApprovalSql(preRevocation)+";rollback;"),preRevocation.revocationSha256);
+assert.equal((await call(revokeApprovalSql(preRevocation)+";"+accountApprovalSql(videoApproval),"luminar-account-revoke-prior-consumption",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_revocations"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
 const prematureCost=costReview(firstBudgetJob.jobKey,firstBudgetJob.provider,"unbound-fixture",0);
 assert.equal((await call(costReviewSql(prematureCost),"luminar-cost-unsubmitted",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
@@ -868,6 +883,27 @@ for(const [b,a] of [[falVideoRead,videoApproval],[falImageRead,imageApproval]]){
   assert.equal((await call(accountApprovalSql(a),"luminar-account-approval-retroactive",true)).code,"22023");
 }
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"2");
+// Revoke only the FLUX fixture after consumption; the other account and the
+// independent historical financial evidence remain intact.
+const imageRevocation=makeRevocation(imageApproval);
+for(const [name,change] of [["owner",{userId:randomUUID()}],["project",{projectRef:"a".repeat(20)}],["scope",{billingScopeSha256:sha256("other") }],
+ ["approval",{approvalSha256:sha256("wrong") }],["reason",{reason:"arbitrary"}],["source",{evidenceSha256:imageApproval.d.sourceEvidenceSha256}]]){
+  assert.equal((await call(revokeApprovalSql(makeRevocation(imageApproval,change)),"luminar-account-revoke-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(revokeApprovalSql({...imageRevocation,revocationSha256:sha256("tampered")}),"luminar-account-revoke-digest",true)).code,"22023");
+const revokeReplays=await Promise.all([call(revokeApprovalSql(imageRevocation),"luminar-account-revoke-first",true),call(revokeApprovalSql(imageRevocation),"luminar-account-revoke-replay",true)]);
+assert.equal(revokeReplays.filter(r=>r.ok&&r.value===imageRevocation.revocationSha256).length,2,JSON.stringify(revokeReplays));
+assert.equal((await call(revokeApprovalSql(makeRevocation(imageApproval,{reason:"approval_withdrawn"})),"luminar-account-revoke-conflict",true)).code,"22023");
+assert.equal((await call(approvalLoadSql(falImageRead),"luminar-account-revoked-load",true)).code,"22023");
+const renewedImageRead=billingApproval(falImageRead.jobKey,falImageRead.accountId);
+assert.equal((await call(billingPrepareSql(renewedImageRead)+";"+approvalLoadSql(renewedImageRead),"luminar-account-revoked-renewal",true)).code,"22023");
+assert.equal(JSON.parse(fixture(approvalLoadSql(falVideoRead))).approvalSha256,videoApproval.approvalSha256);
+assert.equal(JSON.parse(fixture(identityLoadSql(falImageRead))).identitySha256,imageIdentity.identitySha256);
+assert.equal(JSON.parse(fixture(billingLoadSql(falImageRead))).requestId,imgRequest);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_revocations"),"1");
+assert.equal(read("select reason from luminar_media_internal.pilot_fal_account_revocations"),"credential_rotated");
+
 
 assert.equal(financialSnapshot(),beforeFinancialReview);
 // Financial custody uses the actual database-issued context, exact bytes,

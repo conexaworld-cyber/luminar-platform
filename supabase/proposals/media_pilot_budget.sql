@@ -886,6 +886,22 @@ create trigger pilot_fal_account_approval_append_only before update or delete or
   on luminar_media_internal.pilot_fal_account_approvals for each statement
   execute function luminar_media_internal.reject_pilot_cost_review_mutation();
 
+-- A separate, irreversible per-job revocation preserves the approval and
+-- evidence history. It is NOT a provider-side key revoke or a credit action.
+create table luminar_media_internal.pilot_fal_account_revocations (
+  job_key text primary key references luminar_media_internal.pilot_fal_account_approvals(job_key) on delete restrict,
+  approval_sha256 text not null check(approval_sha256 ~ '^[a-f0-9]{64}$'),
+  reason text not null check(reason in ('credential_compromised','credential_rotated','account_mismatch','approval_withdrawn')),
+  evidence_sha256 text not null check(evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  revocation_sha256 text not null unique check(revocation_sha256 ~ '^[a-f0-9]{64}$'),
+  revoked_at timestamptz not null default pg_catalog.clock_timestamp()
+);
+alter table luminar_media_internal.pilot_fal_account_revocations enable row level security;
+revoke all on luminar_media_internal.pilot_fal_account_revocations from public,anon,authenticated,service_role;
+create trigger pilot_fal_account_revocation_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_account_revocations for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
 -- All arguments are fixed ASCII after caller validation; canonical array bytes
 -- match JSON.stringify exactly and the digest binds the independent declaration.
 create function luminar_media_internal.fal_account_approval_digest(
@@ -920,6 +936,8 @@ begin
     raise exception 'invalid fal account approval date' using errcode='22023'; end if;
   perform 1 from luminar_media_internal.jobs where job_key=p_job and user_id=p_user for update;
   if not found then raise exception 'fal account approval job unavailable' using errcode='22023'; end if;
+  if exists(select 1 from luminar_media_internal.pilot_fal_account_revocations where job_key=p_job) then
+    raise exception 'fal account approval unavailable' using errcode='22023'; end if;
   select * into obs from luminar_media_internal.pilot_fal_dispatch_identities where job_key=p_job and identity_sha256=p_identity and scope_sha256=p_scope;
   if not found then raise exception 'fal account approval identity unavailable' using errcode='22023'; end if;
   -- Reuse the existing pre-consumption guard, exact job/claim/grant and 60s window.
@@ -950,6 +968,7 @@ begin
   select * into retained from luminar_media_internal.pilot_fal_account_approvals where job_key=p_job and identity_sha256=obs->>'identitySha256';
   stamp:=pg_catalog.clock_timestamp(); consumed:=(obs->>'dispatchedAt')::timestamptz;
   if not found or retained.recorded_at>consumed or consumed>=retained.valid_until or retained.valid_until<=stamp
+    or exists(select 1 from luminar_media_internal.pilot_fal_account_revocations where job_key=p_job)
     or retained.valid_from>(obs->'evidence'->>'observedAt')::timestamptz then
     raise exception 'fal account approval unavailable' using errcode='22023'; end if;
   from_text:=pg_catalog.to_char(retained.valid_from at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
@@ -962,3 +981,47 @@ begin
     'providerAccountSha256',retained.provider_account_sha256,'approvalSha256',retained.approval_sha256,'validFrom',from_text,'validUntil',until_text);
 end $$;
 revoke all on function luminar_media_internal.load_pilot_fal_account_approval(uuid,text,uuid,text,text) from public,anon,authenticated,service_role;
+
+-- Explicit operator event, exact approval reference. Revocation remains
+-- possible after expiry/consumption, without a current financial read grant.
+-- No external call, cancellation, refund, gate opening, global key lock or
+-- reactivation. The same job lock serializes record/revoke, not other jobs.
+create function luminar_media_internal.revoke_pilot_fal_account_approval(
+  p_job text,p_user uuid,p_project text,p_scope text,p_approval text,p_reason text,p_evidence text,p_revocation text
+) returns text language plpgsql security invoker set search_path='' as $$
+declare approved luminar_media_internal.pilot_fal_account_approvals%rowtype;
+  obs luminar_media_internal.pilot_fal_dispatch_identities%rowtype;
+  prior luminar_media_internal.pilot_fal_account_revocations%rowtype;
+  expected text;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_user is null or p_project is null or p_project !~ '^[a-z0-9]{20}$'
+    or p_scope is null or p_scope !~ '^[a-f0-9]{64}$' or p_approval is null or p_approval !~ '^[a-f0-9]{64}$'
+    or p_reason is null or p_reason not in ('credential_compromised','credential_rotated','account_mismatch','approval_withdrawn')
+    or p_evidence is null or p_evidence !~ '^[a-f0-9]{64}$' or p_evidence in (p_approval,p_scope)
+    or p_revocation is null or p_revocation !~ '^[a-f0-9]{64}$' then
+    raise exception 'invalid fal account revocation' using errcode='22023'; end if;
+  expected:=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.format(
+    '["fal-account-revocation-v1","%s","%s","%s","%s","%s","%s","%s"]',p_job,p_user,p_project,p_scope,p_approval,p_reason,p_evidence),'UTF8')),'hex');
+  if p_revocation<>expected then raise exception 'invalid fal account revocation digest' using errcode='22023'; end if;
+  perform 1 from luminar_media_internal.jobs where job_key=p_job and user_id=p_user for update;
+  if not found then raise exception 'fal account approval unavailable' using errcode='22023'; end if;
+  select * into approved from luminar_media_internal.pilot_fal_account_approvals where job_key=p_job and approval_sha256=p_approval;
+  if not found then raise exception 'fal account approval unavailable' using errcode='22023'; end if;
+  select * into obs from luminar_media_internal.pilot_fal_dispatch_identities where job_key=p_job and identity_sha256=approved.identity_sha256 and scope_sha256=p_scope;
+  if not found or obs.manifest::jsonb->'context'->>'projectRef' is distinct from p_project
+    or obs.manifest::jsonb->'context'->>'userId' is distinct from p_user::text
+    or p_evidence in (approved.identity_sha256,approved.provider_account_sha256,approved.source_evidence_sha256) then
+    raise exception 'fal account approval unavailable' using errcode='22023'; end if;
+  if approved.approval_sha256<>luminar_media_internal.fal_account_approval_digest(p_job,p_user,p_project,p_scope,approved.identity_sha256,
+    approved.provider_account_sha256,approved.source_evidence_sha256,
+    pg_catalog.to_char(approved.valid_from at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    pg_catalog.to_char(approved.valid_until at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) then
+    raise exception 'fal account approval digest mismatch' using errcode='22023'; end if;
+  insert into luminar_media_internal.pilot_fal_account_revocations(job_key,approval_sha256,reason,evidence_sha256,revocation_sha256)
+    values(p_job,p_approval,p_reason,p_evidence,p_revocation) on conflict(job_key) do nothing;
+  select * into prior from luminar_media_internal.pilot_fal_account_revocations where job_key=p_job;
+  if not found or prior.revocation_sha256<>p_revocation then raise exception 'fal account revocation conflict' using errcode='22023'; end if;
+  return prior.revocation_sha256;
+end $$;
+revoke all on function luminar_media_internal.revoke_pilot_fal_account_approval(text,uuid,text,text,text,text,text,text) from public,anon,authenticated,service_role;

@@ -82,7 +82,7 @@ describe("isolated fal callback identity correlation",()=>{
   });
 });
 
-import {createFalAccountApprovalStore,prepareFalAccountApproval} from "@/lib/affiliate/media-fal-callback-identity";
+import {createFalAccountApprovalStore,prepareFalAccountApproval,prepareFalAccountRevocation} from "@/lib/affiliate/media-fal-callback-identity";
 it("prepares canonical private approval and exact ACK without raw account identity",async()=>{
   const {approval}=fixtures(),d={jobKey:reference.jobKey,userId:reference.userId,projectRef:reference.projectRef,billingScopeSha256:reference.billingScopeSha256,
     identitySha256:approval.identitySha256,providerAccountSha256:approval.providerAccountSha256,sourceEvidenceSha256:sha("review source"),validFrom:approval.validFrom,validUntil:approval.validUntil};
@@ -98,4 +98,47 @@ it("prepares canonical private approval and exact ACK without raw account identi
   expect(query).toHaveBeenCalledTimes(2);
   query.mockResolvedValueOnce(approval);expect(await store.load(reference,signal)).toEqual(approval);
   expect(query).toHaveBeenLastCalledWith("select luminar_media_internal.load_pilot_fal_account_approval($1,$2,$3,$4,$5)",[reference.readId,reference.jobKey,reference.userId,reference.projectRef,reference.billingScopeSha256],signal);
+});
+
+
+describe("fal local account approval revocation",()=>{
+  it("denies missing/revoked approval before signature and GET",async()=>{
+    const s=setup();s.loadAccountApproval.mockRejectedValueOnce(new Error("not available"));
+    expect(await run(s)).toMatchObject({reason:"approval_unconfirmed",canWake:false,canDispatch:false});
+    expect(s.transport).not.toHaveBeenCalled();expect(s.loadKeys).not.toHaveBeenCalled();
+  });
+  it("rechecks after signature and before any credential transfer",async()=>{
+    const s=setup();s.loadAccountApproval.mockResolvedValueOnce(s.approval).mockRejectedValueOnce(new Error("revoked"));
+    expect(await run(s)).toMatchObject({reason:"approval_unconfirmed"});expect(s.loadKeys).toHaveBeenCalledOnce();
+    expect(s.transport).not.toHaveBeenCalled();expect(s.loadAccountApproval).toHaveBeenCalledTimes(2);
+  });
+  it("discards an otherwise valid GET if the approval is revoked during the probe",async()=>{
+    const s=setup();s.loadAccountApproval.mockResolvedValueOnce(s.approval).mockResolvedValueOnce(s.approval).mockRejectedValueOnce(new Error("revoked"));
+    const r=await run(s);expect(r).toMatchObject({reason:"approval_unconfirmed",canWake:false,canRecordReview:false,canDispatch:false});
+    expect(r).not.toHaveProperty("evidence");expect(s.transport).toHaveBeenCalledOnce();expect(s.loadAccountApproval).toHaveBeenCalledTimes(3);
+  });
+  it("rejects a changed approval, even with the same digest",async()=>{
+    const s=setup();s.loadAccountApproval.mockResolvedValueOnce(s.approval).mockResolvedValueOnce({...s.approval,providerAccountSha256:sha("other")});
+    expect(await run(s)).toMatchObject({reason:"approval_unconfirmed"});expect(s.transport).not.toHaveBeenCalled();
+  });
+  it("retains total timeout and never starts GET after a stalled recheck",async()=>{
+    vi.useFakeTimers();try{
+      const s=setup();let release!:()=>void;s.loadAccountApproval.mockResolvedValueOnce(s.approval).mockImplementationOnce(()=>new Promise(r=>{release=()=>r(s.approval);}));
+      const pending=run(s);await vi.advanceTimersByTimeAsync(10000);expect(await pending).toMatchObject({reason:"timeout"});
+      release();await Promise.resolve();await Promise.resolve();expect(s.transport).not.toHaveBeenCalled();
+    }finally{vi.useRealTimers();}
+  });
+  it("binds operator revocation to exact owner, scope, approval and evidence with exact ACK",async()=>{
+    const d={jobKey:reference.jobKey,userId:reference.userId,projectRef:reference.projectRef,billingScopeSha256:reference.billingScopeSha256,
+      approvalSha256:fixtures().approval.approvalSha256,reason:"credential_rotated",evidenceSha256:sha("incident evidence")};
+    const prepared=prepareFalAccountRevocation(d)!;
+    expect(prepared.revocationSha256).toBe(sha(JSON.stringify(["fal-account-revocation-v1",d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.approvalSha256,d.reason,d.evidenceSha256])));
+    const query=vi.fn(async()=>prepared.revocationSha256),store=createFalAccountApprovalStore(query),signal=new AbortController().signal;
+    expect(await store.revoke(d,signal)).toBe(prepared.revocationSha256);
+    expect(query).toHaveBeenCalledWith("select luminar_media_internal.revoke_pilot_fal_account_approval($1,$2,$3,$4,$5,$6,$7,$8)",[...prepared.params,prepared.revocationSha256],signal);
+    query.mockResolvedValueOnce("wrong");await expect(store.revoke(d,signal)).rejects.toThrow("Account revocation unconfirmed");
+    for(const changed of [{...d,reason:"unknown"},{...d,evidenceSha256:d.approvalSha256},{...d,secret:key}]){
+      expect(prepareFalAccountRevocation(changed)).toBeNull();await expect(store.revoke(changed,signal)).rejects.toThrow("Account revocation unavailable");}
+    expect(query).toHaveBeenCalledTimes(2);
+  });
 });

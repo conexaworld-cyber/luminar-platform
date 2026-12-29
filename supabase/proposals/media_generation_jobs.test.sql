@@ -844,7 +844,17 @@ select extensions.is(has_function_privilege('service_role','luminar_media_intern
 select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_account_approval(uuid,text,uuid,text,text)','EXECUTE'),false,'approval lookup operator only');
 select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_account_approvals set provider_account_sha256=repeat('a',64)$q$,'55000',null,'approval mutation prohibited');
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_account_approvals$q$,'55000',null,'approval deletion prohibited');
-select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_approvals$q$,'55000',null,'approval truncation prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_approvals$q$,'0A000',null,'approval FK blocks truncation');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_approvals cascade$q$,'55000',null,'approval cascade truncation prohibited');
 select extensions.is((select count(*) from luminar_media_internal.pilot_fal_account_approvals),0::bigint,'no automatic approval');
+-- Revocation is private, immutable and not automatically inferred.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_account_revocations'::regclass),'account revocation RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_account_revocations','SELECT'),false,'customer cannot read revocations');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_account_revocations','INSERT'),false,'worker cannot manufacture revocation');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.revoke_pilot_fal_account_approval(text,uuid,text,text,text,text,text,text)','EXECUTE'),false,'revocation operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_account_revocations set reason='credential_rotated'$q$,'55000',null,'revocation mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_account_revocations$q$,'55000',null,'revocation deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_revocations$q$,'55000',null,'revocation truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_account_revocations),0::bigint,'no automatic revocation');
 select * from extensions.finish();
 rollback;

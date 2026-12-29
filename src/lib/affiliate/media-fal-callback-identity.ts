@@ -21,6 +21,7 @@ type Config=Readonly<{mode:"disabled"}>|Readonly<{mode:"isolated-read-only";refe
   // approval must come from independent account verification, NOT the webhook,
   // a username guess, the inventory itself, or the caller's HTTP headers.
   loadBinding:(reference:Reference,signal:AbortSignal)=>Promise<unknown>;
+  // Fresh read per call, no cache or repeatable-read transaction across I/O.
   loadAccountApproval:(reference:Reference,signal:AbortSignal)=>Promise<unknown>;
   transport:(request:Request)=>Promise<Response>;now?:()=>number;
 }>;
@@ -49,11 +50,22 @@ export function createFalCallbackIdentityGate(config:Config){
       const observation=inspectFalDispatchIdentity(bound.evidence,{jobKey:reference.jobKey,userId:reference.userId,projectRef:reference.projectRef,
         provider:context.provider,requestSha256:context.requestSha256,billingScopeSha256:reference.billingScopeSha256},bound.identitySha256,bound.dispatchedAt);
       if(!observation||Date.parse(bound.dispatchedAt)>now())return fail("binding_unconfirmed");
-      const approved=approvalSchema.safeParse(await loadAccountApproval(reference,signal));signal.throwIfAborted();
+      let initial:unknown;
+      try{initial=await loadAccountApproval(reference,signal);signal.throwIfAborted();}
+      catch{return fail(signal.aborted?"timeout":"approval_unconfirmed");}
+      const approved=approvalSchema.safeParse(initial);
       if(!approved.success)return fail("approval_unconfirmed");
       const a=approved.data,from=Date.parse(a.validFrom),until=Date.parse(a.validUntil),valid=()=>until>now()&&from<=now();
       if(JSON.stringify(a.reference)!==JSON.stringify(reference)||a.identitySha256!==bound.identitySha256||a.requestId!==context.requestId||
         from>Date.parse(observation.observedAt)||until-from>86400000||!valid()||a.approvalSha256===bound.identitySha256)return fail("approval_unconfirmed");
+      // A fresh durable approval lookup before credential use and after the
+      // probe closes ordinary stale-read gaps. No DB lock spans network I/O;
+      // do not treat this candidate as an atomic authorization to act.
+      const stillApproved=async()=>{
+        try{signal.throwIfAborted();const latest=approvalSchema.safeParse(await loadAccountApproval(reference,signal));
+          signal.throwIfAborted();return latest.success&&valid()&&JSON.stringify(latest.data)===JSON.stringify(a);}
+        catch{return false;}
+      };
       const verify=createFalWebhookVerifier({providerUserIdSha256:a.providerAccountSha256,loadKeys,now});
       const result=await verify(snapshot,body);signal.throwIfAborted();
       if(result.kind!=="authenticated_candidate"||result.evidence.requestId!==context.requestId)return fail("signature_unconfirmed");
@@ -61,9 +73,11 @@ export function createFalCallbackIdentityGate(config:Config){
       // Provider timestamps are second-granular; tolerate the containing
       // second, but never a signed callback predating the local consumption.
       if(signedAt<Math.floor(Date.parse(bound.dispatchedAt)/1000)*1000||!valid())return fail("signature_unconfirmed");
+      if(!await stillApproved())return fail(signal.aborted?"timeout":"approval_unconfirmed");
       const statusBodySha256=await probeFalGenerationCredential(context.provider,context.requestId,generationKey,
         observation.generationKeyIdSha256,transport,signal);signal.throwIfAborted();
       if(!statusBodySha256||!valid())return fail("credential_unconfirmed");
+      if(!await stillApproved())return fail(signal.aborted?"timeout":"approval_unconfirmed");
       const evidence={identitySha256:bound.identitySha256,approvalSha256:a.approvalSha256,
         signedAccountSha256:a.providerAccountSha256,
         callbackEvidenceSha256:result.evidence.evidenceSha256,statusBodySha256};
@@ -100,6 +114,16 @@ export function prepareFalAccountApproval(raw:unknown){
   const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.identitySha256,d.providerAccountSha256,d.sourceEvidenceSha256,d.validFrom,d.validUntil];
   return {declaration:d,approvalSha256:sha(JSON.stringify(["fal-account-approval-v1",...params])),params};
 }
+const revocationSchema=z.object({jobKey:digest,userId:z.string().uuid(),projectRef:z.string().regex(/^[a-z0-9]{20}$/),
+  billingScopeSha256:digest,approvalSha256:digest,reason:z.enum(["credential_compromised","credential_rotated","account_mismatch","approval_withdrawn"]),
+  evidenceSha256:digest}).strict();
+export function prepareFalAccountRevocation(raw:unknown){
+  const parsed=revocationSchema.safeParse(raw);if(!parsed.success)return null;
+  const d=parsed.data;
+  if(d.userId!==d.userId.toLowerCase()||[d.billingScopeSha256,d.approvalSha256].includes(d.evidenceSha256))return null;
+  const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.approvalSha256,d.reason,d.evidenceSha256];
+  return {declaration:d,revocationSha256:sha(JSON.stringify(["fal-account-revocation-v1",...params])),params};
+}
 // Private operator adapter only. No HTTP endpoint or actual DB connection.
 export function createFalAccountApprovalStore(query:(sql:string,params:readonly string[],signal:AbortSignal)=>Promise<unknown>){
   return {
@@ -108,6 +132,12 @@ export function createFalAccountApprovalStore(query:(sql:string,params:readonly 
       const result=await query("select luminar_media_internal.record_pilot_fal_account_approval($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         [...prepared.params,prepared.approvalSha256],signal);
       signal.throwIfAborted();if(result!==prepared.approvalSha256)throw Error("Account approval unconfirmed");return result;
+    },
+    revoke:async(raw:unknown,signal:AbortSignal)=>{
+      signal.throwIfAborted();const prepared=prepareFalAccountRevocation(raw);if(!prepared)throw Error("Account revocation unavailable");
+      const result=await query("select luminar_media_internal.revoke_pilot_fal_account_approval($1,$2,$3,$4,$5,$6,$7,$8)",
+        [...prepared.params,prepared.revocationSha256],signal);
+      signal.throwIfAborted();if(result!==prepared.revocationSha256)throw Error("Account revocation unconfirmed");return result;
     },
     load:async(raw:unknown,signal:AbortSignal)=>{
       signal.throwIfAborted();const r=referenceSchema.parse(raw);
