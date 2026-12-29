@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — decisão de piloto real limitado
+
+Fundador autorizou até US$1 para três tentativas controladas, uma por motor, condicionado a isolamento e custo máximo comprovado. Quality/Database de ffe4ea3 verdes. Ainda sem credenciais de geração e ambiente persistente dedicado; sem chamadas pagas, migrações hospedadas ou ativação pública. [Preflight](STUDIO_PILOT_PREFLIGHT.md).
+
 ### Incremento 29/12/2026 — escopo gratuito do Estúdio
 
 Quality e Database do head 0b58af0 aprovados, preview READY; correção da colisão concorrente confirmada. GitHub Actions padrão em repositório público e stack local descartável comprovados. Fundador recusou geração paga; não ativar motores ou credenciais. Somente briefing/exportação, com novo E2E offline do componente oficial em validação. [Checklist](STUDIO_PILOT_PREFLIGHT.md). Sem alteração de produção.

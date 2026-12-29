@@ -1,6 +1,6 @@
 # Luminar Platform
 
-- Estúdio gratuito: briefing local e exportação TXT sem mídia gerada nem consumo de créditos. CI descartável gratuito comprovado; Grok/MiniMax/FLUX permanecem desativados por decisão do fundador. [Critérios de entrega](docs/STUDIO_PILOT_PREFLIGHT.md).
+- Estúdio gratuito: briefing local e exportação TXT sem mídia gerada nem consumo de créditos. CI descartável gratuito comprovado; Grok/MiniMax/FLUX permanecem desativados no runtime; piloto real limitado autorizado em 29/12, aguardando isolamento e credenciais. [Critérios de entrega](docs/STUDIO_PILOT_PREFLIGHT.md).
 
 - Estúdio (proposta isolada): retenção bloqueada por padrão, inventário privado, hold/release/purge lógico auditado por captura e digest histórico; sem apagar dados hospedados. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
 - Estúdio (proposta isolada): bloqueio permanente por digest de credencial compartilhada, rechecagem privada por consulta e histórico preservado; sem revogação externa ou liberação real. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
