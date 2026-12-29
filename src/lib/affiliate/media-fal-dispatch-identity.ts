@@ -41,14 +41,18 @@ const evidenceSchema=z.object({version:z.literal(1),context:contextSchema,observ
 // Recheck a historical observation against a separately trusted digest and
 // dispatch time. Requiring the same billing key ID deliberately holds rotated
 // credentials until an audited migration exists. This is NOT proof of origin.
+export function inspectFalDispatchIdentity(raw:unknown,expectedContext:unknown,expectedDigest:unknown,dispatchedAt:unknown):IdentityEvidence|null {
+  const evidence=evidenceSchema.safeParse(raw),context=contextSchema.safeParse(expectedContext),
+    expected=digest.safeParse(expectedDigest),stamp=z.iso.datetime({offset:true}).safeParse(dispatchedAt);
+  if(!evidence.success||!context.success||!expected.success||!stamp.success)return null;
+  const e=evidence.data,elapsed=Date.parse(stamp.data)-Date.parse(e.observedAt);
+  return elapsed>=0&&elapsed<=60000&&e.generationKeyIdSha256!==e.billingKeyIdSha256&&
+    JSON.stringify(context.data)===JSON.stringify(e.context)&&sha(JSON.stringify(e))===expected.data?e:null;
+}
 export function matchesFalDispatchIdentity(raw:unknown,expectedContext:unknown,expectedDigest:unknown,
   billingKey:unknown,dispatchedAt:unknown):boolean {
-  const evidence=evidenceSchema.safeParse(raw),context=contextSchema.safeParse(expectedContext),
-    expected=digest.safeParse(expectedDigest),stamp=z.iso.datetime({offset:true}).safeParse(dispatchedAt),id=credentialId(billingKey);
-  if(!evidence.success||!context.success||!expected.success||!stamp.success||!id)return false;
-  const e=evidence.data,elapsed=Date.parse(stamp.data)-Date.parse(e.observedAt);
-  return elapsed>=0&&elapsed<=60000&&e.billingKeyIdSha256===sha(id)&&e.generationKeyIdSha256!==e.billingKeyIdSha256&&
-    JSON.stringify(context.data)===JSON.stringify(e.context)&&sha(JSON.stringify(e))===expected.data;
+  const e=inspectFalDispatchIdentity(raw,expectedContext,expectedDigest,dispatchedAt),id=credentialId(billingKey);
+  return !!e&&!!id&&e.billingKeyIdSha256===sha(id);
 }
 type Config=Readonly<{mode:"disabled"}>|Readonly<{mode:"isolated-read-only";
   expectedUsername:string;billingKey:string;transport:(request:Request)=>Promise<Response>;
@@ -161,4 +165,22 @@ export function createFalDispatchIdentityStore(query:(sql:string,params:readonly
       signal.throwIfAborted();return result;
     },
   };
+}
+
+// Fixed GET status probe for an already bound request; no submit, result
+// download, cancellation, or retry. Positive response is a possession
+// candidate ONLY; fal's status response does not identify the submitting key.
+export async function probeFalGenerationCredential(provider:Context["provider"],requestId:unknown,generationKey:unknown,
+  expectedKeyIdSha256:unknown,transport:Extract<Config,{mode:"isolated-read-only"}>["transport"],signal:AbortSignal){
+  const id=credentialId(generationKey);
+  if(!id||sha(id)!==expectedKeyIdSha256||typeof generationKey!=="string"||
+    typeof requestId!=="string"||!/^[A-Za-z0-9_-]{1,160}$/.test(requestId))return null;
+  const base=provider==="fal-minimax-h3-max"?"minimax/h3-max":provider==="fal-flux-schnell"?"fal-ai/flux":null;
+  if(!base)return null;
+  try{
+    const r=await get(`https://queue.fal.run/${base}/requests/${requestId}/status`,generationKey,transport,signal);
+    signal.throwIfAborted();
+    const parsed=z.object({request_id:z.literal(requestId),status:z.literal("COMPLETED")}).safeParse(r.json);
+    return parsed.success?r.sha256:null;
+  }catch{return null;}
 }

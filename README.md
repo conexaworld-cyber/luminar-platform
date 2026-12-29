@@ -1,5 +1,7 @@
 # Luminar Platform
 
+- Estúdio (proposta isolada): correlação do callback fal com identidade de despacho, aprovação independente obrigatória e GET de status com a chave de geração; sem ativar wake, crédito, API real ou produção. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
+
 - Estúdio (proposta isolada): persistência append-only da observação de identidade fal antes do consumo de grant, validação do vínculo com despacho e leitura privada por autorização vigente. Sem ativação do provedor, migração hospedada ou cobrança. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
 
 ## Etapa 3 — custódia privada dos comprovantes fal (29/12/2026)

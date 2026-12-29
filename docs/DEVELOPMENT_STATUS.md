@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+### Incremento 29/12/2026 — correlação isolada de callback fal
+
+Contrato administrativo server-only com lookup parametrizado da leitura financeira e identidade persistida, referência fixa por job/titular, aprovação independente vigente do ID fal, assinatura Ed25519, correspondência de request original e tempo local. GET status de request existente usando chave de geração com ID observado, sem POST/cancelamento/resultado, retorno exclusivamente de digests, bloqueio por timeout e divergência. Não autentica a aprovação externa nem comprova a chave usada no POST histórico; DESATIVADO fora do fixture, sem rota/worker, nova migração, chamada real, custo ou UI. Retenção/rotação e fonte externa de identidade ainda pendentes.
+
 ### Incremento 29/12/2026 — identidade fal persistida antes do consumo
 
 Proposta isolada PostgreSQL com vínculo por job/alocação, digest canônico e timestamps do grant, hash do claim, registro anterior ao consumo e lookup por leitura autorizada. Nenhuma alteração no caminho financeiro, APIs reais ou banco hospedado; a observação não prova a titularidade externa. Ver [preflight](STUDIO_PILOT_PREFLIGHT.md).

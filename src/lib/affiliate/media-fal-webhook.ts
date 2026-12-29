@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 
+import { strictJson } from "./media-fal-billing-evidence";
+
 const JWKS_URL = "https://rest.fal.ai/.well-known/jwks.json";
 const MAX_JWKS = 32 * 1024;
 const MAX_BODY = 256 * 1024;
@@ -101,7 +103,7 @@ export function createFalWebhookVerifier(config: Readonly<{
       if (!keys.length || keys.length > 16 ||
           !keys.some(key=>key.type==="public" && key.asymmetricKeyType==="ed25519" &&
             verify(null,Buffer.from(message,"utf8"),key,Buffer.from(signature,"hex")))) return unverified();
-      const event = asRecord(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body)));
+      const event = asRecord(strictJson(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(body)));
       if (!event || event.request_id !== requestId || (event.status !== "OK" && event.status !== "ERROR")) return unverified();
       // gateway_request_id may differ after a provider retry; the queue's
       // original request_id is the only ID that can be reviewed.
