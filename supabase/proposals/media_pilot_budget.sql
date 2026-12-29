@@ -36,6 +36,35 @@ create table luminar_media_internal.pilot_budget_allocations (
   foreign key(plan_sha256,provider) references luminar_media_internal.pilot_budget_quotes on delete restrict,
   unique(job_key,provider,request_sha256,expires_at)
 );
+-- Private, operator-reviewed statement totals. One terminal financial
+-- observation per job; a provider invoice may cover multiple distinct items.
+-- A hash does not authenticate the external source or authorize payment.
+create table luminar_media_internal.pilot_cost_reviews (
+  job_key text primary key references luminar_media_internal.pilot_budget_allocations on delete restrict,
+  review_id uuid not null unique,
+  provider text not null,
+  billing_namespace text not null check(billing_namespace in ('xai','fal')),
+  request_id text not null check(request_id ~ '^[A-Za-z0-9_.:-]{1,160}$'),
+  charge_ref_sha256 text not null check(charge_ref_sha256 ~ '^[a-f0-9]{64}$'),
+  evidence_sha256 text not null check(evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  source text not null check(source in ('submission_receipt','dispatch_reconciliation')),
+  reported_micros bigint not null check(reported_micros between 0 and 9007199254740991),
+  maximum_micros bigint not null check(maximum_micros>0),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  unique(billing_namespace,charge_ref_sha256)
+);
+alter table luminar_media_internal.pilot_cost_reviews enable row level security;
+revoke all on luminar_media_internal.pilot_cost_reviews from public,anon,authenticated,service_role;
+create function luminar_media_internal.reject_pilot_cost_review_mutation()
+returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  raise exception 'pilot cost review is append-only' using errcode='55000';
+end $$;
+revoke all on function luminar_media_internal.reject_pilot_cost_review_mutation() from public,anon,authenticated,service_role;
+create trigger pilot_cost_review_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_cost_reviews for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
 alter table luminar_media_internal.video_submission_grants add constraint video_grant_budget_fk
   foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations(job_key,provider,request_sha256,expires_at) on delete restrict;
 alter table luminar_media_internal.image_submission_grants add constraint image_grant_budget_fk
@@ -116,6 +145,11 @@ begin
   -- snapshots to abort instead of issuing against an old exposure total.
   update luminar_media_internal.pilot_budget_issuance set revision=revision+1 where singleton;
   if not found then raise exception 'pilot issuance unavailable' using errcode='22023'; end if;
+  -- An audited overage is a stop signal, never a silent new budget or
+  -- an automatic debit/release. Existing grants are not modified.
+  if exists(select 1 from luminar_media_internal.pilot_cost_reviews where reported_micros>maximum_micros) then
+    raise exception 'pilot cost overage requires review' using errcode='55000';
+  end if;
   insert into luminar_media_internal.pilot_budgets values(p_plan_sha,p_approval_sha,(m->>'reviewId')::uuid,m->>'projectRef',p_manifest,expiry,budget,prior,other,at_time);
   for q in select value from pg_catalog.jsonb_array_elements(m->'quotes') loop
     if pg_catalog.jsonb_typeof(q) is distinct from 'object' or not(q ?& array['provider','profile','maximumMicrosPerAttempt','maxAttempts','reviewedAt','validUntil','evidenceSha256']) then
@@ -182,3 +216,98 @@ end $$;
 revoke all on function luminar_media_internal.pilot_budget_integer(jsonb,bigint,bigint),
   luminar_media_internal.pilot_budget_date(jsonb),luminar_media_internal.provision_pilot_budget(text,text,text)
   from public,anon,authenticated,service_role;
+
+-- Financial review is independent of customer credit settlement and media
+-- success. Only a consumed, exact grant plus a bound, evidenced dispatch is
+-- eligible. No lookup by prompt, output, account similarity or amount.
+create function luminar_media_internal.record_pilot_cost_review(
+  p_job text,p_provider text,p_request_id text,p_review uuid,p_charge_ref_sha text,
+  p_evidence_sha text,p_currency text,p_amount_micros numeric
+) returns boolean language plpgsql security invoker set search_path='' as $$
+declare
+  a luminar_media_internal.pilot_budget_allocations%rowtype;
+  previous luminar_media_internal.pilot_cost_reviews%rowtype;
+  namespace_name text; receipt_source text; used_at timestamptz;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception 'operator required' using errcode='42501';
+  end if;
+  if p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_provider is null
+    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9_.:-]{1,160}$'
+    or p_review is null or p_charge_ref_sha is null or p_charge_ref_sha !~ '^[a-f0-9]{64}$'
+    or p_evidence_sha is null or p_evidence_sha !~ '^[a-f0-9]{64}$'
+    or p_currency is distinct from 'USD' or p_amount_micros is null
+    or p_amount_micros<0 or p_amount_micros>9007199254740991 or p_amount_micros<>pg_catalog.trunc(p_amount_micros) then
+    raise exception 'invalid pilot cost review' using errcode='22023';
+  end if;
+  namespace_name:=case p_provider when 'grok-imagine-video-1.5-lite' then 'xai'
+    when 'fal-minimax-h3-max' then 'fal' when 'fal-flux-schnell' then 'fal' end;
+  if namespace_name is null then raise exception 'unknown pilot provider' using errcode='22023'; end if;
+  -- Same administrative write lock as issuance: a concurrent overage
+  -- cannot be missed through an old repeatable-read snapshot. No normal
+  -- dispatch, polling, recovery or customer credit path takes this lock.
+  update luminar_media_internal.pilot_budget_issuance set revision=revision+1 where singleton;
+  if not found then raise exception 'pilot issuance unavailable' using errcode='22023'; end if;
+  select * into a from luminar_media_internal.pilot_budget_allocations where job_key=p_job;
+  if not found or a.provider is distinct from p_provider then raise exception 'pilot allocation mismatch' using errcode='22023'; end if;
+  perform 1 from luminar_media_internal.jobs where job_key=p_job for update;
+  if not found then raise exception 'pilot job missing' using errcode='22023'; end if;
+  select * into previous from luminar_media_internal.pilot_cost_reviews where job_key=p_job;
+  if found then
+    if previous.review_id=p_review and previous.provider=p_provider and previous.request_id=p_request_id
+      and previous.charge_ref_sha256=p_charge_ref_sha and previous.evidence_sha256=p_evidence_sha
+      and previous.reported_micros=p_amount_micros then
+      -- No additional financial row; the administrative revision advances
+      -- on a successful replay as a transaction fence only.
+      return false;
+    end if;
+    raise exception 'pilot cost review conflicts' using errcode='22023';
+  end if;
+  perform 1 from luminar_media_internal.dispatches where job_key=p_job and provider=p_provider and request_id=p_request_id;
+  if not found then raise exception 'pilot dispatch not bound' using errcode='22023'; end if;
+  if p_provider='fal-flux-schnell' then
+    select consumed_at into used_at from luminar_media_internal.image_submission_grants
+      where job_key=p_job and provider=p_provider and request_sha256=a.request_sha256 and expires_at=a.expires_at;
+    if exists(select 1 from luminar_media_internal.image_submission_receipts
+      where job_key=p_job and provider=p_provider and request_id=p_request_id and request_sha256=a.request_sha256) then
+      receipt_source:='submission_receipt';
+    end if;
+  else
+    select consumed_at into used_at from luminar_media_internal.video_submission_grants
+      where job_key=p_job and provider=p_provider and request_sha256=a.request_sha256 and expires_at=a.expires_at;
+    if exists(select 1 from luminar_media_internal.video_submission_receipts
+      where job_key=p_job and provider=p_provider and request_id=p_request_id and request_sha256=a.request_sha256) then
+      receipt_source:='submission_receipt';
+    end if;
+  end if;
+  if used_at is null then raise exception 'pilot grant not consumed' using errcode='22023'; end if;
+  if receipt_source is null and exists(select 1 from luminar_media_internal.dispatch_reconciliations
+    where job_key=p_job and provider=p_provider and request_id=p_request_id) then
+    receipt_source:='dispatch_reconciliation';
+  end if;
+  if receipt_source is null then raise exception 'pilot dispatch evidence missing' using errcode='22023'; end if;
+  insert into luminar_media_internal.pilot_cost_reviews(job_key,review_id,provider,billing_namespace,
+    request_id,charge_ref_sha256,evidence_sha256,source,reported_micros,maximum_micros)
+    values(p_job,p_review,p_provider,namespace_name,p_request_id,p_charge_ref_sha,p_evidence_sha,
+      receipt_source,p_amount_micros::bigint,a.maximum_micros);
+  return true;
+end $$;
+revoke all on function luminar_media_internal.record_pilot_cost_review(text,text,text,uuid,text,text,text,numeric)
+  from public,anon,authenticated,service_role;
+
+-- Never present a consumed grant as a confirmed charge. The operator review
+-- is an attestation, not authenticated billing data. All reservations remain
+-- held even when the reviewed amount is zero or less than the quoted cap.
+create view luminar_media_internal.pilot_cost_review_status with (security_invoker=true) as
+select a.job_key,a.plan_sha256,a.provider,a.user_id,a.maximum_micros,
+  coalesce(v.consumed_at,i.consumed_at) as consumed_at,
+  r.reported_micros,r.recorded_at as reviewed_at,
+  case when r.reported_micros>a.maximum_micros then 'reviewed_over_cap'
+       when r.job_key is not null then 'reviewed_within_cap'
+       when coalesce(v.consumed_at,i.consumed_at) is not null then 'possible_charge'
+       else 'not_consumed' end as cost_state
+from luminar_media_internal.pilot_budget_allocations a
+left join luminar_media_internal.video_submission_grants v on v.job_key=a.job_key
+left join luminar_media_internal.image_submission_grants i on i.job_key=a.job_key
+left join luminar_media_internal.pilot_cost_reviews r on r.job_key=a.job_key;
+revoke all on luminar_media_internal.pilot_cost_review_status from public,anon,authenticated,service_role;

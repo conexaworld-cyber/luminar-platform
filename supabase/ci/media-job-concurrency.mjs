@@ -273,6 +273,14 @@ function budgetPlan(jobs){
 function budgetSql(raw,approval=sha256(randomUUID()),digest=sha256(raw)){
   return "select luminar_media_internal.provision_pilot_budget('"+raw.replaceAll("'","''")+"','"+digest+"','"+approval+"')";
 }
+function costReviewSql({jobKey,provider,requestId,reviewId,chargeSha,evidenceSha,currency="USD",amount=1000}){
+  const values=[jobKey,provider,requestId,reviewId,chargeSha,evidenceSha,currency].map(x=>"'"+x.replaceAll("'","''")+"'");
+  assert.ok(/^(?:[0-9]+(?:\.[0-9]+)?|-[0-9]+)$/.test(String(amount)),"synthetic numeric amount");
+  return "select luminar_media_internal.record_pilot_cost_review("+values.join(",")+","+amount+")";
+}
+function costReview(jobKey,provider,requestId,amount){
+  return {jobKey,provider,requestId,reviewId:randomUUID(),chargeSha:sha256(randomUUID()),evidenceSha:sha256(randomUUID()),amount};
+}
 const videoClaims=[],videoBudgetJobs=[];
 for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const job=await call(`select public.create_shopee_affiliate_media_job('${workspace}','${user}','${sessionA}','video-fixture-${index}','Produto ficticio','Beneficio sintetico','TikTok','video','${variant}')`,"luminar-media-ci-video-create");
@@ -325,6 +333,11 @@ assert.equal(read("select revision from luminar_media_internal.pilot_budget_issu
 assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-job-reuse",true)).code,"23505");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
 console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='not_consumed'"),"3");
+const prematureCost=costReview(firstBudgetJob.jobKey,firstBudgetJob.provider,"unbound-fixture",0);
+assert.equal((await call(costReviewSql(prematureCost),"luminar-cost-unsubmitted",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
   env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_WORKSPACE:workspace,LUMINAR_VIDEO_PIPELINE_OWNER_TOKEN:first.token,LUMINAR_VIDEO_PIPELINE_OTHER_TOKEN:libraryOtherSession.access_token,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
@@ -691,6 +704,49 @@ assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:10");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"20:40");
 console.log("FLUX fixture: unique exact grant and private receipt, actual JPEG decode and Storage, one capture, other account unchanged.");
+// All four exact grants have now been consumed by synthetic providers. A
+// generation outcome alone is never proof of a cost or absence of cost.
+const financialSnapshot=()=>read("select (select sum(balance_credits) from public.workspace_hub_credit_accounts)::text||':'||(select sum(reserved_credits) from public.workspace_hub_credit_accounts)::text||':'||(select count(*) from public.workspace_hub_credit_ledger)::text||':'||(select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations)::text");
+const beforeFinancialReview=financialSnapshot();
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='possible_charge' and reported_micros is null"),"4");
+assert.equal(read("select has_table_privilege('authenticated','luminar_media_internal.pilot_cost_reviews','SELECT')"),"f");
+assert.equal(read("select has_table_privilege('service_role','luminar_media_internal.pilot_cost_review_status','SELECT')"),"f");
+const reviewA=costReview(videoClaims[0].jobKey,videoBudgetJobs[0].provider,"ci-video-0",0);
+const reviewB=costReview(videoClaims[1].jobKey,videoBudgetJobs[1].provider,"ci-video-1",1000);
+const imgRequest=read(`select request_id from luminar_media_internal.dispatches where job_key='${imageJob.value}'`);
+const reviewImage=costReview(imageJob.value,"fal-flux-schnell",uuid(imgRequest),1200);
+assert.equal((await call(costReviewSql(reviewA),"luminar-cost-service-denied")).code,"42501");
+for(const [name,changed] of [
+  ["wrong-id",{requestId:"ci-video-1"}],
+  ["wrong-provider",{provider:"fal-minimax-h3-max"}],
+  ["wrong-currency",{currency:"BRL"}],
+  ["negative",{amount:-1}],
+  ["fraction",{amount:1.5}],
+  ["bad-evidence",{evidenceSha:"invalid"}],
+]){
+  assert.equal((await call(costReviewSql({...reviewA,...changed}),"luminar-cost-"+name,true)).code,"22023",name);
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+const replayCost=await Promise.all([call(costReviewSql(reviewA),"luminar-cost-first",true),call(costReviewSql(reviewA),"luminar-cost-replay",true)]);
+assert.equal(replayCost.filter(r=>r.ok&&r.value==="t").length,1);
+assert.equal(replayCost.filter(r=>r.ok&&r.value==="f").length,1);
+assert.equal((await call(costReviewSql({...reviewA,amount:1}),"luminar-cost-conflict",true)).code,"22023");
+assert.equal(fixture(costReviewSql(reviewB)),"t");
+// The two fal engines share a billing namespace: the same statement line
+// cannot be recorded twice, even for different models and accounts.
+assert.equal((await call(costReviewSql({...reviewImage,chargeSha:reviewB.chargeSha}),"luminar-cost-duplicate-fal",true)).code,"23505");
+assert.equal((await call(costReviewSql({...reviewImage,reviewId:reviewB.reviewId}),"luminar-cost-duplicate-review",true)).code,"23505");
+assert.equal(fixture(costReviewSql(reviewImage)),"t");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"3");
+assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"2200");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_within_cap'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap'"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='possible_charge'"),"1");
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-block-overage",true)).code,"55000");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"2");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+console.log("Pilot costs: exact private review, duplicate reference denied across fal models, overage blocks new budgets; exposure and user wallets intact.");
+
 
 
 

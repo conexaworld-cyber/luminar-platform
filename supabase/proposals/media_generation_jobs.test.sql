@@ -783,5 +783,13 @@ reset role;
 select extensions.is(luminar_media_delivery.recover_orphaned_slot('f1000000-0000-4000-8000-000000000001',1,'dd000000-0000-4000-8000-000000000001',encode(sha256(convert_to('dc000000-0000-4000-8000-000000000010','UTF8')),'hex'),repeat('a',64),'worker_terminated',current_setting('luminar.test_delivery_stopped')::timestamptz),'already_recovered','retry after resume still idempotent');
 select extensions.is((select count(*) from luminar_media_delivery.pause_events where user_id='f1000000-0000-4000-8000-000000000001'),2::bigint,'pause and resume audit events');
 select extensions.is((select requests from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000001'),12,'recovery does not change quota');
+-- Financial review remains a private operator-only, append-only proposal.
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_cost_reviews','SELECT'),false,'authenticated cannot read reviewed provider costs');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_cost_review_status','SELECT'),false,'service cannot read private financial report');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_cost_review(text,text,text,uuid,text,text,text,numeric)','EXECUTE'),false,'service cannot attest provider costs');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_cost_reviews set reported_micros=0$q$,'55000',null,'financial review update prohibited even by ordinary operator DML');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_cost_reviews$q$,'55000',null,'financial review deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_reviews$q$,'55000',null,'financial review truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_cost_reviews),0::bigint,'no synthetic expense inferred merely from settled customer credits');
 select * from extensions.finish();
 rollback;
