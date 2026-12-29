@@ -16,6 +16,7 @@ create table luminar_media_internal.pilot_budgets (
   prior_exposure_micros bigint not null,
   other_costs_micros bigint not null,
   created_at timestamptz not null,
+  recognized_overage_micros bigint not null check(recognized_overage_micros between 0 and 9007199254740991),
   check(budget_micros>0 and prior_exposure_micros>=0 and other_costs_micros>=0)
 );
 create table luminar_media_internal.pilot_budget_quotes (
@@ -51,7 +52,8 @@ create table luminar_media_internal.pilot_cost_reviews (
   reported_micros bigint not null check(reported_micros between 0 and 9007199254740991),
   maximum_micros bigint not null check(maximum_micros>0),
   recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
-  unique(billing_namespace,charge_ref_sha256)
+  unique(billing_namespace,charge_ref_sha256),
+  unique(job_key,review_id)
 );
 alter table luminar_media_internal.pilot_cost_reviews enable row level security;
 revoke all on luminar_media_internal.pilot_cost_reviews from public,anon,authenticated,service_role;
@@ -63,6 +65,26 @@ end $$;
 revoke all on function luminar_media_internal.reject_pilot_cost_review_mutation() from public,anon,authenticated,service_role;
 create trigger pilot_cost_review_append_only before update or delete or truncate
   on luminar_media_internal.pilot_cost_reviews for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+-- Accepting a reviewed overage is an explicit administrative incident
+-- resolution, not a refund, payment, verified signature or price change.
+-- Only this append-only acceptance path can remove the issuance blocker.
+create table luminar_media_internal.pilot_cost_resolutions (
+  job_key text primary key,
+  cost_review_id uuid not null unique,
+  resolution_id uuid not null unique,
+  evidence_sha256 text not null check(evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  acceptance_sha256 text not null unique check(acceptance_sha256 ~ '^[a-f0-9]{64}$'),
+  excess_micros bigint not null check(excess_micros>0),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  foreign key(job_key,cost_review_id) references luminar_media_internal.pilot_cost_reviews(job_key,review_id) on delete restrict,
+  check(resolution_id<>cost_review_id and evidence_sha256<>acceptance_sha256)
+);
+alter table luminar_media_internal.pilot_cost_resolutions enable row level security;
+revoke all on luminar_media_internal.pilot_cost_resolutions from public,anon,authenticated,service_role;
+create trigger pilot_cost_resolution_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_cost_resolutions for each statement
   execute function luminar_media_internal.reject_pilot_cost_review_mutation();
 
 alter table luminar_media_internal.video_submission_grants add constraint video_grant_budget_fk
@@ -109,6 +131,7 @@ declare
   at_time timestamptz:=pg_catalog.clock_timestamp(); expiry timestamptz; reviewed timestamptz; validity timestamptz;
   max_safe constant bigint:=9007199254740991;
   budget bigint; prior bigint; other bigint; account_cap bigint; account_attempts bigint;
+  overage_total numeric;
   provider_name text; action_name text; profile_name text;
 begin
   if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
@@ -147,10 +170,25 @@ begin
   if not found then raise exception 'pilot issuance unavailable' using errcode='22023'; end if;
   -- An audited overage is a stop signal, never a silent new budget or
   -- an automatic debit/release. Existing grants are not modified.
-  if exists(select 1 from luminar_media_internal.pilot_cost_reviews where reported_micros>maximum_micros) then
+  if exists(select 1 from luminar_media_internal.pilot_cost_reviews r
+    where r.reported_micros>r.maximum_micros and not exists(
+      select 1 from luminar_media_internal.pilot_cost_resolutions x where x.job_key=r.job_key
+        and x.cost_review_id=r.review_id and x.excess_micros=r.reported_micros-r.maximum_micros)) then
     raise exception 'pilot cost overage requires review' using errcode='55000';
   end if;
-  insert into luminar_media_internal.pilot_budgets values(p_plan_sha,p_approval_sha,(m->>'reviewId')::uuid,m->>'projectRef',p_manifest,expiry,budget,prior,other,at_time);
+  -- Never reuse an incident acceptance as a new budget attestation.
+  if exists(select 1 from luminar_media_internal.pilot_cost_resolutions where acceptance_sha256=p_approval_sha) then
+    raise exception 'pilot approval already used for cost resolution' using errcode='22023';
+  end if;
+  -- All positive surprises remain in the conservative exposure, forever.
+  -- Each issued batch records the cumulative overage included in its floor,
+  -- so an already recognized excess cannot be charged to that floor twice.
+  select coalesce(sum(reported_micros::numeric-maximum_micros),0) into overage_total
+    from luminar_media_internal.pilot_cost_reviews where reported_micros>maximum_micros;
+  if overage_total>prior then raise exception 'pilot prior exposure understates cost excess' using errcode='22023'; end if;
+  insert into luminar_media_internal.pilot_budgets(plan_sha256,approval_sha256,review_id,project_ref,manifest,expires_at,
+    budget_micros,prior_exposure_micros,other_costs_micros,created_at,recognized_overage_micros)
+    values(p_plan_sha,p_approval_sha,(m->>'reviewId')::uuid,m->>'projectRef',p_manifest,expiry,budget,prior,other,at_time,overage_total);
   for q in select value from pg_catalog.jsonb_array_elements(m->'quotes') loop
     if pg_catalog.jsonb_typeof(q) is distinct from 'object' or not(q ?& array['provider','profile','maximumMicrosPerAttempt','maxAttempts','reviewedAt','validUntil','evidenceSha256']) then
       raise exception 'invalid pilot quote' using errcode='22023';
@@ -199,7 +237,8 @@ begin
   end loop;
   if exists(select 1 from luminar_media_internal.pilot_budgets where project_ref<>m->>'projectRef')
     or prior < coalesce((select max(pb.prior_exposure_micros::numeric+pb.other_costs_micros+
-       (select sum(pa.maximum_micros) from luminar_media_internal.pilot_budget_allocations pa where pa.plan_sha256=pb.plan_sha256))
+       (select sum(pa.maximum_micros) from luminar_media_internal.pilot_budget_allocations pa where pa.plan_sha256=pb.plan_sha256)
+       +overage_total-pb.recognized_overage_micros)
        from luminar_media_internal.pilot_budgets pb where pb.plan_sha256<>p_plan_sha),0) then
     raise exception 'pilot prior exposure understated or project changed' using errcode='22023';
   end if;
@@ -295,6 +334,55 @@ end $$;
 revoke all on function luminar_media_internal.record_pilot_cost_review(text,text,text,uuid,text,text,text,numeric)
   from public,anon,authenticated,service_role;
 
+-- Acknowledge the exact positive cost difference with *new* evidence and
+-- a separate acceptance digest, without changing the original review.
+-- The hash is only an operator attestation and must be independently
+-- verified before hosted activation. No correction/refund path is implied.
+create function luminar_media_internal.resolve_pilot_cost_overage(
+  p_job text,p_cost_review uuid,p_resolution uuid,p_expected_excess numeric,
+  p_evidence_sha text,p_acceptance_sha text
+) returns boolean language plpgsql security invoker set search_path='' as $$
+declare r luminar_media_internal.pilot_cost_reviews%rowtype;
+  existing luminar_media_internal.pilot_cost_resolutions%rowtype;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception 'operator required' using errcode='42501';
+  end if;
+  if p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_cost_review is null
+    or p_resolution is null or p_resolution=p_cost_review or p_expected_excess is null
+    or p_expected_excess<=0 or p_expected_excess>9007199254740991 or p_expected_excess<>pg_catalog.trunc(p_expected_excess)
+    or p_evidence_sha is null or p_evidence_sha !~ '^[a-f0-9]{64}$'
+    or p_acceptance_sha is null or p_acceptance_sha !~ '^[a-f0-9]{64}$' or p_evidence_sha=p_acceptance_sha then
+    raise exception 'invalid pilot overage resolution' using errcode='22023';
+  end if;
+  -- The same transaction fence used by issuance and cost review prevents
+  -- stale snapshots or a concurrent unresolved excess being overlooked.
+  update luminar_media_internal.pilot_budget_issuance set revision=revision+1 where singleton;
+  if not found then raise exception 'pilot issuance unavailable' using errcode='22023'; end if;
+  select * into r from luminar_media_internal.pilot_cost_reviews where job_key=p_job;
+  if not found or r.review_id is distinct from p_cost_review or r.reported_micros<=r.maximum_micros
+    or r.reported_micros-r.maximum_micros<>p_expected_excess or r.evidence_sha256=p_evidence_sha
+    or r.evidence_sha256=p_acceptance_sha or r.charge_ref_sha256 in (p_evidence_sha,p_acceptance_sha) then
+    raise exception 'pilot overage evidence mismatch' using errcode='22023';
+  end if;
+  select * into existing from luminar_media_internal.pilot_cost_resolutions where job_key=p_job;
+  if found then
+    if existing.cost_review_id=p_cost_review and existing.resolution_id=p_resolution
+      and existing.excess_micros=p_expected_excess and existing.evidence_sha256=p_evidence_sha
+      and existing.acceptance_sha256=p_acceptance_sha then return false; end if;
+    raise exception 'pilot overage resolution conflicts' using errcode='22023';
+  end if;
+  if exists(select 1 from luminar_media_internal.pilot_budgets where approval_sha256=p_acceptance_sha) then
+    raise exception 'pilot acceptance already used for budget' using errcode='22023';
+  end if;
+  insert into luminar_media_internal.pilot_cost_resolutions(job_key,cost_review_id,resolution_id,
+    evidence_sha256,acceptance_sha256,excess_micros)
+    values(p_job,p_cost_review,p_resolution,p_evidence_sha,p_acceptance_sha,p_expected_excess::bigint);
+  return true;
+end $$;
+revoke all on function luminar_media_internal.resolve_pilot_cost_overage(text,uuid,uuid,numeric,text,text)
+  from public,anon,authenticated,service_role;
+
 -- Never present a consumed grant as a confirmed charge. The operator review
 -- is an attestation, not authenticated billing data. All reservations remain
 -- held even when the reviewed amount is zero or less than the quoted cap.
@@ -302,12 +390,16 @@ create view luminar_media_internal.pilot_cost_review_status with (security_invok
 select a.job_key,a.plan_sha256,a.provider,a.user_id,a.maximum_micros,
   coalesce(v.consumed_at,i.consumed_at) as consumed_at,
   r.reported_micros,r.recorded_at as reviewed_at,
-  case when r.reported_micros>a.maximum_micros then 'reviewed_over_cap'
+  case when r.reported_micros>a.maximum_micros and x.job_key is not null then 'reviewed_over_cap_accepted'
+       when r.reported_micros>a.maximum_micros then 'reviewed_over_cap'
        when r.job_key is not null then 'reviewed_within_cap'
        when coalesce(v.consumed_at,i.consumed_at) is not null then 'possible_charge'
-       else 'not_consumed' end as cost_state
+       else 'not_consumed' end as cost_state,
+  x.resolution_id,x.excess_micros,x.recorded_at as resolved_at
 from luminar_media_internal.pilot_budget_allocations a
 left join luminar_media_internal.video_submission_grants v on v.job_key=a.job_key
 left join luminar_media_internal.image_submission_grants i on i.job_key=a.job_key
-left join luminar_media_internal.pilot_cost_reviews r on r.job_key=a.job_key;
+left join luminar_media_internal.pilot_cost_reviews r on r.job_key=a.job_key
+left join luminar_media_internal.pilot_cost_resolutions x on x.job_key=r.job_key
+  and x.cost_review_id=r.review_id and x.excess_micros=r.reported_micros-r.maximum_micros;
 revoke all on luminar_media_internal.pilot_cost_review_status from public,anon,authenticated,service_role;

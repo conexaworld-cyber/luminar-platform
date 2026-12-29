@@ -746,6 +746,72 @@ assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBu
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"2");
 assert.equal(financialSnapshot(),beforeFinancialReview);
 console.log("Pilot costs: exact private review, duplicate reference denied across fal models, overage blocks new budgets; exposure and user wallets intact.");
+// Explicit incident acceptance is not a refund, a new budget or a real
+// provider charge. All prior reservations and positive overages stay held.
+const resolutionSql=({jobKey,costReviewId,resolutionId,excess,evidenceSha,acceptanceSha})=>{
+  const quote=x=>"'"+x.replaceAll("'","''")+"'";
+  assert.match(String(excess),/^-?[0-9]+(?:\.[0-9]+)?$/);
+  return "select luminar_media_internal.resolve_pilot_cost_overage("+[jobKey,costReviewId,resolutionId].map(quote).join(",")+","+excess+","+[evidenceSha,acceptanceSha].map(quote).join(",")+")";
+};
+const resolutionFor=(review,excess)=>({jobKey:review.jobKey,costReviewId:review.reviewId,
+  resolutionId:randomUUID(),excess,evidenceSha:sha256(randomUUID()),acceptanceSha:sha256(randomUUID())});
+const firstResolution=resolutionFor(reviewImage,200);
+assert.equal((await call(resolutionSql(firstResolution),"luminar-overage-service-denied")).code,"42501");
+for(const [name,changed] of [
+  ["unknown-job",{jobKey:"0".repeat(64)}],["wrong-review",{costReviewId:reviewB.reviewId}],
+  ["wrong-excess",{excess:199}],["zero",{excess:0}],["fraction",{excess:200.5}],
+  ["reuse-evidence",{evidenceSha:reviewImage.evidenceSha}],["same-digests",{evidenceSha:firstResolution.acceptanceSha}],
+  ["reuse-budget-approval",{acceptanceSha:read("select approval_sha256 from luminar_media_internal.pilot_budgets order by created_at limit 1")}],
+]){
+  assert.equal((await call(resolutionSql({...firstResolution,...changed}),"luminar-overage-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(resolutionSql(resolutionFor(reviewB,1)),"luminar-overage-in-cap",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_resolutions"),"0");
+const acceptRace=await Promise.all([call(resolutionSql(firstResolution),"luminar-overage-first",true),call(resolutionSql(firstResolution),"luminar-overage-replay",true)]);
+assert.deepEqual(acceptRace.map(r=>r.value).sort(),["f","t"]);
+assert.equal((await call(resolutionSql({...firstResolution,evidenceSha:sha256(randomUUID())}),"luminar-overage-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_resolutions"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap_accepted' and excess_micros=200"),"1");
+assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"2200");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+// Reuse already claimed synthetic accounts only for local, nonconsumed
+// grants. The exact canonical Grok request is identical to the fixture;
+// no generation is performed and no customer reservation is changed.
+function carryPlan(index,prior){
+  const job=burstRows[index];
+  const plan=budgetPlan([{accountId:job.actor,jobKey:job.k,provider:videoBudgetJobs[0].provider,requestSha256:videoBudgetJobs[0].requestSha256}]);
+  plan.priorExposureMicros=prior;plan.budgetMicros=prior+2000;
+  return canonicalStudioPilotBudget(plan);
+}
+// Previous high-water was 7000, plus the accepted 200. No old approval
+// or resolution digest can authorize another batch, and no under-declaration.
+assert.equal((await call(budgetSql(carryPlan(0,7199)),"luminar-overage-understated",true)).code,"22023");
+assert.equal((await call(budgetSql(carryPlan(0,7200),firstResolution.acceptanceSha),"luminar-overage-approval-reuse",true)).code,"22023");
+assert.equal(fixture(budgetSql(carryPlan(0,7200))),"t");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets where recognized_overage_micros=200 and prior_exposure_micros=7200"),"1");
+// A later exact statement creates a new incident; the old resolution cannot
+// clear it, even though a fresh budget was issued between the two reviews.
+const lateReview=costReview(videoClaims[2].jobKey,videoBudgetJobs[2].provider,"ci-video-2",1300);
+assert.equal(fixture(costReviewSql(lateReview)),"t");
+assert.equal((await call(budgetSql(carryPlan(1,9500)),"luminar-overage-later-blocks",true)).code,"55000");
+const lateResolution=resolutionFor(lateReview,300);
+assert.equal((await call(resolutionSql({...lateResolution,acceptanceSha:firstResolution.acceptanceSha}),"luminar-overage-duplicate-acceptance",true)).code,"23505");
+assert.equal(fixture(resolutionSql(lateResolution)),"t");
+// 9200 includes the first 200; only the *new* 300 belongs in the floor.
+assert.equal((await call(budgetSql(carryPlan(1,9499)),"luminar-overage-late-understated",true)).code,"22023");
+assert.equal(fixture(budgetSql(carryPlan(1,9500))),"t");
+assert.equal(fixture(budgetSql(carryPlan(2,11500))),"t"); // no double counting
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"5");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets where recognized_overage_micros=500"),"2");
+assert.equal(read("select sum(excess_micros) from luminar_media_internal.pilot_cost_resolutions"),"500");
+assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"3500");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap'"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap_accepted'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is null"),"3");
+assert.equal(financialSnapshot().split(":").slice(0,3).join(":"),beforeFinancialReview.split(":").slice(0,3).join(":"));
+assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"7000");
+console.log("Pilot overage resolution: independent evidence, exact replay, new excess re-blocks, prior exposure carries each excess once; three nonconsumed grants, no customer debit.");
+
 
 
 
