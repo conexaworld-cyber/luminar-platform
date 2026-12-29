@@ -841,3 +841,8 @@ Recuperação de entrega privada (proposta): pausa e retomada por revisão somen
 ### Estúdio — aposentadoria de credencial compartilhada (29/12/2026)
 
 Proposta local em PR #34, sem migração hospedada. Rechecagem de par pela lista permanente de hashes em cada GET de identidade/faturamento vinculado e no lookup da aprovação de callback. SQL, testes de ACL e concorrência descartáveis; nenhuma alteração visual, financeira ou liberação. Rotação no provedor, política de retenção aprovada e prova externa permanecem requisitos antes de uso real.
+
+
+### Estúdio — retenção da custódia bruta (29/12/2026)
+
+Proposta PR #34: inventário por referência, retenção default-deny, liberação/hold/purge auditados por revisão, bloqueio de read ainda vigente, job não liquidado ou custo/overage não conciliado; tombstone preserva digest e histórico, não retorna corpo. Apenas CI descartável e adapter injetado. Não há aprovação de duração real, prova de apagamento físico/backup, acesso a produção, liberação de pagamento ou geração. Próximo: critérios externos de homologação e validação ponta a ponta; não repetir etapas aprovadas.

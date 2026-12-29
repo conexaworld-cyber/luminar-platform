@@ -13,7 +13,7 @@ Somente proposta descartável; retenção, purga, rotação, criptografia e revi
 
 | Objeto privado | RLS / acesso | Regra |
 | --- | --- | --- |
-| pilot_fal_billing_captures | RLS, nenhum grant anon/authenticated/service_role | Um envelope append-only por autorização, FK read_id, bytes e hashes exatos |
+| pilot_fal_billing_captures | RLS, nenhum grant anon/authenticated/service_role | Um envelope por autorização, FK read_id, bytes e hashes exatos; remoção lógica somente por ciclo auditado |
 | record_pilot_fal_billing_capture / load_pilot_fal_billing_capture | SECURITY INVOKER, exclusivamente postgres, nenhum RPC público | Registro exige contexto vigente, hash/limites/identidade/cadeia; leitura histórica por referência exata |
 
 Somente banco descartável. Custódia não autentica fonte; retenção/purga, criptografia/cópias/logs e revisão de acesso real pendentes.
@@ -303,3 +303,8 @@ Recuperação de entrega privada (proposta): pausa e retomada por revisão somen
 ### Aposentadoria de credencial fal — proposta isolada
 
 `pilot_fal_credential_retirements`: RLS sem policies, ACL revogada de anon/authenticated/service_role; funções invoker/search_path vazio e current/session_user=postgres. PK hash do ID, motivo fechado, digest de evidência e evento, timestamp do banco, append-only. Sem FK por job: bloqueia em ambos os papéis e em qualquer job local, não é lock de execução global. Positivo só indica ausência de aposentadoria local. Não revoga no provedor nem remove histórico.
+
+
+### Retenção de captura fal — proposta isolada
+
+`pilot_fal_capture_retention_events`: RLS sem policies, privilégios explícitos revogados de anon/authenticated/service_role, FK RESTRICT da captura, PK (read_id,revision), digests únicos, eventos append-only. Inventário e transição SECURITY INVOKER/search_path vazio, current/session_user postgres. A captura usa trigger por linha para permitir somente avanço de revisão com evento correspondente; DELETE/TRUNCATE continuam bloqueados, conteúdo nulo após purge não pode retornar. Hold inicial e política explícita, read expirado, liquidação e revisão financeira resolvida antes de purge. Não equivale a limpeza física/backup nem aprovação de retenção real.

@@ -821,10 +821,21 @@ select extensions.is(has_table_privilege('authenticated','luminar_media_internal
 select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_captures','INSERT'),false,'service cannot retain raw billing evidence');
 select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_billing_capture(uuid,text,uuid,text,text,text,text,jsonb)','EXECUTE'),false,'record only operator');
 select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_billing_capture(uuid,text,uuid,text,text)','EXECUTE'),false,'no anonymous custody read');
-select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_captures set manifest='changed'$q$,'55000',null,'raw capture update prohibited');
+select extensions.ok(exists(select 1 from pg_trigger where tgrelid='luminar_media_internal.pilot_fal_billing_captures'::regclass and tgname='pilot_fal_capture_guard'),'capture row mutation guard enabled');
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture deletion prohibited in disposable proposal');
-select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture truncation prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures$q$,'0A000',null,'capture FK blocks truncation');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures cascade$q$,'55000',null,'capture cascade truncation prohibited');
 select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_captures),0::bigint,'no automatic custody');
+-- Per-capture controlled logical purge is private, opt-in and audited.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_capture_retention_events'::regclass),'retention event RLS enabled');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_capture_retention_events','INSERT'),false,'service cannot approve raw deletion');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_capture_retention_events','SELECT'),false,'customer cannot inspect private retention events');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.apply_pilot_fal_capture_retention(uuid,text,uuid,text,text,text,integer,text,text,text,text,text)','EXECUTE'),false,'retention operator only');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.inspect_pilot_fal_capture_retention(uuid,text,uuid,text,text)','EXECUTE'),false,'inventory operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_capture_retention_events set action='hold'$q$,'55000',null,'retention event update prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_capture_retention_events$q$,'55000',null,'retention event deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_capture_retention_events$q$,'55000',null,'retention event truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_capture_retention_events),0::bigint,'no automatic approval or purge');
 -- Identity candidates are private, append-only and not generated on admission.
 select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_dispatch_identities'::regclass),'identity RLS enabled');
 select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_dispatch_identities','SELECT'),false,'customer cannot read provider identity');

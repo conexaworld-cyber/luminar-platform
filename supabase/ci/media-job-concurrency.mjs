@@ -976,20 +976,67 @@ assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
 assert.equal(financialSnapshot(),beforeFinancialReview);
 // Renewal uses a different approval but cannot modify the original scope.
-const shortRead={...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:pilotDate(10000)};
+const shortRead={...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:pilotDate(20000)};
 assert.equal(fixture(billingPrepareSql(shortRead)),"t");
 assert.deepEqual(JSON.parse(fixture(billingLoadSql(shortRead))),JSON.parse(fixture(billingLoadSql(falVideoRead))));
 const shortCapture=custodyFor(shortRead,true);
 assert.equal(fixture(custodyRecordSql(shortRead,shortCapture)),shortCapture.captureSha256);
-await sleep(10500);
+const shortImageRead={...falImageRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:shortRead.expires};
+assert.equal(fixture(billingPrepareSql(shortImageRead)),"t");
+const shortImageCapture=custodyFor(shortImageRead,true);
+assert.equal(fixture(custodyRecordSql(shortImageRead,shortImageCapture)),shortImageCapture.captureSha256);
+const inventorySql=b=>"select luminar_media_internal.inspect_pilot_fal_capture_retention("+[b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+const inventory=b=>JSON.parse(fixture(inventorySql(b)));
+const retentionPolicy=sha256("synthetic-approved-retention-policy");
+const eligibleNow=()=>read("select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')");
+const retentionEvent=(b,c,revision,action,eligibleAt,overrides={})=>{
+  const e={ref:b,captureSha256:c.captureSha256,revision,action,policy:action==="hold"?"":retentionPolicy,
+    eligibleAt:action==="hold"?"":eligibleAt,evidence:sha256(randomUUID()),...overrides};
+  e.params=[e.ref.readId,e.ref.jobKey,e.ref.accountId,e.ref.projectRef,e.ref.scope,e.captureSha256,e.revision,e.action,e.policy,e.eligibleAt,e.evidence];
+  e.receipt=sha256(JSON.stringify(["fal-capture-retention-v1",...e.params]));
+  return e;
+};
+const retentionSql=e=>"select luminar_media_internal.apply_pilot_fal_capture_retention("+[...e.params,e.receipt].map(x=>typeof x==="number"?String(x):quoteBilling(x)).join(",")+")";
+const retentionRelease=retentionEvent(shortRead,shortCapture,0,"release",eligibleNow());
+assert.equal(inventory(shortRead).state,"held");
+assert.equal(inventory(shortRead).revision,0);
+assert.ok(inventory(shortRead).rawBytes>0);
+assert.equal((await call(inventorySql(shortRead),"luminar-retention-inventory-service-denied")).code,"42501");
+assert.equal((await call(inventorySql({...shortRead,accountId:capacityUser}),"luminar-retention-inventory-foreign",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionRelease),"luminar-retention-service-denied")).code,"42501");
+assert.equal((await call(retentionSql({...retentionRelease,receipt:sha256("tampered")}),"luminar-retention-digest",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionEvent(shortRead,shortCapture,0,"purge",retentionRelease.eligibleAt)),"luminar-retention-default-hold",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionEvent({...shortRead,accountId:capacityUser},shortCapture,0,"release",retentionRelease.eligibleAt)),"luminar-retention-foreign-owner",true)).code,"22023");
+assert.equal((await call("update luminar_media_internal.pilot_fal_billing_captures set manifest=null,pages=null where read_id="+quoteBilling(shortRead.readId),"luminar-retention-direct-update",true)).code,"55000");
+assert.equal(fixture(retentionSql(retentionRelease)),retentionRelease.receipt);
+assert.equal(fixture(retentionSql(retentionRelease)),retentionRelease.receipt);
+assert.equal(inventory(shortRead).state,"released");
+const initialPurge=retentionEvent(shortRead,shortCapture,1,"purge",retentionRelease.eligibleAt);
+assert.equal((await call(retentionSql(initialPurge),"luminar-retention-active-read",true)).code,"22023");
+const competingHolds=[retentionEvent(shortRead,shortCapture,1,"hold",""),retentionEvent(shortRead,shortCapture,1,"hold","")];
+const holdResults=await Promise.all(competingHolds.map((e,i)=>call(retentionSql(e),"luminar-retention-hold-"+i,true)));
+assert.equal(holdResults.filter(r=>r.ok).length,1);
+assert.equal(holdResults.filter(r=>r.code==="22023").length,1);
+assert.equal(inventory(shortRead).state,"held");
+assert.equal((await call(retentionSql(initialPurge),"luminar-retention-stale-purge",true)).code,"22023");
+const secondRelease=retentionEvent(shortRead,shortCapture,2,"release",eligibleNow());
+assert.equal(fixture(retentionSql(secondRelease)),secondRelease.receipt);
+const finalPurge=retentionEvent(shortRead,shortCapture,3,"purge",secondRelease.eligibleAt);
+const imgRelease=retentionEvent(shortImageRead,shortImageCapture,0,"release",eligibleNow());
+assert.equal(fixture(retentionSql(imgRelease)),imgRelease.receipt);
+const imgPurge=retentionEvent(shortImageRead,shortImageCapture,1,"purge",imgRelease.eligibleAt);
+
+await sleep(20500);
 assert.equal((await call(billingLoadSql(shortRead),"luminar-fal-read-expired",true)).code,"22023");
 assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-custody-expired",true)).code,"22023");
 assert.deepEqual(JSON.parse(fixture(custodyLoadSql(shortRead))),shortCapture);
 assert.equal((await call(identityLoadSql(shortRead),"luminar-identity-expired-read",true)).code,"22023");
 assert.equal((await call(approvalLoadSql(shortRead),"luminar-account-approval-expired-read",true)).code,"22023");
-assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"3");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"4");
+assert.equal((await call(retentionSql(finalPurge),"luminar-retention-no-cost-review",true)).code,"22023");
+assert.equal(inventory(shortRead).state,"released");
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
-assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"3");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"4");
 const retired=await Promise.all([call(retireSql(),"luminar-credential-first",true),call(retireSql(),"luminar-credential-replay",true)]);
 assert.equal(retired.filter(r=>r.ok&&r.value===retirementDigest("rotated")).length,2,JSON.stringify(retired));
 assert.equal((await call(retireSql("compromised"),"luminar-credential-conflict",true)).code,"22023");
@@ -1026,6 +1073,29 @@ assert.equal(fixture(costReviewSql(reviewB)),"t");
 assert.equal((await call(costReviewSql({...reviewImage,chargeSha:reviewB.chargeSha}),"luminar-cost-duplicate-fal",true)).code,"23505");
 assert.equal((await call(costReviewSql({...reviewImage,reviewId:reviewB.reviewId}),"luminar-cost-duplicate-review",true)).code,"23505");
 assert.equal(fixture(costReviewSql(reviewImage)),"t");
+// Purge only after exact, settled financial review. Another image has an
+// unresolved overage; it remains protected even with an expired read.
+assert.equal((await call(retentionSql(imgPurge),"luminar-retention-unresolved-overage",true)).code,"22023");
+const wrongPolicyPurge=retentionEvent(shortRead,shortCapture,3,"purge",secondRelease.eligibleAt,{policy:sha256("wrong-policy")});
+assert.equal((await call(retentionSql(wrongPolicyPurge),"luminar-retention-wrong-policy",true)).code,"22023");
+const wrongDatePurge=retentionEvent(shortRead,shortCapture,3,"purge",new Date(Date.now()+3600000).toISOString());
+assert.equal((await call(retentionSql(wrongDatePurge),"luminar-retention-wrong-date",true)).code,"22023");
+const purgeResults=await Promise.all([call(retentionSql(finalPurge),"luminar-retention-purge-first",true),call(retentionSql(finalPurge),"luminar-retention-purge-replay",true)]);
+assert.equal(purgeResults.filter(r=>r.ok&&r.value===finalPurge.receipt).length,2,JSON.stringify(purgeResults));
+assert.deepEqual(inventory(shortRead),{captureSha256:shortCapture.captureSha256,revision:4,state:"purged",policySha256:retentionPolicy,
+  eligibleAt:secondRelease.eligibleAt,eventSha256:finalPurge.receipt,rawBytes:0});
+assert.equal((await call(custodyLoadSql(shortRead),"luminar-retention-raw-unavailable",true)).code,"22023");
+assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-retention-no-rehydrate",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionEvent(shortRead,shortCapture,4,"release",eligibleNow())),"luminar-retention-no-reopen",true)).code,"22023");
+assert.equal(fixture(retentionSql(retentionRelease)),retentionRelease.receipt);
+assert.equal(inventory(shortRead).state,"purged");
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
+assert.equal(inventory(falImageRead).state,"held");
+assert.equal(inventory(shortImageRead).state,"released");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_capture_retention_events where action='purge'"),"1");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"3");
 assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"2200");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_within_cap'"),"2");
@@ -1060,6 +1130,16 @@ const acceptRace=await Promise.all([call(resolutionSql(firstResolution),"luminar
 assert.deepEqual(acceptRace.map(r=>r.value).sort(),["f","t"]);
 assert.equal((await call(resolutionSql({...firstResolution,evidenceSha:sha256(randomUUID())}),"luminar-overage-conflict",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_resolutions"),"1");
+assert.equal(fixture(retentionSql(imgPurge)),imgPurge.receipt);
+assert.equal(inventory(shortImageRead).state,"purged");
+assert.equal(inventory(shortImageRead).rawBytes,0);
+assert.equal((await call(custodyLoadSql(shortImageRead),"luminar-retention-image-raw-unavailable",true)).code,"22023");
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_capture_retention_events where action='purge'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures where manifest is null and pages is null"),"2");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+console.log("Fal raw capture retention: default hold, exact releases, competing holds, expiry, reviewed settlement/overage, durable redacted tombstones, unrelated raw evidence and wallet intact.");
+
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap_accepted' and excess_micros=200"),"1");
 assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"2200");
 assert.equal(financialSnapshot(),beforeFinancialReview);

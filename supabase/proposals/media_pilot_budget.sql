@@ -594,21 +594,183 @@ revoke all on function luminar_media_internal.load_pilot_fal_billing_read(uuid,t
 
 -- Disposable private custody of a complete, validated capture. Raw response
 -- bytes are NOT a verified invoice, no payment/ledger mutation is possible.
--- One immutable capture per authorized read; new observations need new reads.
--- Retention/purge policy and external identity verification are release gates;
+-- One capture per authorized read; raw contents immutable until an audited logical purge.
+-- Approved real retention policy and external identity verification are release gates;
 -- do not deploy this proposal with real data.
 create table luminar_media_internal.pilot_fal_billing_captures (
   read_id uuid primary key references luminar_media_internal.pilot_fal_billing_read_authorizations on delete restrict,
   capture_sha256 text not null unique check(capture_sha256 ~ '^[a-f0-9]{64}$'),
-  manifest text not null check(pg_catalog.octet_length(manifest) between 1 and 65536),
-  pages bytea[] not null check(pg_catalog.cardinality(pages) between 1 and 20),
-  recorded_at timestamptz not null default pg_catalog.clock_timestamp()
+  manifest text check(pg_catalog.octet_length(manifest) between 1 and 65536),
+  pages bytea[] check(pg_catalog.cardinality(pages) between 1 and 20),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  retention_revision integer not null default 0 check(retention_revision>=0),
+  check((manifest is null)=(pages is null)),
+  check(manifest is not null or retention_revision>0)
 );
 alter table luminar_media_internal.pilot_fal_billing_captures enable row level security;
 revoke all on luminar_media_internal.pilot_fal_billing_captures from public,anon,authenticated,service_role;
-create trigger pilot_fal_billing_capture_append_only before update or delete or truncate
+create trigger pilot_fal_billing_capture_append_only before delete or truncate
   on luminar_media_internal.pilot_fal_billing_captures for each statement
   execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+-- The capture digest and authorization survive logical removal of raw data.
+-- Default hold: no release policy is inferred from an expired read grant.
+create table luminar_media_internal.pilot_fal_capture_retention_events (
+  read_id uuid not null references luminar_media_internal.pilot_fal_billing_captures on delete restrict,
+  revision integer not null check(revision>0),
+  action text not null check(action in ('release','hold','purge')),
+  policy_sha256 text not null,
+  eligible_at text not null,
+  evidence_sha256 text not null unique check(evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  event_sha256 text not null unique check(event_sha256 ~ '^[a-f0-9]{64}$'),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  primary key(read_id,revision),
+  check((action='hold' and policy_sha256='' and eligible_at='') or
+    (action in ('release','purge') and policy_sha256 ~ '^[a-f0-9]{64}$' and eligible_at<>''))
+);
+alter table luminar_media_internal.pilot_fal_capture_retention_events enable row level security;
+revoke all on luminar_media_internal.pilot_fal_capture_retention_events from public,anon,authenticated,service_role;
+create trigger pilot_fal_capture_retention_event_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_capture_retention_events for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+-- Only a matching append-only transition can advance the same capture row.
+-- A purged row is a tombstone: never restore raw bytes or change its digest.
+create function luminar_media_internal.guard_pilot_fal_capture_retention()
+returns trigger language plpgsql security invoker set search_path='' as $$
+declare step text;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' or old.manifest is null
+    or new.read_id is distinct from old.read_id or new.capture_sha256 is distinct from old.capture_sha256
+    or new.recorded_at is distinct from old.recorded_at or new.retention_revision<>old.retention_revision+1 then
+    raise exception 'fal capture mutation prohibited' using errcode='55000'; end if;
+  select e.action into step from luminar_media_internal.pilot_fal_capture_retention_events e
+    where e.read_id=old.read_id and e.revision=new.retention_revision;
+  if not found or (step='purge' and (new.manifest is not null or new.pages is not null))
+    or (step<>'purge' and (new.manifest is distinct from old.manifest or new.pages is distinct from old.pages)) then
+    raise exception 'fal capture mutation prohibited' using errcode='55000'; end if;
+  return new;
+end $$;
+revoke all on function luminar_media_internal.guard_pilot_fal_capture_retention() from public,anon,authenticated,service_role;
+create trigger pilot_fal_capture_guard before update on luminar_media_internal.pilot_fal_billing_captures
+  for each row execute function luminar_media_internal.guard_pilot_fal_capture_retention();
+
+-- Exact private inventory, no manifest, page bytes, provider request or credentials.
+create function luminar_media_internal.inspect_pilot_fal_capture_retention(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare c luminar_media_internal.pilot_fal_billing_captures%rowtype;
+  e luminar_media_internal.pilot_fal_capture_retention_events%rowtype;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  select b.* into c from luminar_media_internal.pilot_fal_billing_captures b
+    join luminar_media_internal.pilot_fal_billing_read_authorizations a using(read_id)
+    where a.read_id=p_read and a.job_key=p_job and a.user_id=p_user and a.scope_sha256=p_scope
+      and a.dispatch_binding->>'projectRef'=p_project;
+  if not found then raise exception 'fal capture unavailable' using errcode='22023'; end if;
+  select * into e from luminar_media_internal.pilot_fal_capture_retention_events where read_id=p_read and revision=c.retention_revision;
+  return pg_catalog.jsonb_build_object('captureSha256',c.capture_sha256,'revision',c.retention_revision,
+    'state',case when c.manifest is null then 'purged' when e.action='release' then 'released' else 'held' end,
+    'policySha256',nullif(e.policy_sha256,''),'eligibleAt',nullif(e.eligible_at,''),
+    'eventSha256',e.event_sha256,'rawBytes',coalesce(pg_catalog.octet_length(c.manifest),0)+coalesce((
+      select pg_catalog.sum(pg_catalog.octet_length(v)) from pg_catalog.unnest(c.pages) as p(v)),0));
+end $$;
+revoke all on function luminar_media_internal.inspect_pilot_fal_capture_retention(uuid,text,uuid,text,text)
+  from public,anon,authenticated,service_role;
+
+-- Disposable operator-only lifecycle. Each release is a specific policy +
+-- evidence attestation; no statutory/default duration, batch or scheduler.
+-- Hold/release/purge serialize by writing the capture revision. Exact replays
+-- return the historical receipt, never change the current state.
+create function luminar_media_internal.apply_pilot_fal_capture_retention(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text,p_capture text,
+  p_revision integer,p_action text,p_policy text,p_eligible text,p_evidence text,p_event text
+) returns text language plpgsql security invoker set search_path='' as $$
+declare c luminar_media_internal.pilot_fal_billing_captures%rowtype;
+  a luminar_media_internal.pilot_fal_billing_read_authorizations%rowtype;
+  prior luminar_media_internal.pilot_fal_capture_retention_events%rowtype;
+  r luminar_media_internal.pilot_cost_reviews%rowtype;
+  j luminar_media_internal.jobs%rowtype;
+  eligibility timestamptz; stamp timestamptz; expected text;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_read is null or p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_user is null
+    or p_project is null or p_project !~ '^[a-z0-9]{20}$' or p_scope is null or p_scope !~ '^[a-f0-9]{64}$'
+    or p_capture is null or p_capture !~ '^[a-f0-9]{64}$' or p_revision is null or p_revision not between 0 and 2147483646
+    or p_action is null or p_action not in ('release','hold','purge') or p_policy is null or p_eligible is null
+    or p_evidence is null or p_evidence !~ '^[a-f0-9]{64}$' or p_evidence in (p_capture,p_policy)
+    or p_event is null or p_event !~ '^[a-f0-9]{64}$' then
+    raise exception 'invalid fal retention event' using errcode='22023'; end if;
+  if p_action='hold' then
+    if p_policy<>'' or p_eligible<>'' then raise exception 'invalid fal hold event' using errcode='22023'; end if;
+  else
+    if p_policy !~ '^[a-f0-9]{64}$' or p_policy=p_capture or p_eligible !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$' then
+      raise exception 'invalid fal retention policy' using errcode='22023'; end if;
+    begin eligibility:=p_eligible::timestamptz;
+    exception when others then raise exception 'invalid fal retention date' using errcode='22023'; end;
+    if pg_catalog.to_char(eligibility at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')<>p_eligible then
+      raise exception 'invalid fal retention date' using errcode='22023'; end if;
+  end if;
+  expected:=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.format(
+    '["fal-capture-retention-v1","%s","%s","%s","%s","%s","%s",%s,"%s","%s","%s","%s"]',
+    p_read,p_job,p_user,p_project,p_scope,p_capture,p_revision,p_action,p_policy,p_eligible,p_evidence),'UTF8')),'hex');
+  if expected<>p_event then raise exception 'fal retention digest mismatch' using errcode='22023'; end if;
+  select * into a from luminar_media_internal.pilot_fal_billing_read_authorizations
+    where read_id=p_read and job_key=p_job and user_id=p_user and scope_sha256=p_scope
+      and dispatch_binding->>'projectRef'=p_project;
+  if not found then raise exception 'fal capture unavailable' using errcode='22023'; end if;
+  select * into c from luminar_media_internal.pilot_fal_billing_captures
+    where read_id=p_read and capture_sha256=p_capture for update;
+  if not found then raise exception 'fal capture unavailable' using errcode='22023'; end if;
+  select * into prior from luminar_media_internal.pilot_fal_capture_retention_events where read_id=p_read and revision=p_revision+1;
+  if found then
+    if prior.event_sha256=p_event and c.retention_revision>=prior.revision then return p_event; end if;
+    raise exception 'fal retention event conflict' using errcode='22023';
+  end if;
+  if c.manifest is null or c.retention_revision<>p_revision then raise exception 'fal retention state changed' using errcode='22023'; end if;
+  select * into prior from luminar_media_internal.pilot_fal_capture_retention_events where read_id=p_read and revision=p_revision;
+  if p_revision>0 and not found then raise exception 'fal retention history missing' using errcode='22023'; end if;
+  stamp:=pg_catalog.clock_timestamp();
+  if p_action='release' then
+    if (p_revision>0 and prior.action<>'hold') or eligibility<c.recorded_at then
+      raise exception 'fal release requires held capture and valid retention policy' using errcode='22023'; end if;
+  elsif p_action='hold' then
+    if prior.action is distinct from 'release' then raise exception 'fal capture already held' using errcode='22023'; end if;
+  else
+    if prior.action is distinct from 'release' or prior.policy_sha256 is distinct from p_policy
+      or prior.eligible_at is distinct from p_eligible or eligibility>stamp or a.expires_at>stamp then
+      raise exception 'fal purge held or retention not elapsed' using errcode='22023'; end if;
+    -- Require an exact settled customer job and corresponding operator cost
+    -- review; an unresolved provider overage blocks removal of raw evidence.
+    select * into j from luminar_media_internal.jobs where job_key=p_job and user_id=p_user for update;
+    if not found or j.status not in ('succeeded','failed','cancelled') or not exists(
+      select 1 from public.workspace_hub_credit_reservations v where v.id=j.reservation_id
+        and v.workspace_id=j.workspace_id and v.created_by=j.user_id and v.hub_key='affiliate'
+        and v.idempotency_key='media:'||j.job_key and v.amount_credits=j.price_credits
+        and v.status=case when j.status='succeeded' then 'captured' else 'released' end
+        and exists(select 1 from public.workspace_hub_credit_ledger l where l.reservation_id=v.id
+          and l.workspace_id=j.workspace_id and l.hub_key='affiliate'
+          and l.entry_type=case when j.status='succeeded' then 'capture' else 'release' end
+          and l.idempotency_key=(case when j.status='succeeded' then 'capture:' else 'release:' end)||v.id::text
+          and l.amount_credits=case when j.status='succeeded' then -j.price_credits else j.price_credits end)
+    ) then raise exception 'fal purge requires settled job' using errcode='22023'; end if;
+    select * into r from luminar_media_internal.pilot_cost_reviews where job_key=p_job
+      and billing_namespace='fal' and provider=a.dispatch_binding->>'provider' and request_id=a.dispatch_binding->>'requestId';
+    if not found or p_evidence in (r.evidence_sha256,r.charge_ref_sha256)
+      or (r.reported_micros>r.maximum_micros and not exists(
+        select 1 from luminar_media_internal.pilot_cost_resolutions x where x.job_key=p_job and x.cost_review_id=r.review_id
+          and x.excess_micros=r.reported_micros-r.maximum_micros)) then
+      raise exception 'fal purge requires resolved financial review' using errcode='22023'; end if;
+  end if;
+  insert into luminar_media_internal.pilot_fal_capture_retention_events(read_id,revision,action,policy_sha256,eligible_at,evidence_sha256,event_sha256)
+    values(p_read,p_revision+1,p_action,p_policy,p_eligible,p_evidence,p_event);
+  update luminar_media_internal.pilot_fal_billing_captures set retention_revision=p_revision+1,
+    manifest=case when p_action='purge' then null else manifest end,
+    pages=case when p_action='purge' then null else pages end where read_id=p_read;
+  return p_event;
+end $$;
+revoke all on function luminar_media_internal.apply_pilot_fal_capture_retention(uuid,text,uuid,text,text,text,integer,text,text,text,text,text)
+  from public,anon,authenticated,service_role;
 
 -- Validate the exact persisted context and the manifest/byte hashes before
 -- storing atomically. Bytea retains whitespace, duplicate keys and decimal
@@ -710,7 +872,7 @@ begin
   insert into luminar_media_internal.pilot_fal_billing_captures(read_id,capture_sha256,manifest,pages)
     values(p_read,p_capture_sha,p_manifest,saved) on conflict(read_id) do nothing;
   select * into previous from luminar_media_internal.pilot_fal_billing_captures where read_id=p_read;
-  if not found or previous.capture_sha256<>p_capture_sha or previous.manifest<>p_manifest or previous.pages<>saved then
+  if not found or previous.capture_sha256<>p_capture_sha or previous.manifest is distinct from p_manifest or previous.pages is distinct from saved then
     raise exception 'fal capture conflicts with retained evidence' using errcode='22023';
   end if;
   return previous.capture_sha256;
@@ -730,7 +892,7 @@ begin
     join luminar_media_internal.pilot_fal_billing_read_authorizations a on a.read_id=c.read_id
     where a.read_id=p_read and a.job_key=p_job and a.user_id=p_user and a.scope_sha256=p_scope
       and a.dispatch_binding->>'projectRef'=p_project;
-  if not found then raise exception 'fal capture unavailable' using errcode='22023'; end if;
+  if not found or retained.manifest is null then raise exception 'fal capture unavailable' using errcode='22023'; end if;
   return pg_catalog.jsonb_build_object('manifest',retained.manifest,'captureSha256',retained.capture_sha256,
     'pagesHex',(select pg_catalog.jsonb_agg(pg_catalog.encode(value,'hex') order by ordinality)
       from pg_catalog.unnest(retained.pages) with ordinality as p(value,ordinality)));
