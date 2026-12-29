@@ -789,7 +789,8 @@ select extensions.is(has_table_privilege('service_role','luminar_media_internal.
 select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_cost_review(text,text,text,uuid,text,text,text,numeric)','EXECUTE'),false,'service cannot attest provider costs');
 select extensions.throws_ok($q$update luminar_media_internal.pilot_cost_reviews set reported_micros=0$q$,'55000',null,'financial review update prohibited even by ordinary operator DML');
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_cost_reviews$q$,'55000',null,'financial review deletion prohibited');
-select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_reviews$q$,'55000',null,'financial review truncation prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_reviews$q$,'0A000',null,'financial review truncation blocked by resolution foreign key');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_reviews,luminar_media_internal.pilot_cost_resolutions$q$,'55000',null,'joint financial history truncation prohibited by append-only trigger');
 select extensions.is((select count(*) from luminar_media_internal.pilot_cost_reviews),0::bigint,'no synthetic expense inferred merely from settled customer credits');
 select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_cost_resolutions','SELECT'),false,'authenticated cannot read financial resolutions');
 select extensions.is(has_function_privilege('service_role','luminar_media_internal.resolve_pilot_cost_overage(text,uuid,uuid,numeric,text,text)','EXECUTE'),false,'service cannot resolve provider cost incidents');
