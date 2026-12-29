@@ -217,27 +217,31 @@ execFileSync("npm",["test","--","tests/unit/media-library.test.ts"],{
   stdio:"inherit",timeout:90000
 });
 console.log("Media library: authenticated owner can download verified bytes after capture; different account denied, no signed URL.");
+// Observe the existing reserved job in the authenticated browser before and
+// after the actual lost-response recovery test; do not add a fake UI action.
+const remaining=competing.find(x=>x.ok).value;
 await exerciseMediaLibraryBrowser({api,apikey:anonKey,secret:value("SECRET_KEY"),workspace,
   asset:"ca500000-0000-4000-8000-000000000001",image,fixture,
   owner:{id:user,credentials,preservedSessions:[sessionA,sessionB]},
-  other:{id:uuid(libraryOther.id),credentials:libraryOtherCredentials}});
-
-
-// Distinct reserved job: deny dispatch, then lose the committed release response.
-const remaining=competing.find(x=>x.ok).value;
-assert.deepEqual(await call(claim(remaining),"luminar-media-ci-recovery-gate"),{ok:true,value:""});
-execFileSync("npm",["test","--","tests/unit/media-recovery-rpc.test.ts"],{
-  env:{...process.env,LUMINAR_MEDIA_RECOVERY_CI:"yes",LUMINAR_MEDIA_RECOVERY_JOB:remaining,LUMINAR_MEDIA_RECOVERY_TERMINAL:key},
-  stdio:"inherit",timeout:90000
+  other:{id:uuid(libraryOther.id),credentials:libraryOtherCredentials},
+  beginRecovery:async()=>{
+    assert.deepEqual(await call(claim(remaining),"luminar-media-ci-recovery-gate"),{ok:true,value:""});
+    assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"release_pending");
+  },
+  finishRecovery:async()=>{
+    execFileSync("npm",["test","--","tests/unit/media-recovery-rpc.test.ts"],{
+      env:{...process.env,LUMINAR_MEDIA_RECOVERY_CI:"yes",LUMINAR_MEDIA_RECOVERY_JOB:remaining,LUMINAR_MEDIA_RECOVERY_TERMINAL:key},
+      stdio:"inherit",timeout:90000
+    });
+    assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"cancelled");
+    assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
+    assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"1");
+    assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"0:60");
+    assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1");
+    assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
+    console.log("Media recovery: lost committed responses; exact replay, no extra dispatch, reserve or settlement.");
+  }
 });
-assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"cancelled");
-assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
-assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"1");
-assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"0:60");
-assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1");
-assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
-console.log("Media recovery: lost committed responses; exact replay, no extra dispatch, reserve or settlement.");
-
 
 // Full synthetic video pipeline: fixture-only prices and release gates are
 // enabled exclusively in this already disposable stack. No hosted calls.
@@ -277,7 +281,7 @@ for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
 }
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
-  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
+  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_WORKSPACE:workspace,LUMINAR_VIDEO_PIPELINE_OWNER_TOKEN:first.token,LUMINAR_VIDEO_PIPELINE_OTHER_TOKEN:libraryOtherSession.access_token,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
   stdio:"inherit",timeout:150000
 });
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[0].jobKey}'`),"succeeded");
@@ -621,7 +625,7 @@ assert.equal(read("select has_function_privilege('anon','public.record_shopee_im
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"40:40");
 try{
   execFileSync("npm",["test","--","tests/unit/media-flux-image-pipeline-ci.test.ts"],{
-   env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_OTHER_USER:user,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
+   env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_OTHER_USER:user,LUMINAR_IMAGE_PIPELINE_WORKSPACE:capacityWorkspace,LUMINAR_IMAGE_PIPELINE_OWNER_TOKEN:capacityAuth.access_token,LUMINAR_IMAGE_PIPELINE_OTHER_TOKEN:first.token,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
    stdio:"inherit",timeout:150000
   });
 }finally{

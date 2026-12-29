@@ -8,7 +8,7 @@ import { z } from "zod";
 import { createSimulatedFluxImagePilot, createFluxImageRecoveryWorker, describeFluxImageRequest, FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createAccountMediaRecoveryRpc, createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
-import { createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
+import { createPrivateMediaLibrary, createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
 
 const sha=(bytes:Uint8Array|string)=>createHash("sha256").update(bytes).digest("hex");
 describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX image pipeline",()=>{
@@ -26,6 +26,12 @@ describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX 
     const userId=z.string().uuid().parse(process.env.LUMINAR_IMAGE_PIPELINE_USER);
     const otherUser=z.string().uuid().parse(process.env.LUMINAR_IMAGE_PIPELINE_OTHER_USER);
     expect(otherUser).not.toBe(userId);
+    const workspace=z.string().uuid().parse(process.env.LUMINAR_IMAGE_PIPELINE_WORKSPACE);
+    const ownerToken=z.string().min(1).parse(process.env.LUMINAR_IMAGE_PIPELINE_OWNER_TOKEN);
+    const otherToken=z.string().min(1).parse(process.env.LUMINAR_IMAGE_PIPELINE_OTHER_TOKEN);
+    expect(ownerToken===otherToken).toBe(false);
+    const library=createPrivateMediaLibrary({projectUrl:base,publishableKey:anon,serviceCredential:service,accessToken:ownerToken});
+    const foreignLibrary=createPrivateMediaLibrary({projectUrl:base,publishableKey:anon,serviceCredential:service,accessToken:otherToken});
     const claim=z.object({jobKey:z.string().regex(/^[a-f0-9]{64}$/),claimToken:z.string().uuid(),benefit:z.string()})
       .passthrough().parse(JSON.parse(process.env.LUMINAR_IMAGE_PIPELINE_CLAIM??"null"));
     const requestId=randomUUID(),responseBody=JSON.stringify({request_id:requestId});
@@ -85,6 +91,8 @@ describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX 
       const rpc=createAccountMediaRecoveryRpc(rpcConfig,userId);
       expect(await rpc.load(claim.jobKey)).toMatchObject({kind:"verify",context:{jobKey:claim.jobKey,userId,provider:FLUX_IMAGE_PROVIDER,requestId,format:"image",revision:2,status:"dispatching"}});
       const storage=createPrivateMediaStore({projectUrl:base,serviceCredential:service});
+      expect((await library.listHistory(workspace)).find(row=>row.jobKey===claim.jobKey)).toMatchObject(
+        {status:"dispatching",creditState:"reserved",assetId:null});
       const worker=createFluxImageRecoveryWorker({rpc,storage,inspect,falKey:"fixture-only",fetcher});
       expect(await worker(claim.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
       expect(await worker(claim.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
@@ -99,6 +107,15 @@ describe.skipIf(process.env.LUMINAR_IMAGE_PIPELINE_CI!=="yes")("disposable FLUX 
           {headers:{apikey:anon},redirect:"error",signal:AbortSignal.timeout(10000)});
         expect(r.ok).toBe(false);await r.body?.cancel();
       }
+      const item=(await library.listHistory(workspace)).find(row=>row.jobKey===claim.jobKey);
+      expect(item).toMatchObject({format:"image",status:"succeeded",creditState:"captured"});
+      const assetId=z.string().uuid().parse(item?.assetId);
+      const attachment=await library.download(workspace,assetId);
+      expect(attachment.headers.get("content-type")).toBe("image/jpeg");
+      expect(attachment.headers.get("cache-control")).toBe("private, no-store");
+      expect(attachment.headers.get("content-disposition")).toBe('attachment; filename="luminar-'+assetId+'.jpg"');
+      expect(new Uint8Array(await attachment.arrayBuffer())).toEqual(bytes);
+      await expect(foreignLibrary.download(workspace,assetId)).rejects.toThrow("Private media unavailable");
     }finally{rmSync(dir,{recursive:true,force:true});}
   },120000);
 });
