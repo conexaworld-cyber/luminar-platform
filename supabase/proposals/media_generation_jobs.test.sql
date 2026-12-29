@@ -856,5 +856,18 @@ select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_account_r
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_account_revocations$q$,'55000',null,'revocation deletion prohibited');
 select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_revocations$q$,'55000',null,'revocation truncation prohibited');
 select extensions.is((select count(*) from luminar_media_internal.pilot_fal_account_revocations),0::bigint,'no automatic revocation');
+-- Permanent cross-job credential retirement.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_credential_retirements'::regclass),'credential retirement RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_credential_retirements','SELECT'),false,'customer cannot read retirements');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_credential_retirements','INSERT'),false,'service cannot retire credentials');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.retire_pilot_fal_credential(text,text,text,text)','EXECUTE'),false,'retirement operator only');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.check_pilot_fal_credential_pair(text,text)','EXECUTE'),false,'pair check operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_credential_retirements set reason='rotated'$q$,'55000',null,'retirement mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_credential_retirements$q$,'55000',null,'retirement deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_credential_retirements$q$,'55000',null,'retirement truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_credential_retirements),0::bigint,'no automatic retirement');
+select extensions.is(luminar_media_internal.check_pilot_fal_credential_pair(repeat('a',64),repeat('b',64)),true,'unretired pair passes local check only');
+select extensions.is(luminar_media_internal.check_pilot_fal_credential_pair(null,repeat('b',64)),false,'missing key fails closed');
+select extensions.is(luminar_media_internal.check_pilot_fal_credential_pair(repeat('a',64),repeat('a',64)),false,'same key fails closed');
 select * from extensions.finish();
 rollback;

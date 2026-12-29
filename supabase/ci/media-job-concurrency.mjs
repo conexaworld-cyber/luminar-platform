@@ -351,6 +351,11 @@ function makeIdentity(job,overrides={}){
 function recordIdentity(job,e,scope=identityScope){return "select luminar_media_internal.record_pilot_fal_dispatch_identity("+
   [job.jobKey,job.accountId,videoBudget.projectRef,scope,e.manifest,e.identitySha256].map(identityQuote).join(",")+")";}
 const videoIdentity=makeIdentity(videoBudgetJobs[1]);
+const earlyKey=sha256("fixture-gen"),earlyEvidence=sha256("early-retirement");
+const earlyReceipt=sha256(JSON.stringify(["fal-credential-retirement-v1",earlyKey,"rotated",earlyEvidence]));
+const earlyRetire="select luminar_media_internal.retire_pilot_fal_credential("+[earlyKey,"rotated",earlyEvidence,earlyReceipt].map(identityQuote).join(",")+")";
+assert.equal((await call(earlyRetire+";"+recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-retired-key-before-identity",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_credential_retirements"),"0");
 for(const offset of [-61000,61000]){
   const invalid=makeIdentity(videoBudgetJobs[1]);invalid.evidence.observedAt=new Date(Date.parse(invalid.evidence.observedAt)+offset).toISOString();
   invalid.manifest=JSON.stringify(invalid.evidence);invalid.identitySha256=sha256(invalid.manifest);
@@ -883,6 +888,19 @@ for(const [b,a] of [[falVideoRead,videoApproval],[falImageRead,imageApproval]]){
   assert.equal((await call(accountApprovalSql(a),"luminar-account-approval-retroactive",true)).code,"22023");
 }
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"2");
+// Both jobs share the fixture key, despite separate account approvals.
+const generationDigest=sha256("fixture-gen"),billingDigest=sha256("fixture-bill"),retirementEvidence=sha256("fixture-retirement-evidence");
+const retirementDigest=(reason)=>sha256(JSON.stringify(["fal-credential-retirement-v1",generationDigest,reason,retirementEvidence]));
+const retireSql=(reason="rotated",receipt=retirementDigest(reason))=>"select luminar_media_internal.retire_pilot_fal_credential("+
+  [generationDigest,reason,retirementEvidence,receipt].map(quoteBilling).join(",")+")";
+const pairSql=(g,b)=>"select luminar_media_internal.check_pilot_fal_credential_pair("+[g,b].map(quoteBilling).join(",")+")";
+assert.equal(fixture(pairSql(generationDigest,billingDigest)),"t");
+assert.equal((await call(retireSql(),"luminar-credential-service-denied")).code,"42501");
+assert.equal((await call(retireSql("rotated",sha256("wrong")),"luminar-credential-wrong-digest",true)).code,"22023");
+for(const b of [falVideoRead,falImageRead]){
+  assert.equal((await call(retireSql()+";"+approvalLoadSql(b),"luminar-shared-credential-blocks-approval",true)).code,"22023");
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_credential_retirements"),"0");
 // Revoke only the FLUX fixture after consumption; the other account and the
 // independent historical financial evidence remain intact.
 const imageRevocation=makeRevocation(imageApproval);
@@ -972,6 +990,16 @@ assert.equal((await call(approvalLoadSql(shortRead),"luminar-account-approval-ex
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"3");
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"3");
+const retired=await Promise.all([call(retireSql(),"luminar-credential-first",true),call(retireSql(),"luminar-credential-replay",true)]);
+assert.equal(retired.filter(r=>r.ok&&r.value===retirementDigest("rotated")).length,2,JSON.stringify(retired));
+assert.equal((await call(retireSql("compromised"),"luminar-credential-conflict",true)).code,"22023");
+assert.equal(fixture(pairSql(generationDigest,billingDigest)),"f");
+assert.equal(fixture(pairSql(billingDigest,generationDigest)),"f");
+assert.equal(fixture(pairSql(sha256("replacement"),billingDigest)),"t");
+assert.equal((await call(approvalLoadSql(falVideoRead),"luminar-credential-retired-load",true)).code,"22023");
+assert.equal(JSON.parse(fixture(identityLoadSql(falVideoRead))).identitySha256,videoIdentity.identitySha256);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_credential_retirements"),"1");
 
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
 assert.equal(financialSnapshot(),beforeFinancialReview);

@@ -1,5 +1,6 @@
 # Luminar Platform
 
+- Estúdio (proposta isolada): bloqueio permanente por digest de credencial compartilhada, rechecagem privada por consulta e histórico preservado; sem revogação externa ou liberação real. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
 - Estúdio (proposta isolada): revogação local irreversível da aprovação fal por job, evento privado e imutável, revalidação antes/depois do GET de status, preservação do histórico; sem revogar credencial no provedor, chamada real ou produção. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).
 
 - Estúdio (proposta isolada): aprovação privada pré-consumo da associação fal, digest do ID da conta e da evidência externa, validade máxima de 24h e lookup por autorização; nenhum registro financeiro ou ativação real. Ver [preflight](docs/STUDIO_PILOT_PREFLIGHT.md).

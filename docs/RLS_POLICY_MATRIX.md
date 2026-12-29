@@ -299,3 +299,7 @@ Recuperação de entrega privada (proposta): pausa e retomada por revisão somen
 ### Revogação da aprovação fal — proposta isolada
 
 `luminar_media_internal.pilot_fal_account_revocations`: PK/FK por job de aprovação, RLS sem policy e ACL revogada de anon/authenticated/service_role. `revoke_pilot_fal_account_approval` invoker/search_path vazio somente current/session_user=postgres, lock do job, contexto exato e digest canônico, replay igual converge e conflito falha. UPDATE/DELETE/TRUNCATE bloqueados; a aprovação permanece histórica, mas registro/lookup ativo rejeitam revogação. Não afeta outro titular ou estado financeiro, não revoga chave no fornecedor.
+
+### Aposentadoria de credencial fal — proposta isolada
+
+`pilot_fal_credential_retirements`: RLS sem policies, ACL revogada de anon/authenticated/service_role; funções invoker/search_path vazio e current/session_user=postgres. PK hash do ID, motivo fechado, digest de evidência e evento, timestamp do banco, append-only. Sem FK por job: bloqueia em ambos os papéis e em qualquer job local, não é lock de execução global. Positivo só indica ausência de aposentadoria local. Não revoga no provedor nem remove histórico.

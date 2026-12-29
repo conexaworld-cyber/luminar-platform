@@ -837,3 +837,7 @@ Atualizado em 2026-12-18.
 ### Recuperação de entrega privada — Sprint de Retomada
 
 Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.
+
+### Estúdio — aposentadoria de credencial compartilhada (29/12/2026)
+
+Proposta local em PR #34, sem migração hospedada. Rechecagem de par pela lista permanente de hashes em cada GET de identidade/faturamento vinculado e no lookup da aprovação de callback. SQL, testes de ACL e concorrência descartáveis; nenhuma alteração visual, financeira ou liberação. Rotação no provedor, política de retenção aprovada e prova externa permanecem requisitos antes de uso real.

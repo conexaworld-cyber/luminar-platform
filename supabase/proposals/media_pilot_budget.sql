@@ -759,6 +759,49 @@ create trigger pilot_fal_dispatch_identity_append_only before update or delete o
   on luminar_media_internal.pilot_fal_dispatch_identities for each statement
   execute function luminar_media_internal.reject_pilot_cost_review_mutation();
 
+-- Permanent local retirement by key-ID digest, irrespective of job or role.
+-- This is not provider revocation and never authorizes replacement credentials.
+create table luminar_media_internal.pilot_fal_credential_retirements (
+  key_sha256 text primary key check(key_sha256 ~ '^[a-f0-9]{64}$'),
+  reason text not null check(reason in ('rotated','compromised','withdrawn')),
+  evidence_sha256 text not null check(evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  retirement_sha256 text not null unique check(retirement_sha256 ~ '^[a-f0-9]{64}$'),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp()
+);
+alter table luminar_media_internal.pilot_fal_credential_retirements enable row level security;
+revoke all on luminar_media_internal.pilot_fal_credential_retirements from public,anon,authenticated,service_role;
+create trigger pilot_fal_credential_retirement_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_credential_retirements for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+create function luminar_media_internal.retire_pilot_fal_credential(p_key text,p_reason text,p_evidence text,p_retirement text)
+returns text language plpgsql security invoker set search_path='' as $$
+declare saved luminar_media_internal.pilot_fal_credential_retirements%rowtype;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_key is null or p_key !~ '^[a-f0-9]{64}$' or p_reason is null or p_reason not in ('rotated','compromised','withdrawn')
+    or p_evidence is null or p_evidence !~ '^[a-f0-9]{64}$' or p_retirement is null
+    or p_retirement<>pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+      pg_catalog.format('["fal-credential-retirement-v1","%s","%s","%s"]',p_key,p_reason,p_evidence),'UTF8')),'hex') then
+    raise exception 'invalid fal credential retirement' using errcode='22023'; end if;
+  insert into luminar_media_internal.pilot_fal_credential_retirements(key_sha256,reason,evidence_sha256,retirement_sha256)
+    values(p_key,p_reason,p_evidence,p_retirement) on conflict(key_sha256) do nothing;
+  select * into saved from luminar_media_internal.pilot_fal_credential_retirements where key_sha256=p_key;
+  if not found or saved.retirement_sha256<>p_retirement then raise exception 'fal credential retirement conflict' using errcode='22023'; end if;
+  return saved.retirement_sha256;
+end $$;
+revoke all on function luminar_media_internal.retire_pilot_fal_credential(text,text,text,text) from public,anon,authenticated,service_role;
+
+create function luminar_media_internal.check_pilot_fal_credential_pair(p_generation text,p_billing text)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  return p_generation is not null and p_billing is not null and p_generation ~ '^[a-f0-9]{64}$'
+    and p_billing ~ '^[a-f0-9]{64}$' and p_generation<>p_billing
+    and not exists(select 1 from luminar_media_internal.pilot_fal_credential_retirements where key_sha256 in (p_generation,p_billing));
+end $$;
+revoke all on function luminar_media_internal.check_pilot_fal_credential_pair(text,text) from public,anon,authenticated,service_role;
+
 create function luminar_media_internal.record_pilot_fal_dispatch_identity(
   p_job text,p_user uuid,p_project text,p_scope text,p_manifest text,p_identity text
 ) returns text language plpgsql security invoker set search_path='' as $$
@@ -811,6 +854,8 @@ begin
   canonical:=pg_catalog.format('{"version":1,"context":{"jobKey":"%s","userId":"%s","projectRef":"%s","provider":"%s","requestSha256":"%s","billingScopeSha256":"%s"},"observedAt":"%s","generationKeyIdSha256":"%s","billingKeyIdSha256":"%s","accountBodySha256":"%s","inventoryPageSha256":[%s]}',
     p_job,p_user,p_project,a.provider,a.request_sha256,p_scope,m->>'observedAt',m->>'generationKeyIdSha256',m->>'billingKeyIdSha256',m->>'accountBodySha256',pages);
   if canonical is distinct from p_manifest then raise exception 'fal identity not canonical' using errcode='22023'; end if;
+  if not luminar_media_internal.check_pilot_fal_credential_pair(m->>'generationKeyIdSha256',m->>'billingKeyIdSha256') then
+    raise exception 'fal credential retired or unavailable' using errcode='22023'; end if;
   if a.provider='fal-minimax-h3-max' then
     select approved_at,expires_at,consumed_at into approved,expiration,consumed from luminar_media_internal.video_submission_grants
       where job_key=p_job and provider=a.provider and request_sha256=a.request_sha256 and expires_at=a.expires_at;
@@ -968,6 +1013,7 @@ begin
   select * into retained from luminar_media_internal.pilot_fal_account_approvals where job_key=p_job and identity_sha256=obs->>'identitySha256';
   stamp:=pg_catalog.clock_timestamp(); consumed:=(obs->>'dispatchedAt')::timestamptz;
   if not found or retained.recorded_at>consumed or consumed>=retained.valid_until or retained.valid_until<=stamp
+    or not luminar_media_internal.check_pilot_fal_credential_pair(obs->'evidence'->>'generationKeyIdSha256',obs->'evidence'->>'billingKeyIdSha256')
     or exists(select 1 from luminar_media_internal.pilot_fal_account_revocations where job_key=p_job)
     or retained.valid_from>(obs->'evidence'->>'observedAt')::timestamptz then
     raise exception 'fal account approval unavailable' using errcode='22023'; end if;

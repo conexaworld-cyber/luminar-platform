@@ -58,6 +58,7 @@ type Config=Readonly<{mode:"disabled"}>|Readonly<{mode:"isolated-read-only";
   expectedUsername:string;billingKey:string;transport:(request:Request)=>Promise<Response>;
   // Trusted durable operator ports, not public HTTP or service-role RPCs.
   authorize:(context:Context,signal:AbortSignal)=>Promise<unknown>;
+  checkCredentialPair:FalCredentialPairGuard;
   persist:(evidence:IdentityEvidence,digest:string,signal:AbortSignal)=>Promise<unknown>;
 }>;
 const failure=(reason:"disabled"|"invalid_context"|"credential_unavailable"|"authorization_unconfirmed"|"identity_unconfirmed"|"timeout"|"binding_unconfirmed")=>
@@ -95,17 +96,24 @@ function eligible(row:z.infer<typeof keySchema>,kind:"generation"|"billing",now:
 // provider account identifier or proof of pooled-billing ownership.
 export function createFalDispatchIdentityGate(config:Config){
   if(config.mode!=="isolated-read-only")return async(_context:unknown,_generationKey:unknown)=>{void _context;void _generationKey;return failure("disabled");};
-  const {expectedUsername,billingKey,transport,authorize,persist}=config;
+  const {expectedUsername,billingKey,transport,authorize,persist,checkCredentialPair}=config;
   return async(rawContext:unknown,generationKey:unknown)=>{
     const p=contextSchema.safeParse(rawContext);
     if(!p.success||describeFalAccountScope(p.data.projectRef,expectedUsername)!==p.data.billingScopeSha256)return failure("invalid_context");
     const context=Object.freeze(p.data),genId=credentialId(generationKey),billId=credentialId(billingKey);
     if(!genId||!billId||genId===billId)return failure("credential_unavailable");
     const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
+    const allowed=async()=>{
+      controller.signal.throwIfAborted();
+      const result=await checkCredentialPair(sha(genId),sha(billId),controller.signal);
+      controller.signal.throwIfAborted();
+      return result===true;
+    };
     const run=async()=>{
       try{if(await authorize(context,controller.signal)!==true)return failure("authorization_unconfirmed");}
       catch{return failure("authorization_unconfirmed");}
       try{
+        if(!await allowed())return failure("credential_unavailable");
         const account=await get("https://api.fal.ai/v1/account/billing",billingKey,transport,controller.signal);
         // No expand for credits or creator information.
         if(!z.object({username:z.literal(expectedUsername)}).strict().safeParse(account.json).success)return failure("identity_unconfirmed");
@@ -113,6 +121,7 @@ export function createFalDispatchIdentityGate(config:Config){
         let gen:z.infer<typeof keySchema>|undefined,bill:z.infer<typeof keySchema>|undefined,next:string|null=null;
         for(let i=0;i<maxPages;i++){
           const url=new URL("https://api.fal.ai/v1/keys");url.searchParams.set("limit","50");if(next!==null)url.searchParams.set("cursor",next);
+          if(!await allowed())return failure("credential_unavailable");
           const response=await get(url.href,billingKey,transport,controller.signal),page=pageSchema.parse(response.json);
           hashes.push(response.sha256);
           if(page.has_more!==(page.next_cursor!==null))return failure("identity_unconfirmed");
@@ -126,6 +135,7 @@ export function createFalDispatchIdentityGate(config:Config){
         if(!gen||!bill||!eligible(gen,"generation",now)||!eligible(bill,"billing",now))return failure("identity_unconfirmed");
         const evidence:IdentityEvidence=Object.freeze({version:1,context,observedAt:new Date(now).toISOString(),
           generationKeyIdSha256:sha(genId),billingKeyIdSha256:sha(billId),accountBodySha256:account.sha256,inventoryPageSha256:Object.freeze(hashes)});
+        if(!await allowed())return failure("credential_unavailable");
         const identitySha256=sha(JSON.stringify(evidence));
         try{controller.signal.throwIfAborted();const receipt=await persist(evidence,identitySha256,controller.signal);
           controller.signal.throwIfAborted();if(receipt!==identitySha256)return failure("binding_unconfirmed");}
@@ -183,4 +193,28 @@ export async function probeFalGenerationCredential(provider:Context["provider"],
     const parsed=z.object({request_id:z.literal(requestId),status:z.literal("COMPLETED")}).safeParse(r.json);
     return parsed.success?r.sha256:null;
   }catch{return null;}
+}
+
+export type FalCredentialPairGuard=(generation:string,billing:string,signal:AbortSignal)=>Promise<unknown>;
+const retirementSchema=z.object({keyIdSha256:digest,reason:z.enum(["rotated","compromised","withdrawn"]),evidenceSha256:digest}).strict();
+export function createFalCredentialRetirementStore(query:(sql:string,params:readonly string[],signal:AbortSignal)=>Promise<unknown>){
+  return {
+    checkPair:async(generation:string,billing:string,signal:AbortSignal)=>{
+      signal.throwIfAborted();
+      if(!digest.safeParse(generation).success||!digest.safeParse(billing).success||generation===billing)return false;
+      const result=await query("select luminar_media_internal.check_pilot_fal_credential_pair($1,$2)",[generation,billing],signal);
+      signal.throwIfAborted();
+      return result===true;
+    },
+    retire:async(raw:unknown,signal:AbortSignal)=>{
+      signal.throwIfAborted();
+      const r=retirementSchema.parse(raw);
+      const receipt=sha(JSON.stringify(["fal-credential-retirement-v1",r.keyIdSha256,r.reason,r.evidenceSha256]));
+      const result=await query("select luminar_media_internal.retire_pilot_fal_credential($1,$2,$3,$4)",
+        [r.keyIdSha256,r.reason,r.evidenceSha256,receipt],signal);
+      signal.throwIfAborted();
+      if(result!==receipt)throw Error("Credential retirement unconfirmed");
+      return receipt;
+    },
+  };
 }
