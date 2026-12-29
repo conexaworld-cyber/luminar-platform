@@ -946,8 +946,11 @@ begin
     or p_retirement<>pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
       pg_catalog.format('["fal-credential-retirement-v1","%s","%s","%s"]',p_key,p_reason,p_evidence),'UTF8')),'hex') then
     raise exception 'invalid fal credential retirement' using errcode='22023'; end if;
+  -- The same canonical retirement conflicts on BOTH unique indexes. A
+  -- targeted arbiter can still raise 23505 on the other index in a race.
+  -- Suppress either conflict, then require the exact key and digest below.
   insert into luminar_media_internal.pilot_fal_credential_retirements(key_sha256,reason,evidence_sha256,retirement_sha256)
-    values(p_key,p_reason,p_evidence,p_retirement) on conflict(key_sha256) do nothing;
+    values(p_key,p_reason,p_evidence,p_retirement) on conflict do nothing;
   select * into saved from luminar_media_internal.pilot_fal_credential_retirements where key_sha256=p_key;
   if not found or saved.retirement_sha256<>p_retirement then raise exception 'fal credential retirement conflict' using errcode='22023'; end if;
   return saved.retirement_sha256;

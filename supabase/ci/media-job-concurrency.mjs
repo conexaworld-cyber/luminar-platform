@@ -1037,8 +1037,8 @@ assert.equal((await call(retentionSql(finalPurge),"luminar-retention-no-cost-rev
 assert.equal(inventory(shortRead).state,"released");
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"4");
-const retired=await Promise.all([call(retireSql(),"luminar-credential-first",true),call(retireSql(),"luminar-credential-replay",true)]);
-assert.equal(retired.filter(r=>r.ok&&r.value===retirementDigest("rotated")).length,2,JSON.stringify(retired));
+const retired=await Promise.all(Array.from({length:8},(_,i)=>call(retireSql(),"luminar-credential-replay-"+i,true)));
+assert.equal(retired.filter(r=>r.ok&&r.value===retirementDigest("rotated")).length,8,JSON.stringify(retired));
 assert.equal((await call(retireSql("compromised"),"luminar-credential-conflict",true)).code,"22023");
 assert.equal(fixture(pairSql(generationDigest,billingDigest)),"f");
 assert.equal(fixture(pairSql(billingDigest,generationDigest)),"f");
