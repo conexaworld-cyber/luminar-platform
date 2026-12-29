@@ -222,6 +222,7 @@ for(const [name,change] of [
 ]){
   assert.equal((await call(budgetSql(JSON.stringify({...videoBudget,...change})),"luminar-budget-"+name,true)).code,"22023",name);
 }
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"0");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"0");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"0");
 assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants"),"0");
@@ -232,6 +233,7 @@ assert.equal(duplicateBudget.filter(r=>r.code==="23505").length,1);
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"3");
 assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"3000");
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"1");
 assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-job-reuse",true)).code,"23505");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
 console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
@@ -660,6 +662,7 @@ fluxBudget.priorExposureMicros=5000;
 fluxBudget.budgetMicros=7000;
 assert.equal((await call(budgetSql(canonicalStudioPilotBudget({...fluxBudget,projectRef:"b".repeat(20)})),"luminar-budget-project-mismatch",true)).code,"22023");
 assert.equal(fixture(budgetSql(canonicalStudioPilotBudget(fluxBudget))),"t");
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"2");
 assert.equal(read(`select maximum_micros from luminar_media_internal.pilot_budget_allocations where job_key='${imageJob.value}'`),"1000");
 // The gate is rechecked at the submission transaction, even with a valid
 // grant and active claim. Denial must not consume the single-use grant.

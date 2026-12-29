@@ -1,5 +1,10 @@
 -- Disposable proposal only. No hosted activation or provider authorization.
 -- USD holds are separate from customer credits; no automatic recycling.
+create table luminar_media_internal.pilot_budget_issuance (
+  singleton boolean primary key check(singleton),
+  revision bigint not null check(revision>=0)
+);
+insert into luminar_media_internal.pilot_budget_issuance values(true,0);
 create table luminar_media_internal.pilot_budgets (
   plan_sha256 text primary key check(plan_sha256 ~ '^[a-f0-9]{64}$'),
   approval_sha256 text not null unique check(approval_sha256 ~ '^[a-f0-9]{64}$'),
@@ -35,10 +40,11 @@ alter table luminar_media_internal.video_submission_grants add constraint video_
   foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations on delete restrict;
 alter table luminar_media_internal.image_submission_grants add constraint image_grant_budget_fk
   foreign key(job_key,provider,request_sha256,expires_at) references luminar_media_internal.pilot_budget_allocations on delete restrict;
+alter table luminar_media_internal.pilot_budget_issuance enable row level security;
 alter table luminar_media_internal.pilot_budgets enable row level security;
 alter table luminar_media_internal.pilot_budget_quotes enable row level security;
 alter table luminar_media_internal.pilot_budget_allocations enable row level security;
-revoke all on luminar_media_internal.pilot_budgets,luminar_media_internal.pilot_budget_quotes,
+revoke all on luminar_media_internal.pilot_budget_issuance,luminar_media_internal.pilot_budgets,luminar_media_internal.pilot_budget_quotes,
   luminar_media_internal.pilot_budget_allocations from public,anon,authenticated,service_role;
 
 create function luminar_media_internal.pilot_budget_integer(v jsonb,lo bigint,hi bigint) returns bigint
@@ -106,7 +112,10 @@ begin
   account_attempts:=luminar_media_internal.pilot_budget_integer(m->'maxAttemptsPerAccount',1,500);
   -- Serialize only administrative issuance (never dispatch or recovery).
   -- Earlier holds remain outstanding even after expiry or consumed grants.
-  perform pg_catalog.pg_advisory_xact_lock(641970238145::bigint);
+  -- A write (not just an advisory lock) forces stale repeatable-read
+  -- snapshots to abort instead of issuing against an old exposure total.
+  update luminar_media_internal.pilot_budget_issuance set revision=revision+1 where singleton;
+  if not found then raise exception 'pilot issuance unavailable' using errcode='22023'; end if;
   insert into luminar_media_internal.pilot_budgets values(p_plan_sha,p_approval_sha,(m->>'reviewId')::uuid,m->>'projectRef',p_manifest,expiry,budget,prior,other,at_time);
   for q in select value from pg_catalog.jsonb_array_elements(m->'quotes') loop
     if pg_catalog.jsonb_typeof(q) is distinct from 'object' or not(q ?& array['provider','profile','maximumMicrosPerAttempt','maxAttempts','reviewedAt','validUntil','evidenceSha256']) then
