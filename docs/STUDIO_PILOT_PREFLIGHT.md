@@ -29,3 +29,27 @@ A primeira execução sem configuração retorna JSON sem valores de entrada e s
 4. Fazer teste externo controlado e verificar saída, custo, entrega e isolamento antes de ampliar a exposição. A capacidade real de 500 contas não foi medida. Sem fila global da Luminar, sem fallback pago automático.
 
 Não realizar merge, deploy, migration hospedada, geração paga ou ativação de credenciais a partir deste documento.
+
+
+## Revisão offline do orçamento (28/12/2026)
+
+`npm run studio:budget-review < plano-local.json` (arquivo privado fora do Git; PowerShell: `Get-Content -Raw plano-local.json | npm run studio:budget-review`). O comando recebe somente um manifesto JSON de até 256 KiB via stdin; não aceita flags de geração, não carrega credenciais, não lê arquivo de aprovação e não acessa rede. Execute em ambiente separado, com o preflight acima. Não crie ou copie jobs de produção para preencher o manifesto.
+
+Campos estritos (não há valores default nem cotação automática):
+
+| Campo | Contrato |
+| --- | --- |
+| version / mode / currency | 1 / budget_review_only / USD |
+| reviewId / projectRef | UUID da revisão / ref de 20 caracteres do projeto dedicado; conferir correspondência com preflight e inventário |
+| expiresAt | UTC ISO 8601 com segundos, sem frações, posterior ao relógio atual |
+| budgetMicros | teto total positivo em micro-USD (1 USD = 1.000.000, centavo = 10.000) |
+| priorExposureMicros / otherCostsMicros | valores inteiros não negativos; exposição anterior potencialmente faturável, inclusive respostas incertas, e teto de custos auxiliares (inclusive taxas/conversão, conforme apurado) |
+| maxAttemptsPerAccount / maxMicrosPerAccount | teto da quantidade (1–500) e custo máximo positivo por conta **deste lote**, não limite de plano comercial ou concorrência runtime |
+| quotes[] | uma por provedor efetivamente selecionado, com provider, profile, maximumMicrosPerAttempt, maxAttempts, reviewedAt, validUntil, evidenceSha256 |
+| jobs[] | 1–500 intenções exatas, cada uma com accountId UUID, jobKey SHA-256, provider, requestSha256 do serializador já existente; sem prompt, chave ou token |
+
+Os perfis permitidos são `video-8s-9x16-480p-silent` para Grok Imagine Video 1.5 Lite e MiniMax H3 Max, e `image-576x1024-jpeg-4steps` para FLUX.1 Schnell. IDs de provider: `grok-imagine-video-1.5-lite`, `fal-minimax-h3-max`, `fal-flux-schnell`. Cotação é fornecida pelo operador com máximo por **tentativa** (não por saída aprovada) e quantidade máxima permitida durante o horizonte do lote. Conservar a evidência oficial original e seu SHA-256 fora do repositório; conferência humana do perfil, tarifa, quota, validade, taxas e risco de cobrança de falhas obrigatória. Não usar as taxas históricas do simulador como valores atuais. Todos os valores monetários precisam ser inteiros seguros, inclusive teto, e a soma usa BigInt. Duplicar job, subestimar teto, omitir cotação, extrapolar quantidade por provedor/conta ou usar datas inconsistentes bloqueia a revisão.
+
+Cálculo: soma de todos os máximos por tentativa + exposição anterior + custos auxiliares. Não descontar custos de tentativas em timeout, falha ou resposta perdida sem evidência final do fornecedor. O limite por conta considera somente as novas intenções; o operador precisa contabilizar a exposição histórica global e individual separadamente. Resultado aprovado inclui `planSha256`, hash determinístico do manifesto canônico validado (vincula inclusive projeto, conta, job, corpo serializado, teto e evidência); não é assinatura, recibo, autorização ou token. A saída não contém IDs de contas, jobs, referências de projeto ou evidências originais, apenas totais, quantidades por provedor e códigos de bloqueio.
+
+**Importante:** `planValidated=true` e exit 0 significam somente consistência aritmética/estrutural da declaração local. `quoteEvidenceVerified`, `approvalVerified`, `budgetEnforcedAtRuntime` e `readyForPaidPilot` permanecem false. Não verifica autenticidade da cotação, preços reais, quota/capacidade, saldo, exposição omitida, reutilização de outros manifests, titularidade do job ou isolamento. Não emite grants nem modifica o pipeline já aprovado. Próximo gate: aprovar o hash e orçamento explicitamente, conferir evidências oficiais e implementar reconciliação/controle durável de alocação de orçamento e emissão por job, sem serializar a execução entre contas. Continua proibido POST pago ou configuração hosted antes de autorização.
