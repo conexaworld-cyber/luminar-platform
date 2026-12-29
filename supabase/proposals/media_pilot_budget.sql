@@ -403,3 +403,186 @@ left join luminar_media_internal.pilot_cost_reviews r on r.job_key=a.job_key
 left join luminar_media_internal.pilot_cost_resolutions x on x.job_key=r.job_key
   and x.cost_review_id=r.review_id and x.excess_micros=r.reported_micros-r.maximum_micros;
 revoke all on luminar_media_internal.pilot_cost_review_status from public,anon,authenticated,service_role;
+
+-- Prepared, private administrative reads. No provider call, secret, proof of
+-- ownership of the external account, cost review or user credit movement.
+-- The original dispatch and consumed budget grant determine identity and cap.
+create function luminar_media_internal.pilot_fal_dispatch_binding(p_job text,p_user uuid)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare binding jsonb;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then
+    raise exception 'operator required' using errcode='42501';
+  end if;
+  with grants as (
+    select job_key,provider,request_sha256,expires_at,consumed_at from luminar_media_internal.video_submission_grants
+      where job_key=p_job and provider='fal-minimax-h3-max'
+    union all
+    select job_key,provider,request_sha256,expires_at,consumed_at from luminar_media_internal.image_submission_grants
+      where job_key=p_job and provider='fal-flux-schnell'
+  ), receipts as (
+    select job_key,provider,request_id,request_sha256,response_sha256 from luminar_media_internal.video_submission_receipts
+      where job_key=p_job and provider='fal-minimax-h3-max'
+    union all
+    select job_key,provider,request_id,request_sha256,response_sha256 from luminar_media_internal.image_submission_receipts
+      where job_key=p_job and provider='fal-flux-schnell'
+  )
+  select pg_catalog.jsonb_build_object(
+    'jobKey',a.job_key,'userId',j.user_id,'workspaceId',j.workspace_id,'projectRef',b.project_ref,
+    'planSha256',a.plan_sha256,'provider',a.provider,'requestId',d.request_id,
+    'requestSha256',a.request_sha256,'maximumMicros',a.maximum_micros,'consumedAt',pg_catalog.to_char(g.consumed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    'source',case when r.job_key is not null then 'submission_receipt' else 'dispatch_reconciliation' end,
+    'dispatchEvidenceSha256',coalesce(r.response_sha256,x.evidence_sha256))
+  into binding
+  from luminar_media_internal.pilot_budget_allocations a
+  join luminar_media_internal.pilot_budgets b on b.plan_sha256=a.plan_sha256
+  join luminar_media_internal.jobs j on j.job_key=a.job_key and j.user_id=a.user_id
+  join luminar_media_internal.dispatches d on d.job_key=a.job_key and d.provider=a.provider
+  join grants g on g.job_key=a.job_key and g.provider=a.provider
+    and g.request_sha256=a.request_sha256 and g.expires_at=a.expires_at
+  left join receipts r on r.job_key=a.job_key and r.provider=a.provider
+    and r.request_id=d.request_id and r.request_sha256=a.request_sha256
+  left join luminar_media_internal.dispatch_reconciliations x on x.job_key=a.job_key
+    and x.provider=a.provider and x.request_id=d.request_id
+  where a.job_key=p_job and j.user_id=p_user
+    and g.consumed_at is not null
+    and d.request_id ~ '^[A-Za-z0-9_-]{1,160}$'
+    and a.maximum_micros between 1 and 9007199254740991
+    and ((a.provider='fal-minimax-h3-max' and j.action_key='affiliate.shopee.video.minimax.generate')
+      or (a.provider='fal-flux-schnell' and j.action_key='affiliate.shopee.image.generate'
+        and d.request_id ~* '^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'))
+    and (r.job_key is not null or x.job_key is not null)
+    -- A shared fal charge reference must not resolve to two jobs, even across models.
+    and not exists(select 1 from luminar_media_internal.dispatches other
+      where other.provider in ('fal-minimax-h3-max','fal-flux-schnell')
+        and other.request_id=d.request_id and other.job_key<>d.job_key);
+  if binding is null then raise exception 'fal dispatch binding unavailable' using errcode='22023'; end if;
+  return binding;
+end $$;
+revoke all on function luminar_media_internal.pilot_fal_dispatch_binding(text,uuid) from public,anon,authenticated,service_role;
+
+-- Unique durable binding prevents competing scope attestations even under
+-- repeatable-read snapshots. A job can renew read authorization but cannot
+-- silently switch its external billing scope or dispatch identity.
+create table luminar_media_internal.pilot_fal_billing_scope_bindings (
+  job_key text primary key references luminar_media_internal.pilot_budget_allocations on delete restrict,
+  scope_sha256 text not null check(scope_sha256 ~ '^[a-f0-9]{64}$'),
+  dispatch_binding jsonb not null,
+  unique(job_key,scope_sha256)
+);
+alter table luminar_media_internal.pilot_fal_billing_scope_bindings enable row level security;
+revoke all on luminar_media_internal.pilot_fal_billing_scope_bindings from public,anon,authenticated,service_role;
+create trigger pilot_fal_billing_scope_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_billing_scope_bindings for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+create table luminar_media_internal.pilot_fal_billing_read_authorizations (
+  read_id uuid primary key,
+  job_key text not null references luminar_media_internal.pilot_budget_allocations on delete restrict,
+  user_id uuid not null,
+  scope_sha256 text not null check(scope_sha256 ~ '^[a-f0-9]{64}$'),
+  scope_evidence_sha256 text not null check(scope_evidence_sha256 ~ '^[a-f0-9]{64}$'),
+  approval_sha256 text not null unique check(approval_sha256 ~ '^[a-f0-9]{64}$'),
+  dispatch_binding jsonb not null,
+  window_start timestamptz not null,
+  window_end timestamptz not null,
+  expires_at timestamptz not null,
+  recorded_at timestamptz not null,
+  foreign key(job_key,scope_sha256) references luminar_media_internal.pilot_fal_billing_scope_bindings(job_key,scope_sha256) on delete restrict,
+  check(scope_sha256<>scope_evidence_sha256 and approval_sha256<>scope_sha256 and approval_sha256<>scope_evidence_sha256),
+  check(window_end>window_start and window_end-window_start<=interval '90 days'),
+  check(expires_at>recorded_at and expires_at-recorded_at<=interval '15 minutes')
+);
+create index pilot_fal_billing_reads_job_idx on luminar_media_internal.pilot_fal_billing_read_authorizations(job_key);
+alter table luminar_media_internal.pilot_fal_billing_read_authorizations enable row level security;
+revoke all on luminar_media_internal.pilot_fal_billing_read_authorizations from public,anon,authenticated,service_role;
+create trigger pilot_fal_billing_read_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_billing_read_authorizations for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+-- New read authorization is separate from generation approval and external
+-- scope evidence; all three are operator attestations, not verified signatures.
+-- The per-job lock serializes only administrative issuance, not execution.
+create function luminar_media_internal.prepare_pilot_fal_billing_read(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text,p_scope_evidence text,p_approval text,
+  p_start timestamptz,p_end timestamptz,p_expires timestamptz
+) returns boolean language plpgsql security invoker set search_path='' as $$
+declare binding jsonb; previous luminar_media_internal.pilot_fal_billing_read_authorizations%rowtype;
+  stamp timestamptz;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_read is null or p_job is null or p_job !~ '^[a-f0-9]{64}$' or p_user is null
+    or p_project is null or p_project !~ '^[a-z0-9]{20}$'
+    or p_scope is null or p_scope !~ '^[a-f0-9]{64}$'
+    or p_scope_evidence is null or p_scope_evidence !~ '^[a-f0-9]{64}$'
+    or p_approval is null or p_approval !~ '^[a-f0-9]{64}$'
+    or p_scope=p_scope_evidence or p_approval in (p_scope,p_scope_evidence)
+    or p_start is null or p_end is null or p_expires is null
+    or not pg_catalog.isfinite(p_start) or not pg_catalog.isfinite(p_end) or not pg_catalog.isfinite(p_expires)
+    or p_start<>pg_catalog.date_trunc('second',p_start) or p_end<>pg_catalog.date_trunc('second',p_end)
+    or p_end<=p_start or p_end-p_start>interval '90 days' then
+    raise exception 'invalid fal billing read' using errcode='22023';
+  end if;
+  perform 1 from luminar_media_internal.jobs where job_key=p_job and user_id=p_user for update;
+  if not found then raise exception 'fal dispatch binding unavailable' using errcode='22023'; end if;
+  binding:=luminar_media_internal.pilot_fal_dispatch_binding(p_job,p_user);
+  stamp:=pg_catalog.clock_timestamp();
+  if binding->>'projectRef' is distinct from p_project
+    or (binding->>'consumedAt')::timestamptz<p_start or (binding->>'consumedAt')::timestamptz>=p_end
+    or p_end>pg_catalog.date_trunc('second',stamp)+interval '1 second'
+    or p_expires<=stamp or p_expires>stamp+interval '15 minutes'
+    or exists(select 1 from luminar_media_internal.pilot_budgets where approval_sha256=p_approval)
+    or p_approval=binding->>'dispatchEvidenceSha256' or p_scope_evidence=binding->>'dispatchEvidenceSha256' then
+    raise exception 'fal read scope or window mismatch' using errcode='22023';
+  end if;
+  insert into luminar_media_internal.pilot_fal_billing_scope_bindings(job_key,scope_sha256,dispatch_binding)
+    values(p_job,p_scope,binding) on conflict(job_key) do nothing;
+  if not exists(select 1 from luminar_media_internal.pilot_fal_billing_scope_bindings
+    where job_key=p_job and scope_sha256=p_scope and dispatch_binding=binding) then
+    raise exception 'fal billing scope conflict' using errcode='22023';
+  end if;
+  select * into previous from luminar_media_internal.pilot_fal_billing_read_authorizations where read_id=p_read;
+  if found then
+    if previous.job_key=p_job and previous.user_id=p_user and previous.scope_sha256=p_scope
+      and previous.scope_evidence_sha256=p_scope_evidence and previous.approval_sha256=p_approval
+      and previous.dispatch_binding=binding and previous.window_start=p_start and previous.window_end=p_end
+      and previous.expires_at=p_expires then return false; end if;
+    raise exception 'fal read approval conflicts' using errcode='22023';
+  end if;
+  insert into luminar_media_internal.pilot_fal_billing_read_authorizations(
+    read_id,job_key,user_id,scope_sha256,scope_evidence_sha256,approval_sha256,dispatch_binding,
+    window_start,window_end,expires_at,recorded_at)
+    values(p_read,p_job,p_user,p_scope,p_scope_evidence,p_approval,binding,p_start,p_end,p_expires,stamp);
+  return true;
+end $$;
+revoke all on function luminar_media_internal.prepare_pilot_fal_billing_read(uuid,text,uuid,text,text,text,text,timestamptz,timestamptz,timestamptz)
+  from public,anon,authenticated,service_role;
+
+-- Re-read the exact durable context; no caller-supplied request ID, model,
+-- request digest, amount or time window. No execution grant or cost review.
+create function luminar_media_internal.load_pilot_fal_billing_read(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare a luminar_media_internal.pilot_fal_billing_read_authorizations%rowtype; binding jsonb;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  select * into a from luminar_media_internal.pilot_fal_billing_read_authorizations
+    where read_id=p_read and job_key=p_job and user_id=p_user and scope_sha256=p_scope
+      and expires_at>pg_catalog.clock_timestamp();
+  if not found or a.dispatch_binding->>'projectRef' is distinct from p_project then
+    raise exception 'fal read authorization unavailable' using errcode='22023';
+  end if;
+  binding:=luminar_media_internal.pilot_fal_dispatch_binding(p_job,p_user);
+  if binding is distinct from a.dispatch_binding or not exists(
+    select 1 from luminar_media_internal.pilot_fal_billing_scope_bindings s
+    where s.job_key=a.job_key and s.scope_sha256=a.scope_sha256 and s.dispatch_binding=binding
+  ) then raise exception 'fal dispatch binding changed' using errcode='22023'; end if;
+  return pg_catalog.jsonb_build_object(
+    'jobKey',binding->>'jobKey','provider',binding->>'provider','requestId',binding->>'requestId',
+    'requestSha256',binding->>'requestSha256','maximumMicros',binding->'maximumMicros',
+    'billingScopeSha256',a.scope_sha256,
+    'start',pg_catalog.to_char(a.window_start at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'end',pg_catalog.to_char(a.window_end at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+end $$;
+revoke all on function luminar_media_internal.load_pilot_fal_billing_read(uuid,text,uuid,text,text)
+  from public,anon,authenticated,service_role;

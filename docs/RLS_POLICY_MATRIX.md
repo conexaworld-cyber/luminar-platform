@@ -1,5 +1,16 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-29 — Estúdio: vínculo de leitura financeira fal (PR #34, proposta)
+
+| Objeto privado | RLS / acesso | Regra |
+| --- | --- | --- |
+| pilot_fal_billing_scope_bindings | RLS, nenhum grant anon/authenticated/service_role | Um escopo e identidade exata por job, append-only |
+| pilot_fal_billing_read_authorizations | RLS, nenhum grant anon/authenticated/service_role | FK escopo/job, autorização independente com janela e validade, append-only |
+| pilot_fal_dispatch_binding / prepare_pilot_fal_billing_read / load_pilot_fal_billing_read | SECURITY INVOKER, postgres exclusivamente, nenhum RPC público | Verifica dono, projeto, grant consumido, request e recibo/conciliação; load revalida contexto e prazo, sem efeito no ledger |
+
+Escopo e aprovação são atestações, não autenticação externa. CI em banco descartável; nenhuma instalação hospedada.
+
+
 ### 2026-12-22 — Estúdio: duas entregas em voo por conta (PR #23)
 
 - Base validada `0534c7edd1fb5209fa007c1f004f8dc4822d3e59`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118581) 693 unitários, 10 decoder, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118242) 724 pgTAP, HTTP 200/429/404 e 500 contas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118201); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965378200).

@@ -334,6 +334,7 @@ assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBu
 assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
 console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='not_consumed'"),"3");
+assert.equal((await call(`select luminar_media_internal.pilot_fal_dispatch_binding('${videoBudgetJobs[1].jobKey}','${user}')`,"luminar-fal-unconsumed-read",true)).code,"22023");
 const prematureCost=costReview(firstBudgetJob.jobKey,firstBudgetJob.provider,"unbound-fixture",0);
 assert.equal((await call(costReviewSql(prematureCost),"luminar-cost-unsubmitted",true)).code,"22023");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
@@ -715,6 +716,78 @@ const reviewA=costReview(videoClaims[0].jobKey,videoBudgetJobs[0].provider,"ci-v
 const reviewB=costReview(videoClaims[1].jobKey,videoBudgetJobs[1].provider,"ci-video-1",1000);
 const imgRequest=read(`select request_id from luminar_media_internal.dispatches where job_key='${imageJob.value}'`);
 const reviewImage=costReview(imageJob.value,"fal-flux-schnell",uuid(imgRequest),1200);
+// Prepare exact private GET contexts from the persisted jobs, with a separate
+// administrative approval and a scope attestation; no real billing network.
+const quoteBilling=x=>"'"+x.replaceAll("'","''")+"'";
+const readWindow=()=>({
+  start:pilotDate(-3600000),end:pilotDate(1000),expires:pilotDate(300000),
+});
+const billingApproval=(jobKey,accountId)=>({readId:randomUUID(),jobKey,accountId,
+  projectRef:videoBudget.projectRef,scope:sha256("synthetic-fal-account"),
+  scopeEvidence:sha256(randomUUID()),approval:sha256(randomUUID()),...readWindow()});
+const billingPrepareSql=b=>"select luminar_media_internal.prepare_pilot_fal_billing_read("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope,b.scopeEvidence,b.approval,b.start,b.end,b.expires].map(quoteBilling).join(",")+")";
+const billingLoadSql=b=>"select luminar_media_internal.load_pilot_fal_billing_read("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+const falVideoRead=billingApproval(videoClaims[1].jobKey,user);
+const falImageRead=billingApproval(imageJob.value,capacityUser);
+assert.equal((await call(billingPrepareSql(falVideoRead),"luminar-fal-read-service-denied")).code,"42501");
+assert.equal((await call(billingLoadSql(falVideoRead),"luminar-fal-read-load-denied")).code,"42501");
+assert.equal((await call(billingLoadSql(falVideoRead),"luminar-fal-read-not-issued",true)).code,"22023");
+for(const [name,changed] of [
+  ["foreign-owner",{accountId:capacityUser}],
+  ["grok",{jobKey:videoClaims[0].jobKey}],
+  ["wrong-project",{projectRef:"a".repeat(20)}],
+  ["old-window",{start:pilotDate(-7200000),end:pilotDate(-3600000)}],
+  ["expired",{expires:pilotDate(-1000)}],
+  ["long-expiry",{expires:pilotDate(3600000)}],
+  ["approval-reuse",{approval:read("select approval_sha256 from luminar_media_internal.pilot_budgets order by created_at limit 1")}],
+  ["scope-evidence-as-approval",{approval:falVideoRead.scopeEvidence}],
+]){
+  assert.equal((await call(billingPrepareSql({...falVideoRead,...changed}),"luminar-fal-read-"+name,true)).code,"22023",name);
+}
+const concurrentRead=await Promise.all([call(billingPrepareSql(falVideoRead),"luminar-fal-read-first",true),
+  call(billingPrepareSql(falVideoRead),"luminar-fal-read-replay",true)]);
+assert.equal(concurrentRead.filter(r=>r.ok&&r.value==="t").length,1);
+assert.equal(concurrentRead.filter(r=>r.ok&&r.value==="f").length,1);
+assert.equal(fixture(billingPrepareSql(falImageRead)),"t");
+for(const [b,provider,requestId,requestSha] of [
+  [falVideoRead,"fal-minimax-h3-max","ci-video-1",videoBudgetJobs[1].requestSha256],
+  [falImageRead,"fal-flux-schnell",imgRequest,fluxDigest],
+]){
+  const ctx=JSON.parse(fixture(billingLoadSql(b)));
+  assert.deepEqual(ctx,{jobKey:b.jobKey,provider,requestId,requestSha256:requestSha,maximumMicros:1000,
+    billingScopeSha256:b.scope,start:b.start,end:b.end});
+  assert.deepEqual(JSON.parse(fixture("set timezone='America/Sao_Paulo';"+billingLoadSql(b))),ctx);
+}
+for(const [name,changed] of [
+  ["foreign-owner",{accountId:capacityUser}],
+  ["foreign-job",{jobKey:imageJob.value}],
+  ["foreign-scope",{scope:sha256("foreign")}],
+  ["foreign-project",{projectRef:"a".repeat(20)}],
+]){
+  assert.equal((await call(billingLoadSql({...falVideoRead,...changed}),"luminar-fal-load-"+name,true)).code,"22023");
+}
+assert.equal((await call(billingPrepareSql({...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),scope:sha256("other")}),"luminar-fal-scope-change",true)).code,"22023");
+assert.equal((await call(billingPrepareSql({...falVideoRead,approval:sha256(randomUUID())}),"luminar-fal-read-conflict",true)).code,"22023");
+assert.equal((await call(billingPrepareSql({...falImageRead,readId:randomUUID(),approval:falVideoRead.approval}),"luminar-fal-read-reused-approval",true)).code,"23505");
+// A changed dispatch fails the read and rolls back the synthetic mutation.
+assert.equal((await call("update luminar_media_internal.dispatches set request_id='wrong-fixture' where job_key="+quoteBilling(falVideoRead.jobKey)+";"+billingLoadSql(falVideoRead),"luminar-fal-dispatch-drift",true)).code,"22023");
+assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"2");
+// Renewal uses a different approval but cannot modify the original scope.
+const shortRead={...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:pilotDate(6000)};
+assert.equal(fixture(billingPrepareSql(shortRead)),"t");
+assert.deepEqual(JSON.parse(fixture(billingLoadSql(shortRead))),JSON.parse(fixture(billingLoadSql(falVideoRead))));
+await sleep(6500);
+assert.equal((await call(billingLoadSql(shortRead),"luminar-fal-read-expired",true)).code,"22023");
+assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"3");
+
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+console.log("Fal billing read contexts: two exact independent accounts, private approvals, scope immutability, timezone-neutral replay, no charges or credits.");
 assert.equal((await call(costReviewSql(reviewA),"luminar-cost-service-denied")).code,"42501");
 for(const [name,changed] of [
   ["wrong-id",{requestId:"ci-video-1"}],

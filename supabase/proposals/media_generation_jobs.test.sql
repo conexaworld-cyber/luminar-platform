@@ -798,5 +798,21 @@ select extensions.throws_ok($q$update luminar_media_internal.pilot_cost_resoluti
 select extensions.throws_ok($q$delete from luminar_media_internal.pilot_cost_resolutions$q$,'55000',null,'financial resolution deletion prohibited');
 select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_resolutions$q$,'55000',null,'financial resolution truncation prohibited');
 select extensions.is((select count(*) from luminar_media_internal.pilot_cost_resolutions),0::bigint,'no incident acceptance inferred from generation');
+-- Billing lookup authorization is private and cannot move any financial state.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_billing_read_authorizations'::regclass),'billing lookup RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_billing_read_authorizations','SELECT'),false,'no customer read of billing scope');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_read_authorizations','INSERT'),false,'no service issuance of billing read');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.pilot_fal_dispatch_binding(text,uuid)','EXECUTE'),false,'anonymous cannot inspect dispatch proof');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.prepare_pilot_fal_billing_read(uuid,text,uuid,text,text,text,text,timestamptz,timestamptz,timestamptz)','EXECUTE'),false,'only operator prepares billing read');
+select extensions.is(has_function_privilege('authenticated','luminar_media_internal.load_pilot_fal_billing_read(uuid,text,uuid,text,text)','EXECUTE'),false,'no public owner billing context');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_read_authorizations set scope_sha256=repeat('a',64)$q$,'55000',null,'scope attestation immutable');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_billing_read_authorizations$q$,'55000',null,'read authorization append-only');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_read_authorizations$q$,'55000',null,'read authorization cannot truncate');
+select extensions.throws_ok($q$select luminar_media_internal.load_pilot_fal_billing_read('10000000-0000-4000-8000-000000000001',repeat('1',64),'10000000-0000-4000-8000-000000000002',repeat('a',20),repeat('b',64))$q$,'22023',null,'nonexistent authorization cannot resolve a context');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations),0::bigint,'no billing read auto-issued');
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_billing_scope_bindings'::regclass),'billing scope RLS enabled');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_scope_bindings','UPDATE'),false,'service cannot switch billing scope');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_scope_bindings set scope_sha256=repeat('b',64)$q$,'55000',null,'billing scope immutable');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings),0::bigint,'no inferred billing scope');
 select * from extensions.finish();
 rollback;

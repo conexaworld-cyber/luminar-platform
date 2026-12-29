@@ -1,0 +1,59 @@
+import "server-only";
+import { z } from "zod";
+import { parseFalBillingContext, type FalBillingContext } from "./media-fal-billing-evidence";
+import { createPreparedFalBillingRead } from "./media-fal-billing-read";
+
+const digest=z.string().regex(/^[a-f0-9]{64}$/);
+const referenceSchema=z.object({
+  readId:z.string().uuid(),jobKey:digest,userId:z.string().uuid(),
+  projectRef:z.string().regex(/^[a-z0-9]{20}$/),billingScopeSha256:digest,
+}).strict();
+type Reference=Readonly<z.infer<typeof referenceSchema>>;
+type Prepared=Extract<Parameters<typeof createPreparedFalBillingRead>[0],{mode:"isolated-read-only"}>;
+type Config=Readonly<{mode:"disabled"}>|Readonly<{
+  mode:"isolated-read-only";reference:Reference;
+  credential:Prepared["credential"];transport:Prepared["transport"];
+  // A trusted private operator adapter for load_pilot_fal_billing_read.
+  // It must honor the exact reference and cannot be implemented by a public RPC.
+  loadContext:(reference:Reference,signal:AbortSignal)=>Promise<unknown>;
+}>;
+const unavailable=(reason:"disabled"|"context_unavailable"|"credential_unavailable")=>({
+  kind:"unconfirmed" as const,reason,sourceAuthenticated:false as const,canRecordReview:false as const,
+});
+const identical=(a:FalBillingContext,b:FalBillingContext)=>
+  a.jobKey===b.jobKey&&a.requestSha256===b.requestSha256&&a.billingScopeSha256===b.billingScopeSha256&&
+  a.provider===b.provider&&a.requestId===b.requestId&&a.start===b.start&&a.end===b.end&&a.maximumMicros===b.maximumMicros;
+
+// No caller-supplied billing context, URL, amount, or request identifier.
+// The only source of those fields is the private durable lookup port.
+// Still dormant: no postgres client, route, schedule, credential resolver,
+// or network default. A local binding does not authenticate fal evidence.
+export function createDurableFalBillingRead(config:Config) {
+  if(config.mode!=="isolated-read-only")return async()=>unavailable("disabled");
+  const parsed=referenceSchema.safeParse(config.reference);
+  if(!parsed.success)return async()=>unavailable("context_unavailable");
+  const reference=Object.freeze(parsed.data);
+  const credential={...config.credential};
+  const {loadContext,transport}=config;
+  return async()=>{
+    if(credential.preset!=="BILLING"||credential.scopeSha256!==reference.billingScopeSha256
+      ||typeof credential.key!=="string"||!/^[!-~]{1,512}$/.test(credential.key))
+      return unavailable("credential_unavailable");
+    const controller=new AbortController();
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    let context:FalBillingContext|null;
+    try {
+      const timeout=new Promise<null>(resolve=>{
+        timer=setTimeout(()=>{controller.abort();resolve(null);},5000);
+      });
+      const loaded=await Promise.race([loadContext(reference,controller.signal),timeout]);
+      context=controller.signal.aborted?null:parseFalBillingContext(loaded);
+    } catch {return unavailable("context_unavailable");}
+    finally {clearTimeout(timer);}
+    if(!context||context.jobKey!==reference.jobKey||context.billingScopeSha256!==reference.billingScopeSha256)
+      return unavailable("context_unavailable");
+    const authorizedContext=context;
+    return createPreparedFalBillingRead({mode:"isolated-read-only",credential,transport,
+      authorizeRead:async candidate=>identical(candidate,authorizedContext)})(authorizedContext);
+  };
+}
