@@ -1,5 +1,15 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-29 — Estúdio: custódia de faturamento fal (PR #34, proposta)
+
+| Objeto privado | RLS / acesso | Regra |
+| --- | --- | --- |
+| pilot_fal_billing_captures | RLS, nenhum grant anon/authenticated/service_role | Um envelope append-only por autorização, FK read_id, bytes e hashes exatos |
+| record_pilot_fal_billing_capture / load_pilot_fal_billing_capture | SECURITY INVOKER, exclusivamente postgres, nenhum RPC público | Registro exige contexto vigente, hash/limites/identidade/cadeia; leitura histórica por referência exata |
+
+Somente banco descartável. Custódia não autentica fonte; retenção/purga, criptografia/cópias/logs e revisão de acesso real pendentes.
+
+
 ### 2026-12-29 — Estúdio: vínculo de leitura financeira fal (PR #34, proposta)
 
 | Objeto privado | RLS / acesso | Regra |

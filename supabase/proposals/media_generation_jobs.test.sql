@@ -814,5 +814,15 @@ select extensions.ok((select relrowsecurity from pg_class where oid='luminar_med
 select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_scope_bindings','UPDATE'),false,'service cannot switch billing scope');
 select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_scope_bindings set scope_sha256=repeat('b',64)$q$,'55000',null,'billing scope immutable');
 select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings),0::bigint,'no inferred billing scope');
+-- Original financial evidence is private, immutable, not a cost review.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_billing_captures'::regclass),'capture RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_billing_captures','SELECT'),false,'customer cannot read financial raw bytes');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_captures','INSERT'),false,'service cannot retain raw billing evidence');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_billing_capture(uuid,text,uuid,text,text,text,text,jsonb)','EXECUTE'),false,'record only operator');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_billing_capture(uuid,text,uuid,text,text)','EXECUTE'),false,'no anonymous custody read');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_captures set manifest='changed'$q$,'55000',null,'raw capture update prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture deletion prohibited in disposable proposal');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_captures),0::bigint,'no automatic custody');
 select * from extensions.finish();
 rollback;

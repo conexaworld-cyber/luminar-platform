@@ -5,20 +5,24 @@ import {
   type FalBillingCapture, type FalBillingContext,
 } from "./media-fal-billing-evidence";
 
+import { prepareFalBillingCustody, type FalBillingCustodyEnvelope } from "./media-fal-billing-custody";
+
 type ReadTransport = (request:Request)=>Promise<Response>;
 type ReadConfig = Readonly<{mode:"disabled"}> | Readonly<{
   mode:"isolated-read-only";
   credential:Readonly<{preset:"BILLING";scopeSha256:string;key:string}>;
   authorizeRead:(context:FalBillingContext)=>Promise<unknown>;
   transport:ReadTransport;
+  // Optional prepared custody for the private operator path. No default store.
+  custody?:Readonly<{readId:string;persist:(envelope:FalBillingCustodyEnvelope,signal:AbortSignal)=>Promise<unknown>}>;
 }>;
 type FailureReason = "disabled"|"invalid_context"|"credential_unavailable"|"authorization_unconfirmed"
   |"timeout"|"transport_unconfirmed"|"invalid_response"|"invalid_capture"
-  |"incomplete_pagination"|"invalid_event"|"ambiguous_events";
+  |"incomplete_pagination"|"invalid_event"|"ambiguous_events"|"custody_unconfirmed";
 type ReadResult =
   | Readonly<{kind:"unconfirmed";reason:FailureReason;sourceAuthenticated:false;canRecordReview:false}>
   | Readonly<{kind:"inspected";evidence:ReturnType<typeof inspectFalBillingCapture>;
-      sourceAuthenticated:false;canRecordReview:false}>;
+      sourceAuthenticated:false;canRecordReview:false;custodySha256?:string}>;
 
 const failure=(reason:FailureReason):ReadResult=>({kind:"unconfirmed",reason,sourceAuthenticated:false,canRecordReview:false});
 const {maxPages,maxPageBytes}=falBillingCaptureLimits;
@@ -87,6 +91,7 @@ async function capturePage(url:string,key:string,transport:ReadTransport,signal:
 export function createPreparedFalBillingRead(config:ReadConfig):(rawContext:unknown)=>Promise<ReadResult>{
   if(config.mode!=="isolated-read-only")return async()=>failure("disabled");
   const {authorizeRead,transport}=config;
+  const custody=config.custody?{...config.custody}:undefined;
   const credential={...config.credential};
   return async(rawContext)=>{
     const context=parseFalBillingContext(rawContext);
@@ -116,9 +121,18 @@ export function createPreparedFalBillingRead(config:ReadConfig):(rawContext:unkn
         if(count>1)return failure("ambiguous_events");
         captures.push({requestUrl:descriptor.url,requestedCursor:cursor,body:page.bytes});
         if(parsed.nextCursor===null){
-          // Return only the reviewed digest/normalized candidate. Raw bytes
-          // remain ephemeral; a later private evidence custody port is needed.
           const evidence=inspectFalBillingCapture(context,credential.scopeSha256,captures);
+          if(custody){
+            const envelope=prepareFalBillingCustody(custody.readId,context,captures);
+            if(!envelope)return failure("custody_unconfirmed");
+            try{
+              controller.signal.throwIfAborted();
+              const receipt=await custody.persist(envelope,controller.signal);
+              controller.signal.throwIfAborted();
+              if(receipt!==envelope.captureSha256)return failure("custody_unconfirmed");
+            }catch{return failure(controller.signal.aborted?"timeout":"custody_unconfirmed");}
+            return {kind:"inspected",evidence,custodySha256:envelope.captureSha256,sourceAuthenticated:false,canRecordReview:false};
+          }
           return {kind:"inspected",evidence,sourceAuthenticated:false,canRecordReview:false};
         }
         if(parsed.eventCount===0||seen.has(parsed.nextCursor)||index===maxPages-1)

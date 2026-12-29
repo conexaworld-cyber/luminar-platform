@@ -776,12 +776,68 @@ assert.equal((await call("update luminar_media_internal.dispatches set request_i
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings"),"2");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"2");
+// Financial custody uses the actual database-issued context, exact bytes,
+ // and a digest-bound manifest. No provider or real evidence is contacted.
+const custodyFor=(b,empty=false)=>{
+  const ctx=JSON.parse(fixture(billingLoadSql(b)));
+  const endpoint=ctx.provider==="fal-minimax-h3-max"?"minimax/h3-max/text-to-video":"fal-ai/flux/schnell";
+  const rows=empty?[]:[{request_id:ctx.requestId,endpoint_id:endpoint,timestamp:ctx.start,
+    cost_total:0.001000001,cost_estimate_nano_usd:1000001}];
+  const bodies=empty?[JSON.stringify({billing_events:[],has_more:false,next_cursor:null})]:
+    [" "+JSON.stringify({billing_events:rows,has_more:true,next_cursor:"next+/="})+"\n",
+      JSON.stringify({billing_events:[],has_more:false,next_cursor:null})+" "];
+  const pages=bodies.map((body,index)=>({cursor:index===0?null:"next+/=",sha256:sha256(body),byteLength:Buffer.byteLength(body)}));
+  const manifest=JSON.stringify({version:1,readId:b.readId,context:ctx,outcome:empty?"no_billing_event":"candidate",pages});
+  return {manifest,captureSha256:sha256(manifest),pagesHex:bodies.map(body=>Buffer.from(body).toString("hex"))};
+};
+const custodyRecordSql=(b,e)=>"select luminar_media_internal.record_pilot_fal_billing_capture("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope,e.manifest,e.captureSha256,JSON.stringify(e.pagesHex)].map(quoteBilling).join(",")+")";
+const custodyLoadSql=b=>"select luminar_media_internal.load_pilot_fal_billing_capture("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+const videoCapture=custodyFor(falVideoRead),imageCapture=custodyFor(falImageRead,true);
+assert.equal((await call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-service-denied")).code,"42501");
+assert.equal((await call(custodyLoadSql(falVideoRead),"luminar-custody-load-denied")).code,"42501");
+assert.equal((await call(custodyLoadSql(falVideoRead),"luminar-custody-missing",true)).code,"22023");
+const foreignManifest=JSON.stringify({...JSON.parse(videoCapture.manifest),context:JSON.parse(imageCapture.manifest).context});
+for(const [name,e] of [
+  ["bad-hash",{...videoCapture,captureSha256:"0".repeat(64)}],
+  ["changed-bytes",{...videoCapture,pagesHex:[videoCapture.pagesHex[0]+"20",videoCapture.pagesHex[1]]}],
+  ["missing-page",{...videoCapture,pagesHex:[videoCapture.pagesHex[0]]}],
+  ["foreign-context",{...videoCapture,manifest:foreignManifest,captureSha256:sha256(foreignManifest)}],
+]){
+  assert.equal((await call(custodyRecordSql(falVideoRead,e),"luminar-custody-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(custodyRecordSql({...falVideoRead,accountId:capacityUser},videoCapture),"luminar-custody-foreign-owner",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"0");
+const custodyReplay=await Promise.all([call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-first",true),
+  call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-replay",true)]);
+assert.equal(custodyReplay.filter(r=>r.ok&&r.value===videoCapture.captureSha256).length,2);
+assert.equal(fixture(custodyRecordSql(falImageRead,imageCapture)),imageCapture.captureSha256);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
+assert.equal((await call(custodyLoadSql({...falVideoRead,accountId:capacityUser}),"luminar-custody-cross-owner",true)).code,"22023");
+assert.equal((await call(custodyLoadSql({...falVideoRead,scope:sha256("foreign")}),"luminar-custody-cross-scope",true)).code,"22023");
+const changedManifest=JSON.parse(videoCapture.manifest);
+const changedBodies=[videoCapture.pagesHex[0],videoCapture.pagesHex[1]+"20"];
+changedManifest.pages[1].sha256=sha256(Buffer.from(changedBodies[1],"hex"));
+changedManifest.pages[1].byteLength++;
+const changedText=JSON.stringify(changedManifest);
+assert.equal((await call(custodyRecordSql(falVideoRead,{manifest:changedText,captureSha256:sha256(changedText),pagesHex:changedBodies}),
+  "luminar-custody-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+assert.equal(financialSnapshot(),beforeFinancialReview);
 // Renewal uses a different approval but cannot modify the original scope.
-const shortRead={...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:pilotDate(6000)};
+const shortRead={...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:pilotDate(10000)};
 assert.equal(fixture(billingPrepareSql(shortRead)),"t");
 assert.deepEqual(JSON.parse(fixture(billingLoadSql(shortRead))),JSON.parse(fixture(billingLoadSql(falVideoRead))));
-await sleep(6500);
+const shortCapture=custodyFor(shortRead,true);
+assert.equal(fixture(custodyRecordSql(shortRead,shortCapture)),shortCapture.captureSha256);
+await sleep(10500);
 assert.equal((await call(billingLoadSql(shortRead),"luminar-fal-read-expired",true)).code,"22023");
+assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-custody-expired",true)).code,"22023");
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(shortRead))),shortCapture);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"3");
 assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
 assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"3");
 

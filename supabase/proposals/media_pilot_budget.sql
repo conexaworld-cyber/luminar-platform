@@ -586,3 +586,148 @@ begin
 end $$;
 revoke all on function luminar_media_internal.load_pilot_fal_billing_read(uuid,text,uuid,text,text)
   from public,anon,authenticated,service_role;
+
+-- Disposable private custody of a complete, validated capture. Raw response
+-- bytes are NOT a verified invoice, no payment/ledger mutation is possible.
+-- One immutable capture per authorized read; new observations need new reads.
+-- Retention/purge policy and external identity verification are release gates;
+-- do not deploy this proposal with real data.
+create table luminar_media_internal.pilot_fal_billing_captures (
+  read_id uuid primary key references luminar_media_internal.pilot_fal_billing_read_authorizations on delete restrict,
+  capture_sha256 text not null unique check(capture_sha256 ~ '^[a-f0-9]{64}$'),
+  manifest text not null check(pg_catalog.octet_length(manifest) between 1 and 65536),
+  pages bytea[] not null check(pg_catalog.cardinality(pages) between 1 and 20),
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp()
+);
+alter table luminar_media_internal.pilot_fal_billing_captures enable row level security;
+revoke all on luminar_media_internal.pilot_fal_billing_captures from public,anon,authenticated,service_role;
+create trigger pilot_fal_billing_capture_append_only before update or delete or truncate
+  on luminar_media_internal.pilot_fal_billing_captures for each statement
+  execute function luminar_media_internal.reject_pilot_cost_review_mutation();
+
+-- Validate the exact persisted context and the manifest/byte hashes before
+-- storing atomically. Bytea retains whitespace, duplicate keys and decimal
+-- lexemes; JSONB is only a structural cross-check, not the strict parser.
+-- The caller must use the server's lossless parser prior to calling and again
+-- on review. Do not consider a stored capture authenticated financial proof.
+create function luminar_media_internal.record_pilot_fal_billing_capture(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text,
+  p_manifest text,p_capture_sha text,p_pages_hex jsonb
+) returns text language plpgsql security invoker set search_path='' as $$
+declare context jsonb; m jsonb; meta jsonb; payload jsonb; item jsonb;
+  idx integer; page_count integer; events_count integer:=0; this_count integer;
+  raw_hex text; raw_bytes bytea; saved bytea[]:=array[]::bytea[];
+  cursor_value text:=null; next_value text; seen text[]:=array[]::text[];
+  endpoint text;
+  previous luminar_media_internal.pilot_fal_billing_captures%rowtype;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  if p_manifest is null or pg_catalog.octet_length(p_manifest) not between 1 and 65536
+    or p_capture_sha is null or p_capture_sha !~ '^[a-f0-9]{64}$'
+    or p_capture_sha<>pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_manifest,'UTF8')),'hex')
+    or pg_catalog.jsonb_typeof(p_pages_hex) is distinct from 'array'
+    or pg_catalog.octet_length(p_pages_hex::text)>2622000 then
+    raise exception 'invalid fal capture envelope' using errcode='22023';
+  end if;
+  page_count:=pg_catalog.jsonb_array_length(p_pages_hex);
+  if page_count not between 1 and 20 then raise exception 'invalid fal capture envelope' using errcode='22023'; end if;
+  -- Serializes custody only with the same administrative authorization.
+  perform 1 from luminar_media_internal.pilot_fal_billing_read_authorizations
+    where read_id=p_read and job_key=p_job and user_id=p_user and scope_sha256=p_scope for update;
+  if not found then raise exception 'fal read authorization unavailable' using errcode='22023'; end if;
+  context:=luminar_media_internal.load_pilot_fal_billing_read(p_read,p_job,p_user,p_project,p_scope);
+  begin m:=p_manifest::jsonb;
+  exception when others then raise exception 'invalid fal capture manifest' using errcode='22023'; end;
+  if pg_catalog.jsonb_typeof(m) is distinct from 'object' then raise exception 'invalid fal capture manifest' using errcode='22023'; end if;
+  if (select count(*) from pg_catalog.jsonb_object_keys(m))<>5
+    or m->'version' is distinct from '1'::jsonb or m->>'readId' is distinct from p_read::text
+    or m->'context' is distinct from context or coalesce(m->>'outcome','') not in ('candidate','no_billing_event')
+    or pg_catalog.jsonb_typeof(m->'pages') is distinct from 'array' then
+    raise exception 'invalid fal capture manifest' using errcode='22023';
+  end if;
+  if pg_catalog.jsonb_array_length(m->'pages')<>page_count then raise exception 'invalid fal capture manifest' using errcode='22023'; end if;
+  endpoint:=case context->>'provider' when 'fal-minimax-h3-max' then 'minimax/h3-max/text-to-video'
+    when 'fal-flux-schnell' then 'fal-ai/flux/schnell' end;
+  for idx in 0..page_count-1 loop
+    meta:=m->'pages'->idx;
+    if pg_catalog.jsonb_typeof(meta) is distinct from 'object' then raise exception 'invalid fal capture page' using errcode='22023'; end if;
+    if (select count(*) from pg_catalog.jsonb_object_keys(meta))<>3
+      or meta->'cursor' is distinct from coalesce(pg_catalog.to_jsonb(cursor_value),'null'::jsonb)
+      or pg_catalog.jsonb_typeof(meta->'byteLength') is distinct from 'number'
+      or pg_catalog.jsonb_typeof(p_pages_hex->idx) is distinct from 'string' then
+      raise exception 'invalid fal capture page' using errcode='22023';
+    end if;
+    raw_hex:=p_pages_hex->>idx;
+    if pg_catalog.length(raw_hex) not between 2 and 131072 or pg_catalog.length(raw_hex)%2<>0
+      or raw_hex !~ '^[a-f0-9]+$' then raise exception 'invalid fal capture bytes' using errcode='22023'; end if;
+    raw_bytes:=pg_catalog.decode(raw_hex,'hex');
+    if meta->'byteLength' is distinct from pg_catalog.to_jsonb(pg_catalog.octet_length(raw_bytes))
+      or meta->>'sha256' is distinct from pg_catalog.encode(pg_catalog.sha256(raw_bytes),'hex') then
+      raise exception 'fal capture integrity mismatch' using errcode='22023';
+    end if;
+    begin payload:=pg_catalog.convert_from(raw_bytes,'UTF8')::jsonb;
+    exception when others then raise exception 'invalid fal capture bytes' using errcode='22023'; end;
+    if pg_catalog.jsonb_typeof(payload) is distinct from 'object'
+      or pg_catalog.jsonb_typeof(payload->'billing_events') is distinct from 'array'
+      or pg_catalog.jsonb_typeof(payload->'has_more') is distinct from 'boolean'
+      or coalesce(pg_catalog.jsonb_typeof(payload->'next_cursor'),'') not in ('null','string') then
+      raise exception 'invalid fal capture pagination' using errcode='22023';
+    end if;
+    this_count:=pg_catalog.jsonb_array_length(payload->'billing_events');
+    events_count:=events_count+this_count;
+    if this_count>100 or events_count>1 then raise exception 'ambiguous fal capture events' using errcode='22023'; end if;
+    for item in select value from pg_catalog.jsonb_array_elements(payload->'billing_events') loop
+      if pg_catalog.jsonb_typeof(item) is distinct from 'object'
+        or item->>'request_id' is distinct from context->>'requestId'
+        or item->>'endpoint_id' is distinct from endpoint then
+        raise exception 'fal capture event mismatch' using errcode='22023';
+      end if;
+    end loop;
+    next_value:=payload->>'next_cursor';
+    if payload->'has_more' is distinct from pg_catalog.to_jsonb(next_value is not null)
+      or (idx=page_count-1 and next_value is not null)
+      or (idx<page_count-1 and (next_value is null or next_value !~ '^[A-Za-z0-9_+/=-]{1,1024}$'
+        or next_value=any(seen) or this_count=0)) then
+      raise exception 'invalid fal capture pagination' using errcode='22023';
+    end if;
+    if next_value is not null then seen:=pg_catalog.array_append(seen,next_value); end if;
+    cursor_value:=next_value;
+    saved:=pg_catalog.array_append(saved,raw_bytes);
+  end loop;
+  if (m->>'outcome'='candidate' and events_count<>1) or (m->>'outcome'='no_billing_event' and events_count<>0) then
+    raise exception 'invalid fal capture outcome' using errcode='22023';
+  end if;
+  if not exists(select 1 from luminar_media_internal.pilot_fal_billing_read_authorizations
+    where read_id=p_read and expires_at>pg_catalog.clock_timestamp()) then
+    raise exception 'fal read authorization expired' using errcode='22023';
+  end if;
+  insert into luminar_media_internal.pilot_fal_billing_captures(read_id,capture_sha256,manifest,pages)
+    values(p_read,p_capture_sha,p_manifest,saved) on conflict(read_id) do nothing;
+  select * into previous from luminar_media_internal.pilot_fal_billing_captures where read_id=p_read;
+  if not found or previous.capture_sha256<>p_capture_sha or previous.manifest<>p_manifest or previous.pages<>saved then
+    raise exception 'fal capture conflicts with retained evidence' using errcode='22023';
+  end if;
+  return previous.capture_sha256;
+end $$;
+revoke all on function luminar_media_internal.record_pilot_fal_billing_capture(uuid,text,uuid,text,text,text,text,jsonb)
+  from public,anon,authenticated,service_role;
+
+-- Historical evidence retrieval is private to an exact operator reference,
+-- including after the GET authorization expires. No provider lookup/review.
+create function luminar_media_internal.load_pilot_fal_billing_capture(
+  p_read uuid,p_job text,p_user uuid,p_project text,p_scope text
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare retained luminar_media_internal.pilot_fal_billing_captures%rowtype;
+begin
+  if current_user<>'postgres' or session_user<>'postgres' then raise exception 'operator required' using errcode='42501'; end if;
+  select c.* into retained from luminar_media_internal.pilot_fal_billing_captures c
+    join luminar_media_internal.pilot_fal_billing_read_authorizations a on a.read_id=c.read_id
+    where a.read_id=p_read and a.job_key=p_job and a.user_id=p_user and a.scope_sha256=p_scope
+      and a.dispatch_binding->>'projectRef'=p_project;
+  if not found then raise exception 'fal capture unavailable' using errcode='22023'; end if;
+  return pg_catalog.jsonb_build_object('manifest',retained.manifest,'captureSha256',retained.capture_sha256,
+    'pagesHex',(select pg_catalog.jsonb_agg(pg_catalog.encode(value,'hex') order by ordinality)
+      from pg_catalog.unnest(retained.pages) with ordinality as p(value,ordinality)));
+end $$;
+revoke all on function luminar_media_internal.load_pilot_fal_billing_capture(uuid,text,uuid,text,text)
+  from public,anon,authenticated,service_role;

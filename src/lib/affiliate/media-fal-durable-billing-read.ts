@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { parseFalBillingContext, type FalBillingContext } from "./media-fal-billing-evidence";
+import type { FalBillingCustodyEnvelope } from "./media-fal-billing-custody";
 import { createPreparedFalBillingRead } from "./media-fal-billing-read";
 
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
@@ -16,6 +17,9 @@ type Config=Readonly<{mode:"disabled"}>|Readonly<{
   // A trusted private operator adapter for load_pilot_fal_billing_read.
   // It must honor the exact reference and cannot be implemented by a public RPC.
   loadContext:(reference:Reference,signal:AbortSignal)=>Promise<unknown>;
+  // Private operator port for record_pilot_fal_billing_capture, with the same
+  // immutable reference. Never pass it to browser code or a public endpoint.
+  persistCapture?:(reference:Reference,envelope:FalBillingCustodyEnvelope,signal:AbortSignal)=>Promise<unknown>;
 }>;
 const unavailable=(reason:"disabled"|"context_unavailable"|"credential_unavailable")=>({
   kind:"unconfirmed" as const,reason,sourceAuthenticated:false as const,canRecordReview:false as const,
@@ -34,7 +38,7 @@ export function createDurableFalBillingRead(config:Config) {
   if(!parsed.success)return async()=>unavailable("context_unavailable");
   const reference=Object.freeze(parsed.data);
   const credential={...config.credential};
-  const {loadContext,transport}=config;
+  const {loadContext,transport,persistCapture}=config;
   return async()=>{
     if(credential.preset!=="BILLING"||credential.scopeSha256!==reference.billingScopeSha256
       ||typeof credential.key!=="string"||!/^[!-~]{1,512}$/.test(credential.key))
@@ -54,6 +58,8 @@ export function createDurableFalBillingRead(config:Config) {
       return unavailable("context_unavailable");
     const authorizedContext=context;
     return createPreparedFalBillingRead({mode:"isolated-read-only",credential,transport,
-      authorizeRead:async candidate=>identical(candidate,authorizedContext)})(authorizedContext);
+      authorizeRead:async candidate=>identical(candidate,authorizedContext),
+      ...(persistCapture?{custody:{readId:reference.readId,persist:(envelope:FalBillingCustodyEnvelope,signal:AbortSignal)=>
+        persistCapture(reference,envelope,signal)}}:{})})(authorizedContext);
   };
 }
