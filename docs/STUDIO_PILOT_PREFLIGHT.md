@@ -10,7 +10,8 @@ O preflight é uma ferramenta do operador, não um endpoint de usuário ou um wo
 | LUMINAR_STUDIO_PILOT_PROTECTED_PROJECT_REFS | Inventário separado por vírgulas de TODOS os projetos protegidos, incluindo o legado de .env.example e a produção atual; conferir no painel |
 | LUMINAR_STUDIO_PILOT_SUPABASE_SECRET_KEY | Credencial exclusiva do projeto dedicado |
 | LUMINAR_STUDIO_PILOT_GROK_KEY | Credencial exclusiva do piloto Grok |
-| LUMINAR_STUDIO_PILOT_FAL_KEY | Credencial exclusiva do piloto fal, para MiniMax e FLUX |
+| LUMINAR_STUDIO_PILOT_FAL_KEY | Credencial exclusiva de geração fal, para MiniMax e FLUX |
+| LUMINAR_STUDIO_PILOT_FAL_BILLING_KEY | Credencial fal distinta, somente leitura de faturamento/uso |
 
 Não herdar variáveis comuns de aplicação/provedor (por exemplo NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY, FAL_KEY e XAI_API_KEY); não usar o ambiente Vercel de produção. O comando recusa o ref legado conhecido, refs inventariados, divergências de URL, duplicatas e credenciais ausentes ou placeholders conhecidos. Um inventário incompleto ou um segredo de outro projeto ainda pode parecer sintaticamente correto: a validação offline não autentica credenciais nem prova isolamento.
 
@@ -20,6 +21,10 @@ npm run test:studio-preflight
 ```
 
 A primeira execução sem configuração retorna JSON sem valores de entrada e status 1. Status 0 significa apenas que a configuração passou as verificações offline. credentialsAuthenticated, isolationVerified e readyForPaidPilot continuam false; networkRequests permanece 0. Não ligar este comando às flags de produto. O CI usa apenas valores fictícios, sem credenciais remotas.
+
+## Checkpoint de credenciais (29/12/2026)
+
+Com autorização do fundador, duas chaves fal temporárias (7 dias) foram criadas no painel e guardadas como segredos Vercel exclusivamente no preview da branch feat/shopee-affiliate-connection. A primeira tem permissões de leitura/envio de requisições limitadas a MiniMax H3 Max e FLUX Schnell; a segunda, perfil Billing somente leitura, sem envio. Não são variáveis públicas nem credenciais de produção. O armazenamento não autentica o runtime e não ativa o pipeline. Grok bloqueia a criação da chave sem método de pagamento; saldo inicialmente US$0 nos dois provedores. Franquia gratuita do Agent fal não comprovada para API. Nenhuma recarga, cobrança, geração ou deploy manual. Revalidar validade, saldo, isolamento durável e teto de US$1 integral antes de teste externo, sem fallback/retry ou compra automática.
 
 ## Antes de qualquer piloto externo
 

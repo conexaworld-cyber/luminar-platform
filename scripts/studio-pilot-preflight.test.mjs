@@ -16,6 +16,7 @@ const valid = {
   [P+"SUPABASE_SECRET_KEY"]: "test-db-nonsecret",
   [P+"GROK_KEY"]: "test-grok-nonsecret",
   [P+"FAL_KEY"]: "test-fal-nonsecret",
+  [P+"FAL_BILLING_KEY"]: "test-fal-billing-nonsecret",
 };
 const report = (overrides) => check({...valid, ...overrides});
 const blocked = (overrides, code) => {
@@ -38,7 +39,7 @@ test("live mode and production process are rejected", () => {
   blocked({VERCEL_TARGET_ENV:"production"}, "production_runtime_forbidden");
 });
 test("ambient app credentials and URL require a clean worker environment", () => {
-  for (const name of ["SUPABASE_SECRET_KEY","SUPABASE_SERVICE_ROLE_KEY","NEXT_PUBLIC_SUPABASE_URL","XAI_API_KEY","FAL_KEY"])
+  for (const name of ["SUPABASE_SECRET_KEY","SUPABASE_SERVICE_ROLE_KEY","NEXT_PUBLIC_SUPABASE_URL","XAI_API_KEY","FAL_KEY","FAL_BILLING_KEY"])
     blocked({[name]:"unrelated"}, "ambient_application_configuration_forbidden");
 });
 test("pilot cannot be legacy or an inventoried protected project", () => {
@@ -63,6 +64,10 @@ test("reject placeholders and reuse without inspecting or authenticating secret 
     blocked({[P+"GROK_KEY"]:value},"missing_or_placeholder_grok_key");
   blocked({[P+"GROK_KEY"]:valid[P+"FAL_KEY"]},"reused_credential_value");
 });
+test("fal generation and billing credentials must be separately configured", () => {
+  blocked({[P+"FAL_BILLING_KEY"]:""},"missing_or_placeholder_fal_billing_key");
+  blocked({[P+"FAL_BILLING_KEY"]:valid[P+"FAL_KEY"]},"reused_credential_value");
+});
 test("CLI exit code and fixed redacted report, no network or secret output", () => {
   const entry=fileURLToPath(new URL("./studio-pilot-preflight.mjs",import.meta.url));
   for (const [env, expected] of [[{},1],[valid,0],[{...valid,[P+"MODE"]:"live"},1]]) {
@@ -70,7 +75,7 @@ test("CLI exit code and fixed redacted report, no network or secret output", () 
     assert.equal(r.status,expected);
     assert.equal(r.stderr,"");
     assert.equal(JSON.parse(r.stdout).networkRequests,0);
-    for (const sensitive of [pilot,prod,legacy,valid[P+"SUPABASE_SECRET_KEY"],valid[P+"GROK_KEY"],valid[P+"FAL_KEY"]])
+    for (const sensitive of [pilot,prod,legacy,valid[P+"SUPABASE_SECRET_KEY"],valid[P+"GROK_KEY"],valid[P+"FAL_KEY"],valid[P+"FAL_BILLING_KEY"]])
       assert.ok(!r.stdout.includes(sensitive));
   }
 });

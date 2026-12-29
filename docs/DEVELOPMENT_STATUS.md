@@ -1,5 +1,9 @@
 # Estado do desenvolvimento
 
+## Etapa 3 — credenciais externas do piloto (29/12/2026)
+
+Acesso aos dois painéis confirmado. Criadas duas chaves fal de 7 dias: geração restrita a MiniMax H3 Max/FLUX Schnell e outra Billing somente leitura. Configuradas como segredos LUMINAR_STUDIO_PILOT_FAL_KEY e LUMINAR_STUDIO_PILOT_FAL_BILLING_KEY no preview da branch feat/shopee-affiliate-connection, nunca em produção. Grok exige método de pagamento antes de criar API key; ambos saldos US$0, sem comprovação de franquia grátis pela API. Nenhum POST de geração, recarga, assinatura, deploy manual ou uso de banco compartilhado. Preflight offline exige ambas as credenciais fal distintas e não comprova posse/escopo. Próximo: titular resolver cadastro de pagamento e confirmar fundos sem ultrapassar autorização; comprovar custos máximos e obter ambiente dedicado persistente sem custo adicional. Renovar chaves se expirarem. Mantém-se teto de US$1 total, no máximo uma tentativa por motor, sem retry nem liberação pública. ECC runtime não verificado; fontes wshobson/PyModel verificadas (sem mudança visual).
+
 ### Incremento 29/12/2026 — decisão de piloto real limitado
 
 Fundador autorizou até US$1 para três tentativas controladas, uma por motor, condicionado a isolamento e custo máximo comprovado. Quality/Database de ffe4ea3 verdes. Ainda sem credenciais de geração e ambiente persistente dedicado; sem chamadas pagas, migrações hospedadas ou ativação pública. [Preflight](STUDIO_PILOT_PREFLIGHT.md).
