@@ -5,6 +5,7 @@ import { execFileSync, execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { promisify } from "node:util";
+import { canonicalStudioPilotBudget } from "../../scripts/studio-pilot-budget.mjs";
 
 assert.equal(process.env.GITHUB_ACTIONS,"true");
 assert.equal(process.env.LUMINAR_DISPOSABLE_DB,"yes");
@@ -18,7 +19,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_library.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_pilot_budget.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_library.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
 
 assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('disabled','legacy')"),"t");
 
@@ -205,6 +206,35 @@ const release=`select public.settle_shopee_media_job('${other}',2)`;
 const releases=await barrierRace(release,release,`select 1 from luminar_media_internal.jobs where job_key='${other}' for update`);
 assert.deepEqual(releases,[{ok:true,value:"cancelled"},{ok:true,value:"cancelled"}]);
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"1");
+const videoBudget=budgetPlan(videoBudgetJobs);
+const videoCanonical=canonicalStudioPilotBudget(videoBudget);
+const firstBudgetJob=videoBudgetJobs[0];
+assert.equal((await call(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at) values ('${firstBudgetJob.jobKey}','${firstBudgetJob.provider}','${firstBudgetJob.requestSha256}',clock_timestamp()+interval '10 minutes')`,"luminar-budget-unallocated",true)).code,"23503");
+assert.equal((await call(budgetSql(videoCanonical),"luminar-budget-service-denied")).code,"42501");
+assert.equal((await call(budgetSql(videoCanonical,sha256(randomUUID()),"0".repeat(64)),"luminar-budget-digest",true)).code,"22023");
+for(const [name,change] of [
+  ["over-budget",{budgetMicros:videoBudget.budgetMicros-1}],
+  ["account-cost",{maxMicrosPerAccount:1}],
+  ["account-attempt",{maxAttemptsPerAccount:1}],
+  ["wrong-owner",{jobs:videoBudgetJobs.map((j,i)=>i===0?{...j,accountId:randomUUID()}:j)}],
+  ["provider-cap",{quotes:videoBudget.quotes.map(q=>({...q,maxAttempts:1}))}],
+  ["expired",{expiresAt:pilotDate(-1000)}],
+]){
+  assert.equal((await call(budgetSql(JSON.stringify({...videoBudget,...change})),"luminar-budget-"+name,true)).code,"22023",name);
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants"),"0");
+const publishVideoBudget=budgetSql(videoCanonical);
+const duplicateBudget=await Promise.all([call(publishVideoBudget,"luminar-budget-first",true),call(publishVideoBudget,"luminar-budget-replay",true)]);
+assert.equal(duplicateBudget.filter(r=>r.ok && r.value==="t").length,1);
+assert.equal(duplicateBudget.filter(r=>r.code==="23505").length,1);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"3");
+assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"3000");
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-job-reuse",true)).code,"23505");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 console.log("Media settlement: two contended pairs, one capture and one release; wallet and ledger consistent.");
 // Actual post-settlement user JWT + private Storage read, isolated data only.
@@ -257,7 +287,22 @@ insert into public.workspace_hub_action_prices(hub_key,action_key,version,credit
 insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
  values ('affiliate','affiliate.shopee.video.grok_lite.generate',999,20,86400,true),('affiliate','affiliate.shopee.video.minimax.generate',999,20,86400,true);
 `);
-const videoClaims=[];
+const sha256=raw=>createHash("sha256").update(raw).digest("hex");
+const pilotDate=offset=>new Date(Date.now()+offset).toISOString().replace(/\.\d{3}Z$/,"Z");
+function budgetPlan(jobs){
+  return {version:1,mode:"budget_review_only",currency:"USD",reviewId:randomUUID(),
+    projectRef:"disposablefixtureabc",expiresAt:pilotDate(600000),budgetMicros:jobs.length*1000+2000,
+    priorExposureMicros:1000,otherCostsMicros:1000,maxAttemptsPerAccount:jobs.length,
+    maxMicrosPerAccount:jobs.length*1000,
+    quotes:[...new Set(jobs.map(j=>j.provider))].map(provider=>({provider,
+      profile:provider==="fal-flux-schnell"?"image-576x1024-jpeg-4steps":"video-8s-9x16-480p-silent",
+      maximumMicrosPerAttempt:1000,maxAttempts:jobs.filter(j=>j.provider===provider).length,
+      reviewedAt:pilotDate(-60000),validUntil:pilotDate(1200000),evidenceSha256:sha256(randomUUID())})),jobs};
+}
+function budgetSql(raw,approval=sha256(randomUUID()),digest=sha256(raw)){
+  return "select luminar_media_internal.provision_pilot_budget('"+raw.replaceAll("'","''")+"','"+digest+"','"+approval+"')";
+}
+const videoClaims=[],videoBudgetJobs=[];
 for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const job=await call(`select public.create_shopee_affiliate_media_job('${workspace}','${user}','${sessionA}','video-fixture-${index}','Produto ficticio','Beneficio sintetico','TikTok','video','${variant}')`,"luminar-media-ci-video-create");
   assert.ok(job.ok);
@@ -275,8 +320,7 @@ for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const body=variant==="grok_lite"?{...common,model:provider,resolution:"480p"}:
     {...common,resolution:"480P",enable_safety_checker:true,prompt_expansion_mode:"disabled",sync_mode:false};
   const digest=createHash("sha256").update(JSON.stringify(body)).digest("hex");
-  fixture(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at)
-    values ('${data.jobKey}','${provider}','${digest}',clock_timestamp()+interval '10 minutes')`);
+  videoBudgetJobs.push({accountId:user,jobKey:data.jobKey,provider,requestSha256:digest});
   videoClaims.push(data);
 }
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
@@ -609,8 +653,14 @@ const fluxDigest=createHash("sha256").update(fluxBody).digest("hex");
 const fluxBegin=`select public.begin_shopee_image_submission('${capacityUser}','${imageJob.value}','${uuid(fluxClaim.claimToken)}','fal-flux-schnell','${fluxDigest}')`;
 assert.deepEqual(await call(fluxBegin,"luminar-flux-no-grant"),{ok:true,value:"f"});
 assert.equal(read(`select count(*) from luminar_media_internal.dispatches where job_key='${imageJob.value}'`),"0");
-fixture(`insert into luminar_media_internal.image_submission_grants(job_key,provider,request_sha256,expires_at)
- values ('${imageJob.value}','fal-flux-schnell','${fluxDigest}',clock_timestamp()+interval '10 minutes')`);
+const fluxBudget=budgetPlan([{accountId:capacityUser,jobKey:imageJob.value,provider:"fal-flux-schnell",requestSha256:fluxDigest}]);
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(fluxBudget)),"luminar-budget-prior-understated",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+fluxBudget.priorExposureMicros=5000;
+fluxBudget.budgetMicros=7000;
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget({...fluxBudget,projectRef:"b".repeat(20)})),"luminar-budget-project-mismatch",true)).code,"22023");
+assert.equal(fixture(budgetSql(canonicalStudioPilotBudget(fluxBudget))),"t");
+assert.equal(read(`select maximum_micros from luminar_media_internal.pilot_budget_allocations where job_key='${imageJob.value}'`),"1000");
 // The gate is rechecked at the submission transaction, even with a valid
 // grant and active claim. Denial must not consume the single-use grant.
 fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);

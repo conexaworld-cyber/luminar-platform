@@ -46,6 +46,18 @@ const planSchema = z.object({
   jobs: z.array(job).min(1).max(500),
 }).strict();
 
+function canonicalPlan(p) {
+  const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+  return {...p, quotes: [...p.quotes].sort((a,b)=>compare(a.provider,b.provider)),
+    jobs: [...p.jobs].sort((a,b)=>compare(a.jobKey,b.jobKey))};
+}
+
+// Private operator/CI bridge; never exposed via the redacted CLI.
+export function canonicalStudioPilotBudget(input, now = Date.now()) {
+  if (!reviewStudioPilotBudget(input, now).planValidated) throw new Error("invalid_budget_plan");
+  return JSON.stringify(canonicalPlan(planSchema.parse(input)));
+}
+
 function blank(blockers) {
   return {
     planValidated: false, withinBudget: false, planSha256: null,
@@ -108,9 +120,7 @@ export function reviewStudioPilotBudget(input, now = Date.now()) {
   // Never output a fingerprint for a structurally unsafe or expired plan.
   // Canonical ordering permits review of the same manifest in another order.
   if (blockers.size) return blank([...blockers]);
-  const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
-  const canonical = {...p, quotes: [...p.quotes].sort((a,b)=>compare(a.provider,b.provider)),
-    jobs: [...p.jobs].sort((a,b)=>compare(a.jobKey,b.jobKey))};
+  const canonical = canonicalPlan(p);
   return {
     ...blank([]), planValidated: true, withinBudget: true,
     planSha256: createHash("sha256").update(JSON.stringify(canonical)).digest("hex"),

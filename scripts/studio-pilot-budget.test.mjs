@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { reviewStudioPilotBudget as review } from "./studio-pilot-budget.mjs";
+import { createHash } from "node:crypto";
+import { canonicalStudioPilotBudget, reviewStudioPilotBudget as review } from "./studio-pilot-budget.mjs";
 
 const now=Date.parse("2026-12-28T12:00:00Z");
 const id=n=>"ca000000-0000-4000-8000-"+String(n).padStart(12,"0");
@@ -109,4 +110,12 @@ test("CLI accepts only bounded stdin, emits no raw input, never authorizes spend
     const r=JSON.parse(result.stdout);assert.equal(r.readyForPaidPilot,false);assert.equal(r.networkRequests,0);
     assert.ok(!result.stdout.includes("private-secret"));assert.ok(!result.stdout.includes(p.reviewId));
   }
+});
+
+test("private canonical bridge exactly matches redacted plan digest and refuses invalid plans",()=>{
+  const p=fixture();
+  const raw=canonicalStudioPilotBudget(p,now);
+  assert.equal(createHash("sha256").update(raw).digest("hex"),run(p).planSha256);
+  assert.equal(canonicalStudioPilotBudget({...p,jobs:[...p.jobs].reverse(),quotes:[...p.quotes].reverse()},now),raw);
+  assert.throws(()=>canonicalStudioPilotBudget({...p,budgetMicros:1},now),/invalid_budget_plan/);
 });
