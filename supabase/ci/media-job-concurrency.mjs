@@ -5,6 +5,7 @@ import { execFileSync, execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { promisify } from "node:util";
+import { canonicalStudioPilotBudget } from "../../scripts/studio-pilot-budget.mjs";
 
 assert.equal(process.env.GITHUB_ACTIONS,"true");
 assert.equal(process.env.LUMINAR_DISPOSABLE_DB,"yes");
@@ -18,7 +19,7 @@ function fixture(sql){
   return execFileSync("docker",args,{input:sql,encoding:"utf8",timeout:30000}).trim();
 }
 assert.equal(fixture("select to_regnamespace('luminar_media_internal') is null"),"t","proposal must not be installed");
-fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_library.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
+fixture("begin;\n"+readFileSync("supabase/proposals/media_generation_jobs.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_queue.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_registry.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_pilot_budget.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_storage.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_settlement.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_library.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_generation_recovery.sql","utf8")+"\n"+readFileSync("supabase/proposals/media_recovery_admission.sql","utf8")+"\ncommit;");
 
 assert.equal(fixture("select luminar_media_internal.set_recovery_execution_mode('disabled','legacy')"),"t");
 
@@ -76,6 +77,7 @@ async function call(query,tag,ownerOnly=false){
   }catch(error){
     const code=String(error.stderr??"").match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1];
     if(!code) throw new Error("Local PostgreSQL request failed unexpectedly",{cause:error});
+    if(tag==="luminar-custody-first"||tag==="luminar-custody-replay") return {ok:false,code,message:String(error.stderr??"").split("\n").find(line=>line.startsWith("ERROR:"))};
     return {ok:false,code};
   }
 }
@@ -217,27 +219,31 @@ execFileSync("npm",["test","--","tests/unit/media-library.test.ts"],{
   stdio:"inherit",timeout:90000
 });
 console.log("Media library: authenticated owner can download verified bytes after capture; different account denied, no signed URL.");
+// Observe the existing reserved job in the authenticated browser before and
+// after the actual lost-response recovery test; do not add a fake UI action.
+const remaining=competing.find(x=>x.ok).value;
 await exerciseMediaLibraryBrowser({api,apikey:anonKey,secret:value("SECRET_KEY"),workspace,
   asset:"ca500000-0000-4000-8000-000000000001",image,fixture,
   owner:{id:user,credentials,preservedSessions:[sessionA,sessionB]},
-  other:{id:uuid(libraryOther.id),credentials:libraryOtherCredentials}});
-
-
-// Distinct reserved job: deny dispatch, then lose the committed release response.
-const remaining=competing.find(x=>x.ok).value;
-assert.deepEqual(await call(claim(remaining),"luminar-media-ci-recovery-gate"),{ok:true,value:""});
-execFileSync("npm",["test","--","tests/unit/media-recovery-rpc.test.ts"],{
-  env:{...process.env,LUMINAR_MEDIA_RECOVERY_CI:"yes",LUMINAR_MEDIA_RECOVERY_JOB:remaining,LUMINAR_MEDIA_RECOVERY_TERMINAL:key},
-  stdio:"inherit",timeout:90000
+  other:{id:uuid(libraryOther.id),credentials:libraryOtherCredentials},
+  beginRecovery:async()=>{
+    assert.deepEqual(await call(claim(remaining),"luminar-media-ci-recovery-gate"),{ok:true,value:""});
+    assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"release_pending");
+  },
+  finishRecovery:async()=>{
+    execFileSync("npm",["test","--","tests/unit/media-recovery-rpc.test.ts"],{
+      env:{...process.env,LUMINAR_MEDIA_RECOVERY_CI:"yes",LUMINAR_MEDIA_RECOVERY_JOB:remaining,LUMINAR_MEDIA_RECOVERY_TERMINAL:key},
+      stdio:"inherit",timeout:90000
+    });
+    assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"cancelled");
+    assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
+    assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"1");
+    assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"0:60");
+    assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1");
+    assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
+    console.log("Media recovery: lost committed responses; exact replay, no extra dispatch, reserve or settlement.");
+  }
 });
-assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${remaining}'`),"cancelled");
-assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
-assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='capture'`),"1");
-assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"0:60");
-assert.equal(read("select count(*) from luminar_media_internal.dispatches"),"1");
-assert.equal(read("select count(*) from luminar_media_internal.jobs"),"3");
-console.log("Media recovery: lost committed responses; exact replay, no extra dispatch, reserve or settlement.");
-
 
 // Full synthetic video pipeline: fixture-only prices and release gates are
 // enabled exclusively in this already disposable stack. No hosted calls.
@@ -253,7 +259,30 @@ insert into public.workspace_hub_action_prices(hub_key,action_key,version,credit
 insert into public.workspace_hub_action_rate_policies(hub_key,action_key,version,max_requests,window_seconds,is_active)
  values ('affiliate','affiliate.shopee.video.grok_lite.generate',999,20,86400,true),('affiliate','affiliate.shopee.video.minimax.generate',999,20,86400,true);
 `);
-const videoClaims=[];
+const sha256=raw=>createHash("sha256").update(raw).digest("hex");
+const pilotDate=offset=>new Date(Date.now()+offset).toISOString().replace(/\.\d{3}Z$/,"Z");
+function budgetPlan(jobs){
+  return {version:1,mode:"budget_review_only",currency:"USD",reviewId:randomUUID(),
+    projectRef:"disposablefixtureabc",expiresAt:pilotDate(600000),budgetMicros:jobs.length*1000+2000,
+    priorExposureMicros:1000,otherCostsMicros:1000,maxAttemptsPerAccount:jobs.length,
+    maxMicrosPerAccount:jobs.length*1000,
+    quotes:[...new Set(jobs.map(j=>j.provider))].map(provider=>({provider,
+      profile:provider==="fal-flux-schnell"?"image-576x1024-jpeg-4steps":"video-8s-9x16-480p-silent",
+      maximumMicrosPerAttempt:1000,maxAttempts:jobs.filter(j=>j.provider===provider).length,
+      reviewedAt:pilotDate(-60000),validUntil:pilotDate(1200000),evidenceSha256:sha256(randomUUID())})),jobs};
+}
+function budgetSql(raw,approval=sha256(randomUUID()),digest=sha256(raw)){
+  return "select luminar_media_internal.provision_pilot_budget('"+raw.replaceAll("'","''")+"','"+digest+"','"+approval+"')";
+}
+function costReviewSql({jobKey,provider,requestId,reviewId,chargeSha,evidenceSha,currency="USD",amount=1000}){
+  const values=[jobKey,provider,requestId,reviewId,chargeSha,evidenceSha,currency].map(x=>"'"+x.replaceAll("'","''")+"'");
+  assert.ok(/^(?:[0-9]+(?:\.[0-9]+)?|-[0-9]+)$/.test(String(amount)),"synthetic numeric amount");
+  return "select luminar_media_internal.record_pilot_cost_review("+values.join(",")+","+amount+")";
+}
+function costReview(jobKey,provider,requestId,amount){
+  return {jobKey,provider,requestId,reviewId:randomUUID(),chargeSha:sha256(randomUUID()),evidenceSha:sha256(randomUUID()),amount};
+}
+const videoClaims=[],videoBudgetJobs=[];
 for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const job=await call(`select public.create_shopee_affiliate_media_job('${workspace}','${user}','${sessionA}','video-fixture-${index}','Produto ficticio','Beneficio sintetico','TikTok','video','${variant}')`,"luminar-media-ci-video-create");
   assert.ok(job.ok);
@@ -271,13 +300,129 @@ for(const [index,variant] of ["grok_lite","minimax","grok_lite"].entries()){
   const body=variant==="grok_lite"?{...common,model:provider,resolution:"480p"}:
     {...common,resolution:"480P",enable_safety_checker:true,prompt_expansion_mode:"disabled",sync_mode:false};
   const digest=createHash("sha256").update(JSON.stringify(body)).digest("hex");
-  fixture(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at)
-    values ('${data.jobKey}','${provider}','${digest}',clock_timestamp()+interval '10 minutes')`);
+  videoBudgetJobs.push({accountId:user,jobKey:data.jobKey,provider,requestSha256:digest});
   videoClaims.push(data);
 }
+const videoBudget=budgetPlan(videoBudgetJobs);
+const videoCanonical=canonicalStudioPilotBudget(videoBudget);
+const firstBudgetJob=videoBudgetJobs[0];
+assert.equal((await call(`insert into luminar_media_internal.video_submission_grants(job_key,provider,request_sha256,expires_at) values ('${firstBudgetJob.jobKey}','${firstBudgetJob.provider}','${firstBudgetJob.requestSha256}',clock_timestamp()+interval '10 minutes')`,"luminar-budget-unallocated",true)).code,"23503");
+assert.equal((await call(budgetSql(videoCanonical),"luminar-budget-service-denied")).code,"42501");
+assert.equal((await call(budgetSql(videoCanonical,sha256(randomUUID()),"0".repeat(64)),"luminar-budget-digest",true)).code,"22023");
+for(const [name,change] of [
+  ["over-budget",{budgetMicros:videoBudget.budgetMicros-1}],
+  ["account-cost",{maxMicrosPerAccount:1}],
+  ["account-attempt",{maxAttemptsPerAccount:1}],
+  ["wrong-owner",{jobs:videoBudgetJobs.map((j,i)=>i===0?{...j,accountId:randomUUID()}:j)}],
+  ["provider-cap",{quotes:videoBudget.quotes.map(q=>({...q,maxAttempts:1}))}],
+  ["expired",{expiresAt:pilotDate(-1000)}],
+]){
+  assert.equal((await call(budgetSql(JSON.stringify({...videoBudget,...change})),"luminar-budget-"+name,true)).code,"22023",name);
+}
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants"),"0");
+const publishVideoBudget=budgetSql(videoCanonical);
+const duplicateBudget=await Promise.all([call(publishVideoBudget,"luminar-budget-first",true),call(publishVideoBudget,"luminar-budget-replay",true)]);
+assert.equal(duplicateBudget.filter(r=>r.ok && r.value==="t").length,1);
+assert.equal(duplicateBudget.filter(r=>r.code==="23505").length,1);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budget_allocations"),"3");
+assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"3000");
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"1");
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-job-reuse",true)).code,"23505");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+console.log("Pilot budget: authenticated grants denied, exact digest, atomic caps and account match, unique batch and job allocation.");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='not_consumed'"),"3");
+assert.equal((await call(`select luminar_media_internal.pilot_fal_dispatch_binding('${videoBudgetJobs[1].jobKey}','${user}')`,"luminar-fal-unconsumed-read",true)).code,"22023");
+// Synthetic pre-dispatch identity, independently constructed in canonical TS order.
+// Observations are written before the paid-grant simulation (never a provider call).
+const identityScope=sha256(JSON.stringify(["luminar-fal-account-scope-v1",videoBudget.projectRef,"synthetic-fal-account"]));
+const identityQuote=x=>"'"+x.replaceAll("'","''")+"'";
+function makeIdentity(job,overrides={}){
+  const context={jobKey:job.jobKey,userId:job.accountId,projectRef:videoBudget.projectRef,provider:job.provider,
+    requestSha256:job.requestSha256,billingScopeSha256:identityScope,...overrides};
+  const observedAt=read(`select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`);
+  const evidence={version:1,context,observedAt,generationKeyIdSha256:sha256("fixture-gen"),billingKeyIdSha256:sha256("fixture-bill"),
+    accountBodySha256:sha256("account-response"),inventoryPageSha256:[sha256("page1"),sha256("page2")]};
+  return {evidence,manifest:JSON.stringify(evidence),identitySha256:sha256(JSON.stringify(evidence))};
+}
+function recordIdentity(job,e,scope=identityScope){return "select luminar_media_internal.record_pilot_fal_dispatch_identity("+
+  [job.jobKey,job.accountId,videoBudget.projectRef,scope,e.manifest,e.identitySha256].map(identityQuote).join(",")+")";}
+const videoIdentity=makeIdentity(videoBudgetJobs[1]);
+const earlyKey=sha256("fixture-gen"),earlyEvidence=sha256("early-retirement");
+const earlyReceipt=sha256(JSON.stringify(["fal-credential-retirement-v1",earlyKey,"rotated",earlyEvidence]));
+const earlyRetire="select luminar_media_internal.retire_pilot_fal_credential("+[earlyKey,"rotated",earlyEvidence,earlyReceipt].map(identityQuote).join(",")+")";
+assert.equal((await call(earlyRetire+";"+recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-retired-key-before-identity",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_credential_retirements"),"0");
+for(const offset of [-61000,61000]){
+  const invalid=makeIdentity(videoBudgetJobs[1]);invalid.evidence.observedAt=new Date(Date.parse(invalid.evidence.observedAt)+offset).toISOString();
+  invalid.manifest=JSON.stringify(invalid.evidence);invalid.identitySha256=sha256(invalid.manifest);
+  assert.equal((await call(recordIdentity(videoBudgetJobs[1],invalid),"luminar-identity-invalid-time",true)).code,"22023");
+}
+
+assert.equal((await call(recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-identity-service-denied")).code,"42501");
+assert.equal((await call(recordIdentity(videoBudgetJobs[0],makeIdentity(videoBudgetJobs[0])),"luminar-identity-grok-denied",true)).code,"22023");
+for(const [name,e] of [["wrong-digest",{...videoIdentity,identitySha256:"0".repeat(64)}],
+  ["wrong-user",makeIdentity(videoBudgetJobs[1],{userId:randomUUID()})],
+  ["wrong-body",makeIdentity(videoBudgetJobs[1],{requestSha256:sha256("wrong")})],
+  ["duplicate",{manifest:videoIdentity.manifest.replace('"version":1','"version":1,"version":1'),identitySha256:sha256(videoIdentity.manifest.replace('"version":1','"version":1,"version":1'))}]]){
+  assert.equal((await call(recordIdentity(videoBudgetJobs[1],e),"luminar-identity-"+name,true)).code,"22023",name);
+}
+const identityReplays=await Promise.all([call(recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-identity-first",true),call(recordIdentity(videoBudgetJobs[1],videoIdentity),"luminar-identity-replay",true)]);
+assert.equal(identityReplays.filter(r=>r.ok&&r.value===videoIdentity.identitySha256).length,2,JSON.stringify(identityReplays));
+const changedIdentity=makeIdentity(videoBudgetJobs[1]);changedIdentity.evidence.accountBodySha256=sha256("changed");changedIdentity.manifest=JSON.stringify(changedIdentity.evidence);changedIdentity.identitySha256=sha256(changedIdentity.manifest);
+assert.equal((await call(recordIdentity(videoBudgetJobs[1],changedIdentity),"luminar-identity-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_dispatch_identities"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
+// Independent account approval is recorded BEFORE consumption. All identifiers
+// and external evidence hashes here are synthetic, never a provider claim.
+const providerAccountHash=sha256(JSON.stringify(["fal-webhook-account-v1","synthetic-fal-account-id"]));
+function makeAccountApproval(job,e,overrides={}){
+  const d={jobKey:job.jobKey,userId:job.accountId,projectRef:videoBudget.projectRef,billingScopeSha256:identityScope,
+    identitySha256:e.identitySha256,providerAccountSha256:providerAccountHash,sourceEvidenceSha256:sha256("external-fixture-evidence"),
+    validFrom:new Date(Date.parse(e.evidence.observedAt)-1000).toISOString(),validUntil:new Date(Date.parse(e.evidence.observedAt)+3600000).toISOString(),...overrides};
+  const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.identitySha256,d.providerAccountSha256,d.sourceEvidenceSha256,d.validFrom,d.validUntil];
+  return {d,params,approvalSha256:sha256(JSON.stringify(["fal-account-approval-v1",...params]))};
+}
+const accountApprovalSql=a=>"select luminar_media_internal.record_pilot_fal_account_approval("+[...a.params,a.approvalSha256].map(identityQuote).join(",")+")";
+const videoApproval=makeAccountApproval(videoBudgetJobs[1],videoIdentity);
+assert.equal((await call(accountApprovalSql(videoApproval),"luminar-account-approval-service-denied")).code,"42501");
+for(const [name,change] of [["owner",{userId:randomUUID()}],["scope",{billingScopeSha256:sha256("other-scope")}],["identity",{identitySha256:sha256("other-identity")}],
+ ["self-evidence",{sourceEvidenceSha256:videoIdentity.identitySha256}],["inventory-evidence",{sourceEvidenceSha256:videoIdentity.evidence.inventoryPageSha256[0]}],
+ ["future-source",{validFrom:new Date(Date.parse(videoIdentity.evidence.observedAt)+1000).toISOString()}],
+ ["expired",{validUntil:videoIdentity.evidence.observedAt}],["long",{validUntil:new Date(Date.parse(videoIdentity.evidence.observedAt)+86400000).toISOString()}]]){
+  assert.equal((await call(accountApprovalSql(makeAccountApproval(videoBudgetJobs[1],videoIdentity,change)),"luminar-account-approval-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(accountApprovalSql({...videoApproval,approvalSha256:sha256("tampered")}),"luminar-account-approval-digest",true)).code,"22023");
+const accountApprovalReplays=await Promise.all([call(accountApprovalSql(videoApproval),"luminar-account-approval-first",true),call(accountApprovalSql(videoApproval),"luminar-account-approval-replay",true)]);
+assert.equal(accountApprovalReplays.filter(r=>r.ok&&r.value===videoApproval.approvalSha256).length,2,JSON.stringify(accountApprovalReplays));
+assert.equal((await call(accountApprovalSql(makeAccountApproval(videoBudgetJobs[1],videoIdentity,{providerAccountSha256:sha256("wrong-account")})),"luminar-account-approval-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
+// Revocation is an independent append-only administrative action. Prove
+// pre-consumption replay rejection inside a transaction that rolls back.
+function makeRevocation(a,overrides={}){
+  const d={jobKey:a.d.jobKey,userId:a.d.userId,projectRef:a.d.projectRef,billingScopeSha256:a.d.billingScopeSha256,
+    approvalSha256:a.approvalSha256,reason:"credential_rotated",evidenceSha256:sha256("synthetic-revocation-evidence"),...overrides};
+  const params=[d.jobKey,d.userId,d.projectRef,d.billingScopeSha256,d.approvalSha256,d.reason,d.evidenceSha256];
+  return {d,params,revocationSha256:sha256(JSON.stringify(["fal-account-revocation-v1",...params]))};
+}
+const revokeApprovalSql=r=>"select luminar_media_internal.revoke_pilot_fal_account_approval("+[...r.params,r.revocationSha256].map(identityQuote).join(",")+")";
+const preRevocation=makeRevocation(videoApproval);
+assert.equal((await call(revokeApprovalSql(preRevocation),"luminar-account-revoke-service-denied")).code,"42501");
+assert.equal(fixture("begin;"+revokeApprovalSql(preRevocation)+";rollback;"),preRevocation.revocationSha256);
+assert.equal((await call(revokeApprovalSql(preRevocation)+";"+accountApprovalSql(videoApproval),"luminar-account-revoke-prior-consumption",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_revocations"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is not null"),"0");
+const prematureCost=costReview(firstBudgetJob.jobKey,firstBudgetJob.provider,"unbound-fixture",0);
+assert.equal((await call(costReviewSql(prematureCost),"luminar-cost-unsubmitted",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"30:60");
 execFileSync("npm",["test","--","tests/unit/media-video-pipeline-ci.test.ts"],{
-  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
+  env:{...process.env,LUMINAR_VIDEO_PIPELINE_CI:"yes",LUMINAR_VIDEO_WIRE_SIMULATION:"yes",LUMINAR_VIDEO_PIPELINE_USER:user,LUMINAR_VIDEO_PIPELINE_WORKSPACE:workspace,LUMINAR_VIDEO_PIPELINE_OWNER_TOKEN:first.token,LUMINAR_VIDEO_PIPELINE_OTHER_TOKEN:libraryOtherSession.access_token,LUMINAR_VIDEO_PIPELINE_CLAIMS:JSON.stringify(videoClaims)},
   stdio:"inherit",timeout:150000
 });
 assert.equal(read(`select status from luminar_media_internal.jobs where job_key='${videoClaims[0].jobKey}'`),"succeeded");
@@ -298,6 +443,33 @@ assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where
 assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where workspace_id='${workspace}' and entry_type='release'`),"2");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
 console.log("Media video pipeline: two synthetic provider outputs stored/captured once; short output held; wallet consistent.");
+// Actual JWT + named REST RPC, no provider call or ledger mutation.
+const creationHistory=await authRequest("/rest/v1/rpc/list_shopee_media_creation_history",
+  {apikey:anonKey,Authorization:"Bearer "+first.token},{p_workspace:workspace,p_limit:20});
+assert.equal(creationHistory.length,6);
+assert.equal(creationHistory.filter(row=>row.status==="succeeded").length,3);
+assert.equal(creationHistory.filter(row=>row.status==="dispatching").length,1);
+assert.equal(creationHistory.filter(row=>row.creditState==="captured"&&row.status==="succeeded").length,3);
+assert.equal(creationHistory.filter(row=>row.creditState==="released"&&["failed","cancelled"].includes(row.status)).length,2);
+assert.equal(creationHistory.filter(row=>row.creditState==="reserved"&&row.status==="dispatching").length,1);
+assert.equal(creationHistory.find(row=>row.jobKey===key).assetId,"ca500000-0000-4000-8000-000000000001");
+assert.equal(creationHistory.filter(row=>row.assetId!==null).length,3);
+assert.ok(creationHistory.filter(row=>row.status!=="succeeded").every(row=>row.assetId===null));
+for (const row of creationHistory.filter(row=>row.assetId!==null)) {
+  const descriptor=await authRequest("/rest/v1/rpc/get_shopee_media_library_asset",
+    {apikey:anonKey,Authorization:"Bearer "+first.token},{p_workspace:workspace,p_asset:row.assetId});
+  assert.equal(descriptor.jobKey,row.jobKey);
+  assert.equal(descriptor.assetId,row.assetId);
+}
+
+assert.ok(creationHistory.every(row=>Object.keys(row).sort().join(",")==="assetId,createdAt,creditState,format,jobKey,productName,status"));
+const foreignHistory=await fetch(api+"/rest/v1/rpc/list_shopee_media_creation_history",{method:"POST",
+  headers:{apikey:anonKey,Authorization:"Bearer "+libraryOtherSession.access_token,"Content-Type":"application/json"},
+  body:JSON.stringify({p_workspace:workspace,p_limit:20}),redirect:"error",signal:AbortSignal.timeout(10000)});
+if(foreignHistory.ok) assert.deepEqual(await foreignHistory.json(),[]);
+else { assert.equal(foreignHistory.status,403); await foreignHistory.body?.cancel(); }
+assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"10:40");
+console.log("Media creation history: own durable statuses, foreign account denied or empty, wallet unchanged.");
 // Mixed history: two newer videos and the previous PNG. A one-row image
 // page must find the older PNG, not filter a page of newer videos in memory.
 const ownLibraryPage=(kind,before=null)=>authRequest("/rest/v1/rpc/list_shopee_media_library",
@@ -578,8 +750,20 @@ const fluxDigest=createHash("sha256").update(fluxBody).digest("hex");
 const fluxBegin=`select public.begin_shopee_image_submission('${capacityUser}','${imageJob.value}','${uuid(fluxClaim.claimToken)}','fal-flux-schnell','${fluxDigest}')`;
 assert.deepEqual(await call(fluxBegin,"luminar-flux-no-grant"),{ok:true,value:"f"});
 assert.equal(read(`select count(*) from luminar_media_internal.dispatches where job_key='${imageJob.value}'`),"0");
-fixture(`insert into luminar_media_internal.image_submission_grants(job_key,provider,request_sha256,expires_at)
- values ('${imageJob.value}','fal-flux-schnell','${fluxDigest}',clock_timestamp()+interval '10 minutes')`);
+const fluxBudget=budgetPlan([{accountId:capacityUser,jobKey:imageJob.value,provider:"fal-flux-schnell",requestSha256:fluxDigest}]);
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(fluxBudget)),"luminar-budget-prior-understated",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"1");
+fluxBudget.priorExposureMicros=5000;
+fluxBudget.budgetMicros=7000;
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget({...fluxBudget,projectRef:"b".repeat(20)})),"luminar-budget-project-mismatch",true)).code,"22023");
+assert.equal(fixture(budgetSql(canonicalStudioPilotBudget(fluxBudget))),"t");
+assert.equal(read("select revision from luminar_media_internal.pilot_budget_issuance"),"2");
+assert.equal(read(`select maximum_micros from luminar_media_internal.pilot_budget_allocations where job_key='${imageJob.value}'`),"1000");
+const imageIdentityJob={jobKey:imageJob.value,accountId:capacityUser,provider:"fal-flux-schnell",requestSha256:fluxDigest};
+const imageIdentity=makeIdentity(imageIdentityJob);
+assert.equal(fixture(recordIdentity(imageIdentityJob,imageIdentity)),imageIdentity.identitySha256);
+const imageApproval=makeAccountApproval(imageIdentityJob,imageIdentity);
+assert.equal(fixture(accountApprovalSql(imageApproval)),imageApproval.approvalSha256);
 // The gate is rechecked at the submission transaction, even with a valid
 // grant and active claim. Denial must not consume the single-use grant.
 fixture(`update luminar_media_internal.release_gates set enabled=false where action_key='${imageGate}'`);
@@ -594,7 +778,7 @@ assert.equal(read("select has_function_privilege('anon','public.record_shopee_im
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"40:40");
 try{
   execFileSync("npm",["test","--","tests/unit/media-flux-image-pipeline-ci.test.ts"],{
-   env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_OTHER_USER:user,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
+   env:{...process.env,LUMINAR_IMAGE_PIPELINE_CI:"yes",LUMINAR_IMAGE_PIPELINE_USER:capacityUser,LUMINAR_IMAGE_PIPELINE_OTHER_USER:user,LUMINAR_IMAGE_PIPELINE_WORKSPACE:capacityWorkspace,LUMINAR_IMAGE_PIPELINE_OWNER_TOKEN:capacityAuth.access_token,LUMINAR_IMAGE_PIPELINE_OTHER_TOKEN:first.token,LUMINAR_IMAGE_PIPELINE_CLAIM:JSON.stringify(fluxClaim)},
    stdio:"inherit",timeout:150000
   });
 }finally{
@@ -607,6 +791,397 @@ assert.equal(read(`select count(*) from public.workspace_hub_credit_ledger where
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${capacityWorkspace}' and hub_key='affiliate'`),"10:10");
 assert.equal(read(`select reserved_credits::text||':'||balance_credits::text from public.workspace_hub_credit_accounts where workspace_id='${workspace}' and hub_key='affiliate'`),"20:40");
 console.log("FLUX fixture: unique exact grant and private receipt, actual JPEG decode and Storage, one capture, other account unchanged.");
+// All four exact grants have now been consumed by synthetic providers. A
+// generation outcome alone is never proof of a cost or absence of cost.
+const financialSnapshot=()=>read("select (select sum(balance_credits) from public.workspace_hub_credit_accounts)::text||':'||(select sum(reserved_credits) from public.workspace_hub_credit_accounts)::text||':'||(select count(*) from public.workspace_hub_credit_ledger)::text||':'||(select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations)::text");
+const beforeFinancialReview=financialSnapshot();
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='possible_charge' and reported_micros is null"),"4");
+assert.equal(read("select has_table_privilege('authenticated','luminar_media_internal.pilot_cost_reviews','SELECT')"),"f");
+assert.equal(read("select has_table_privilege('service_role','luminar_media_internal.pilot_cost_review_status','SELECT')"),"f");
+const reviewA=costReview(videoClaims[0].jobKey,videoBudgetJobs[0].provider,"ci-video-0",0);
+const reviewB=costReview(videoClaims[1].jobKey,videoBudgetJobs[1].provider,"ci-video-1",1000);
+const imgRequest=read(`select request_id from luminar_media_internal.dispatches where job_key='${imageJob.value}'`);
+const reviewImage=costReview(imageJob.value,"fal-flux-schnell",uuid(imgRequest),1200);
+// Prepare exact private GET contexts from the persisted jobs, with a separate
+// administrative approval and a scope attestation; no real billing network.
+const quoteBilling=x=>"'"+x.replaceAll("'","''")+"'";
+const readWindow=()=>({
+  start:pilotDate(-3600000),end:pilotDate(1000),expires:pilotDate(300000),
+});
+const billingApproval=(jobKey,accountId)=>({readId:randomUUID(),jobKey,accountId,
+  projectRef:videoBudget.projectRef,scope:identityScope,
+  scopeEvidence:sha256(randomUUID()),approval:sha256(randomUUID()),...readWindow()});
+const billingPrepareSql=b=>"select luminar_media_internal.prepare_pilot_fal_billing_read("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope,b.scopeEvidence,b.approval,b.start,b.end,b.expires].map(quoteBilling).join(",")+")";
+const billingLoadSql=b=>"select luminar_media_internal.load_pilot_fal_billing_read("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+const falVideoRead=billingApproval(videoClaims[1].jobKey,user);
+const falImageRead=billingApproval(imageJob.value,capacityUser);
+assert.equal((await call(billingPrepareSql(falVideoRead),"luminar-fal-read-service-denied")).code,"42501");
+assert.equal((await call(billingLoadSql(falVideoRead),"luminar-fal-read-load-denied")).code,"42501");
+assert.equal((await call(billingLoadSql(falVideoRead),"luminar-fal-read-not-issued",true)).code,"22023");
+for(const [name,changed] of [
+  ["foreign-owner",{accountId:capacityUser}],
+  ["grok",{jobKey:videoClaims[0].jobKey}],
+  ["wrong-project",{projectRef:"a".repeat(20)}],
+  ["old-window",{start:pilotDate(-7200000),end:pilotDate(-3600000)}],
+  ["expired",{expires:pilotDate(-1000)}],
+  ["long-expiry",{expires:pilotDate(3600000)}],
+  ["approval-reuse",{approval:read("select approval_sha256 from luminar_media_internal.pilot_budgets order by created_at limit 1")}],
+  ["scope-evidence-as-approval",{approval:falVideoRead.scopeEvidence}],
+  ["identity-scope-mismatch",{scope:sha256("wrong-pre-dispatch-scope")}],
+]){
+  assert.equal((await call(billingPrepareSql({...falVideoRead,...changed}),"luminar-fal-read-"+name,true)).code,"22023",name);
+}
+const concurrentRead=await Promise.all([call(billingPrepareSql(falVideoRead),"luminar-fal-read-first",true),
+  call(billingPrepareSql(falVideoRead),"luminar-fal-read-replay",true)]);
+assert.equal(concurrentRead.filter(r=>r.ok&&r.value==="t").length,1);
+assert.equal(concurrentRead.filter(r=>r.ok&&r.value==="f").length,1);
+assert.equal(fixture(billingPrepareSql(falImageRead)),"t");
+for(const [b,provider,requestId,requestSha] of [
+  [falVideoRead,"fal-minimax-h3-max","ci-video-1",videoBudgetJobs[1].requestSha256],
+  [falImageRead,"fal-flux-schnell",imgRequest,fluxDigest],
+]){
+  const ctx=JSON.parse(fixture(billingLoadSql(b)));
+  assert.deepEqual(ctx,{jobKey:b.jobKey,provider,requestId,requestSha256:requestSha,maximumMicros:1000,
+    billingScopeSha256:b.scope,start:b.start,end:b.end});
+  assert.deepEqual(JSON.parse(fixture("set timezone='America/Sao_Paulo';"+billingLoadSql(b))),ctx);
+}
+for(const [name,changed] of [
+  ["foreign-owner",{accountId:capacityUser}],
+  ["foreign-job",{jobKey:imageJob.value}],
+  ["foreign-scope",{scope:sha256("foreign")}],
+  ["foreign-project",{projectRef:"a".repeat(20)}],
+]){
+  assert.equal((await call(billingLoadSql({...falVideoRead,...changed}),"luminar-fal-load-"+name,true)).code,"22023");
+}
+assert.equal((await call(billingPrepareSql({...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),scope:sha256("other")}),"luminar-fal-scope-change",true)).code,"22023");
+assert.equal((await call(billingPrepareSql({...falVideoRead,approval:sha256(randomUUID())}),"luminar-fal-read-conflict",true)).code,"22023");
+assert.equal((await call(billingPrepareSql({...falImageRead,readId:randomUUID(),approval:falVideoRead.approval}),"luminar-fal-read-reused-approval",true)).code,"23505");
+// A changed dispatch fails the read and rolls back the synthetic mutation.
+assert.equal((await call("update luminar_media_internal.dispatches set request_id='wrong-fixture' where job_key="+quoteBilling(falVideoRead.jobKey)+";"+billingLoadSql(falVideoRead),"luminar-fal-dispatch-drift",true)).code,"22023");
+assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"2");
+const identityLoadSql=b=>"select luminar_media_internal.load_pilot_fal_dispatch_identity("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+assert.equal((await call(identityLoadSql(falVideoRead),"luminar-identity-load-denied")).code,"42501");
+assert.equal((await call(identityLoadSql({...falVideoRead,accountId:capacityUser}),"luminar-identity-other-owner",true)).code,"22023");
+assert.equal((await call(identityLoadSql({...falVideoRead,scope:sha256("wrong-scope")}),"luminar-identity-other-scope",true)).code,"22023");
+for(const [b,e,job] of [[falVideoRead,videoIdentity,videoBudgetJobs[1]],[falImageRead,imageIdentity,imageIdentityJob]]){
+  const loaded=JSON.parse(fixture(identityLoadSql(b)));
+  assert.deepEqual(loaded.evidence,e.evidence);assert.equal(loaded.identitySha256,e.identitySha256);
+  assert.ok(Date.parse(loaded.dispatchedAt)>=Date.parse(e.evidence.observedAt));
+  assert.ok(Date.parse(loaded.dispatchedAt)-Date.parse(e.evidence.observedAt)<=60000);
+  assert.equal((await call(recordIdentity(job,e),"luminar-identity-retroactive",true)).code,"22023");
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_dispatch_identities"),"2");
+const approvalLoadSql=b=>"select luminar_media_internal.load_pilot_fal_account_approval("+[b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+assert.equal((await call(approvalLoadSql(falVideoRead),"luminar-account-approval-load-denied")).code,"42501");
+assert.equal((await call(approvalLoadSql({...falVideoRead,accountId:capacityUser}),"luminar-account-approval-other-owner",true)).code,"22023");
+assert.equal((await call(approvalLoadSql({...falVideoRead,scope:sha256("wrong-scope")}),"luminar-account-approval-other-scope",true)).code,"22023");
+for(const [b,a] of [[falVideoRead,videoApproval],[falImageRead,imageApproval]]){
+  const loaded=JSON.parse(fixture(approvalLoadSql(b)));
+  assert.deepEqual(loaded,{reference:{readId:b.readId,jobKey:b.jobKey,userId:b.accountId,projectRef:b.projectRef,billingScopeSha256:b.scope},
+    identitySha256:a.d.identitySha256,requestId:JSON.parse(fixture(billingLoadSql(b))).requestId,providerAccountSha256:a.d.providerAccountSha256,
+    approvalSha256:a.approvalSha256,validFrom:a.d.validFrom,validUntil:a.d.validUntil});
+  assert.equal((await call(accountApprovalSql(a),"luminar-account-approval-retroactive",true)).code,"22023");
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"2");
+// Both jobs share the fixture key, despite separate account approvals.
+const generationDigest=sha256("fixture-gen"),billingDigest=sha256("fixture-bill"),retirementEvidence=sha256("fixture-retirement-evidence");
+const retirementDigest=(reason)=>sha256(JSON.stringify(["fal-credential-retirement-v1",generationDigest,reason,retirementEvidence]));
+const retireSql=(reason="rotated",receipt=retirementDigest(reason))=>"select luminar_media_internal.retire_pilot_fal_credential("+
+  [generationDigest,reason,retirementEvidence,receipt].map(quoteBilling).join(",")+")";
+const pairSql=(g,b)=>"select luminar_media_internal.check_pilot_fal_credential_pair("+[g,b].map(quoteBilling).join(",")+")";
+assert.equal(fixture(pairSql(generationDigest,billingDigest)),"t");
+assert.equal((await call(retireSql(),"luminar-credential-service-denied")).code,"42501");
+assert.equal((await call(retireSql("rotated",sha256("wrong")),"luminar-credential-wrong-digest",true)).code,"22023");
+for(const b of [falVideoRead,falImageRead]){
+  assert.equal((await call(retireSql()+";"+approvalLoadSql(b),"luminar-shared-credential-blocks-approval",true)).code,"22023");
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_credential_retirements"),"0");
+// Revoke only the FLUX fixture after consumption; the other account and the
+// independent historical financial evidence remain intact.
+const imageRevocation=makeRevocation(imageApproval);
+for(const [name,change] of [["owner",{userId:randomUUID()}],["project",{projectRef:"a".repeat(20)}],["scope",{billingScopeSha256:sha256("other") }],
+ ["approval",{approvalSha256:sha256("wrong") }],["reason",{reason:"arbitrary"}],["source",{evidenceSha256:imageApproval.d.sourceEvidenceSha256}]]){
+  assert.equal((await call(revokeApprovalSql(makeRevocation(imageApproval,change)),"luminar-account-revoke-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(revokeApprovalSql({...imageRevocation,revocationSha256:sha256("tampered")}),"luminar-account-revoke-digest",true)).code,"22023");
+const revokeReplays=await Promise.all([call(revokeApprovalSql(imageRevocation),"luminar-account-revoke-first",true),call(revokeApprovalSql(imageRevocation),"luminar-account-revoke-replay",true)]);
+assert.equal(revokeReplays.filter(r=>r.ok&&r.value===imageRevocation.revocationSha256).length,2,JSON.stringify(revokeReplays));
+assert.equal((await call(revokeApprovalSql(makeRevocation(imageApproval,{reason:"approval_withdrawn"})),"luminar-account-revoke-conflict",true)).code,"22023");
+assert.equal((await call(approvalLoadSql(falImageRead),"luminar-account-revoked-load",true)).code,"22023");
+const renewedImageRead=billingApproval(falImageRead.jobKey,falImageRead.accountId);
+assert.equal((await call(billingPrepareSql(renewedImageRead)+";"+approvalLoadSql(renewedImageRead),"luminar-account-revoked-renewal",true)).code,"22023");
+assert.equal(JSON.parse(fixture(approvalLoadSql(falVideoRead))).approvalSha256,videoApproval.approvalSha256);
+assert.equal(JSON.parse(fixture(identityLoadSql(falImageRead))).identitySha256,imageIdentity.identitySha256);
+assert.equal(JSON.parse(fixture(billingLoadSql(falImageRead))).requestId,imgRequest);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_approvals"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_account_revocations"),"1");
+assert.equal(read("select reason from luminar_media_internal.pilot_fal_account_revocations"),"credential_rotated");
+
+
+assert.equal(financialSnapshot(),beforeFinancialReview);
+// Financial custody uses the actual database-issued context, exact bytes,
+ // and a digest-bound manifest. No provider or real evidence is contacted.
+const custodyFor=(b,empty=false)=>{
+  const ctx=JSON.parse(fixture(billingLoadSql(b)));
+  const endpoint=ctx.provider==="fal-minimax-h3-max"?"minimax/h3-max/text-to-video":"fal-ai/flux/schnell";
+  const rows=empty?[]:[{request_id:ctx.requestId,endpoint_id:endpoint,timestamp:ctx.start,
+    cost_total:0.001000001,cost_estimate_nano_usd:1000001}];
+  const bodies=empty?[JSON.stringify({billing_events:[],has_more:false,next_cursor:null})]:
+    [" "+JSON.stringify({billing_events:rows,has_more:true,next_cursor:"next+/="})+"\n",
+      JSON.stringify({billing_events:[],has_more:false,next_cursor:null})+" "];
+  const pages=bodies.map((body,index)=>({cursor:index===0?null:"next+/=",sha256:sha256(body),byteLength:Buffer.byteLength(body)}));
+  const manifest=JSON.stringify({version:1,readId:b.readId,context:ctx,outcome:empty?"no_billing_event":"candidate",pages});
+  return {manifest,captureSha256:sha256(manifest),pagesHex:bodies.map(body=>Buffer.from(body).toString("hex"))};
+};
+const custodyRecordSql=(b,e)=>"select luminar_media_internal.record_pilot_fal_billing_capture("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope,e.manifest,e.captureSha256,JSON.stringify(e.pagesHex)].map(quoteBilling).join(",")+")";
+const custodyLoadSql=b=>"select luminar_media_internal.load_pilot_fal_billing_capture("+
+  [b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+const videoCapture=custodyFor(falVideoRead),imageCapture=custodyFor(falImageRead,true);
+assert.equal((await call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-service-denied")).code,"42501");
+assert.equal((await call(custodyLoadSql(falVideoRead),"luminar-custody-load-denied")).code,"42501");
+assert.equal((await call(custodyLoadSql(falVideoRead),"luminar-custody-missing",true)).code,"22023");
+const foreignManifest=JSON.stringify({...JSON.parse(videoCapture.manifest),context:JSON.parse(imageCapture.manifest).context});
+for(const [name,e] of [
+  ["bad-hash",{...videoCapture,captureSha256:"0".repeat(64)}],
+  ["changed-bytes",{...videoCapture,pagesHex:[videoCapture.pagesHex[0]+"20",videoCapture.pagesHex[1]]}],
+  ["missing-page",{...videoCapture,pagesHex:[videoCapture.pagesHex[0]]}],
+  ["foreign-context",{...videoCapture,manifest:foreignManifest,captureSha256:sha256(foreignManifest)}],
+]){
+  assert.equal((await call(custodyRecordSql(falVideoRead,e),"luminar-custody-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(custodyRecordSql({...falVideoRead,accountId:capacityUser},videoCapture),"luminar-custody-foreign-owner",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"0");
+const custodyReplay=await Promise.all([call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-first",true),
+  call(custodyRecordSql(falVideoRead,videoCapture),"luminar-custody-replay",true)]);
+assert.equal(custodyReplay.filter(r=>r.ok&&r.value===videoCapture.captureSha256).length,2,JSON.stringify(custodyReplay));
+assert.equal(fixture(custodyRecordSql(falImageRead,imageCapture)),imageCapture.captureSha256);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
+assert.equal((await call(custodyLoadSql({...falVideoRead,accountId:capacityUser}),"luminar-custody-cross-owner",true)).code,"22023");
+assert.equal((await call(custodyLoadSql({...falVideoRead,scope:sha256("foreign")}),"luminar-custody-cross-scope",true)).code,"22023");
+const changedManifest=JSON.parse(videoCapture.manifest);
+const changedBodies=[videoCapture.pagesHex[0],videoCapture.pagesHex[1]+"20"];
+changedManifest.pages[1].sha256=sha256(Buffer.from(changedBodies[1],"hex"));
+changedManifest.pages[1].byteLength++;
+const changedText=JSON.stringify(changedManifest);
+assert.equal((await call(custodyRecordSql(falVideoRead,{manifest:changedText,captureSha256:sha256(changedText),pagesHex:changedBodies}),
+  "luminar-custody-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+// Renewal uses a different approval but cannot modify the original scope.
+const shortRead={...falVideoRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:pilotDate(20000)};
+assert.equal(fixture(billingPrepareSql(shortRead)),"t");
+assert.deepEqual(JSON.parse(fixture(billingLoadSql(shortRead))),JSON.parse(fixture(billingLoadSql(falVideoRead))));
+const shortCapture=custodyFor(shortRead,true);
+assert.equal(fixture(custodyRecordSql(shortRead,shortCapture)),shortCapture.captureSha256);
+const shortImageRead={...falImageRead,readId:randomUUID(),approval:sha256(randomUUID()),expires:shortRead.expires};
+assert.equal(fixture(billingPrepareSql(shortImageRead)),"t");
+const shortImageCapture=custodyFor(shortImageRead,true);
+assert.equal(fixture(custodyRecordSql(shortImageRead,shortImageCapture)),shortImageCapture.captureSha256);
+const inventorySql=b=>"select luminar_media_internal.inspect_pilot_fal_capture_retention("+[b.readId,b.jobKey,b.accountId,b.projectRef,b.scope].map(quoteBilling).join(",")+")";
+const inventory=b=>JSON.parse(fixture(inventorySql(b)));
+const retentionPolicy=sha256("synthetic-approved-retention-policy");
+const eligibleNow=()=>read("select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')");
+const retentionEvent=(b,c,revision,action,eligibleAt,overrides={})=>{
+  const e={ref:b,captureSha256:c.captureSha256,revision,action,policy:action==="hold"?"":retentionPolicy,
+    eligibleAt:action==="hold"?"":eligibleAt,evidence:sha256(randomUUID()),...overrides};
+  e.params=[e.ref.readId,e.ref.jobKey,e.ref.accountId,e.ref.projectRef,e.ref.scope,e.captureSha256,e.revision,e.action,e.policy,e.eligibleAt,e.evidence];
+  e.receipt=sha256(JSON.stringify(["fal-capture-retention-v1",...e.params]));
+  return e;
+};
+const retentionSql=e=>"select luminar_media_internal.apply_pilot_fal_capture_retention("+[...e.params,e.receipt].map(x=>typeof x==="number"?String(x):quoteBilling(x)).join(",")+")";
+const retentionRelease=retentionEvent(shortRead,shortCapture,0,"release",eligibleNow());
+assert.equal(inventory(shortRead).state,"held");
+assert.equal(inventory(shortRead).revision,0);
+assert.ok(inventory(shortRead).rawBytes>0);
+assert.equal((await call(inventorySql(shortRead),"luminar-retention-inventory-service-denied")).code,"42501");
+assert.equal((await call(inventorySql({...shortRead,accountId:capacityUser}),"luminar-retention-inventory-foreign",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionRelease),"luminar-retention-service-denied")).code,"42501");
+assert.equal((await call(retentionSql({...retentionRelease,receipt:sha256("tampered")}),"luminar-retention-digest",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionEvent(shortRead,shortCapture,0,"purge",retentionRelease.eligibleAt)),"luminar-retention-default-hold",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionEvent({...shortRead,accountId:capacityUser},shortCapture,0,"release",retentionRelease.eligibleAt)),"luminar-retention-foreign-owner",true)).code,"22023");
+assert.equal((await call("update luminar_media_internal.pilot_fal_billing_captures set manifest=null,pages=null where read_id="+quoteBilling(shortRead.readId),"luminar-retention-direct-update",true)).code,"55000");
+assert.equal(fixture(retentionSql(retentionRelease)),retentionRelease.receipt);
+assert.equal(fixture(retentionSql(retentionRelease)),retentionRelease.receipt);
+assert.equal(inventory(shortRead).state,"released");
+const initialPurge=retentionEvent(shortRead,shortCapture,1,"purge",retentionRelease.eligibleAt);
+assert.equal((await call(retentionSql(initialPurge),"luminar-retention-active-read",true)).code,"22023");
+const competingHolds=[retentionEvent(shortRead,shortCapture,1,"hold",""),retentionEvent(shortRead,shortCapture,1,"hold","")];
+const holdResults=await Promise.all(competingHolds.map((e,i)=>call(retentionSql(e),"luminar-retention-hold-"+i,true)));
+assert.equal(holdResults.filter(r=>r.ok).length,1);
+assert.equal(holdResults.filter(r=>r.code==="22023").length,1);
+assert.equal(inventory(shortRead).state,"held");
+assert.equal((await call(retentionSql(initialPurge),"luminar-retention-stale-purge",true)).code,"22023");
+const secondRelease=retentionEvent(shortRead,shortCapture,2,"release",eligibleNow());
+assert.equal(fixture(retentionSql(secondRelease)),secondRelease.receipt);
+const finalPurge=retentionEvent(shortRead,shortCapture,3,"purge",secondRelease.eligibleAt);
+const imgRelease=retentionEvent(shortImageRead,shortImageCapture,0,"release",eligibleNow());
+assert.equal(fixture(retentionSql(imgRelease)),imgRelease.receipt);
+const imgPurge=retentionEvent(shortImageRead,shortImageCapture,1,"purge",imgRelease.eligibleAt);
+
+await sleep(20500);
+assert.equal((await call(billingLoadSql(shortRead),"luminar-fal-read-expired",true)).code,"22023");
+assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-custody-expired",true)).code,"22023");
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(shortRead))),shortCapture);
+assert.equal((await call(identityLoadSql(shortRead),"luminar-identity-expired-read",true)).code,"22023");
+assert.equal((await call(approvalLoadSql(shortRead),"luminar-account-approval-expired-read",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures"),"4");
+assert.equal((await call(retentionSql(finalPurge),"luminar-retention-no-cost-review",true)).code,"22023");
+assert.equal(inventory(shortRead).state,"released");
+assert.equal(JSON.parse(fixture(billingLoadSql(falVideoRead))).requestId,"ci-video-1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations"),"4");
+const retired=await Promise.all(Array.from({length:8},(_,i)=>call(retireSql(),"luminar-credential-replay-"+i,true)));
+assert.equal(retired.filter(r=>r.ok&&r.value===retirementDigest("rotated")).length,8,JSON.stringify(retired));
+assert.equal((await call(retireSql("compromised"),"luminar-credential-conflict",true)).code,"22023");
+assert.equal(fixture(pairSql(generationDigest,billingDigest)),"f");
+assert.equal(fixture(pairSql(billingDigest,generationDigest)),"f");
+assert.equal(fixture(pairSql(sha256("replacement"),billingDigest)),"t");
+assert.equal((await call(approvalLoadSql(falVideoRead),"luminar-credential-retired-load",true)).code,"22023");
+assert.equal(JSON.parse(fixture(identityLoadSql(falVideoRead))).identitySha256,videoIdentity.identitySha256);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_credential_retirements"),"1");
+
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+console.log("Fal billing read contexts: two exact independent accounts, private approvals, scope immutability, timezone-neutral replay, no charges or credits.");
+assert.equal((await call(costReviewSql(reviewA),"luminar-cost-service-denied")).code,"42501");
+for(const [name,changed] of [
+  ["wrong-id",{requestId:"ci-video-1"}],
+  ["wrong-provider",{provider:"fal-minimax-h3-max"}],
+  ["wrong-currency",{currency:"BRL"}],
+  ["negative",{amount:-1}],
+  ["fraction",{amount:1.5}],
+  ["bad-evidence",{evidenceSha:"invalid"}],
+]){
+  assert.equal((await call(costReviewSql({...reviewA,...changed}),"luminar-cost-"+name,true)).code,"22023",name);
+}
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"0");
+const replayCost=await Promise.all([call(costReviewSql(reviewA),"luminar-cost-first",true),call(costReviewSql(reviewA),"luminar-cost-replay",true)]);
+assert.equal(replayCost.filter(r=>r.ok&&r.value==="t").length,1);
+assert.equal(replayCost.filter(r=>r.ok&&r.value==="f").length,1);
+assert.equal((await call(costReviewSql({...reviewA,amount:1}),"luminar-cost-conflict",true)).code,"22023");
+assert.equal(fixture(costReviewSql(reviewB)),"t");
+// The two fal engines share a billing namespace: the same statement line
+// cannot be recorded twice, even for different models and accounts.
+assert.equal((await call(costReviewSql({...reviewImage,chargeSha:reviewB.chargeSha}),"luminar-cost-duplicate-fal",true)).code,"23505");
+assert.equal((await call(costReviewSql({...reviewImage,reviewId:reviewB.reviewId}),"luminar-cost-duplicate-review",true)).code,"23505");
+assert.equal(fixture(costReviewSql(reviewImage)),"t");
+// Purge only after exact, settled financial review. Another image has an
+// unresolved overage; it remains protected even with an expired read.
+assert.equal((await call(retentionSql(imgPurge),"luminar-retention-unresolved-overage",true)).code,"22023");
+const wrongPolicyPurge=retentionEvent(shortRead,shortCapture,3,"purge",secondRelease.eligibleAt,{policy:sha256("wrong-policy")});
+assert.equal((await call(retentionSql(wrongPolicyPurge),"luminar-retention-wrong-policy",true)).code,"22023");
+const wrongDatePurge=retentionEvent(shortRead,shortCapture,3,"purge",new Date(Date.now()+3600000).toISOString());
+assert.equal((await call(retentionSql(wrongDatePurge),"luminar-retention-wrong-date",true)).code,"22023");
+const purgeResults=await Promise.all([call(retentionSql(finalPurge),"luminar-retention-purge-first",true),call(retentionSql(finalPurge),"luminar-retention-purge-replay",true)]);
+assert.equal(purgeResults.filter(r=>r.ok&&r.value===finalPurge.receipt).length,2,JSON.stringify(purgeResults));
+assert.deepEqual(inventory(shortRead),{captureSha256:shortCapture.captureSha256,revision:4,state:"purged",policySha256:retentionPolicy,
+  eligibleAt:secondRelease.eligibleAt,eventSha256:finalPurge.receipt,rawBytes:0});
+assert.equal((await call(custodyLoadSql(shortRead),"luminar-retention-raw-unavailable",true)).code,"22023");
+assert.equal((await call(custodyRecordSql(shortRead,shortCapture),"luminar-retention-no-rehydrate",true)).code,"22023");
+assert.equal((await call(retentionSql(retentionEvent(shortRead,shortCapture,4,"release",eligibleNow())),"luminar-retention-no-reopen",true)).code,"22023");
+assert.equal(fixture(retentionSql(retentionRelease)),retentionRelease.receipt);
+assert.equal(inventory(shortRead).state,"purged");
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falVideoRead))),videoCapture);
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
+assert.equal(inventory(falImageRead).state,"held");
+assert.equal(inventory(shortImageRead).state,"released");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_capture_retention_events where action='purge'"),"1");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_reviews"),"3");
+assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"2200");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_within_cap'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap'"),"1");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='possible_charge'"),"1");
+assert.equal((await call(budgetSql(canonicalStudioPilotBudget(budgetPlan(videoBudgetJobs))),"luminar-budget-block-overage",true)).code,"55000");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"2");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+console.log("Pilot costs: exact private review, duplicate reference denied across fal models, overage blocks new budgets; exposure and user wallets intact.");
+// Explicit incident acceptance is not a refund, a new budget or a real
+// provider charge. All prior reservations and positive overages stay held.
+const resolutionSql=({jobKey,costReviewId,resolutionId,excess,evidenceSha,acceptanceSha})=>{
+  const quote=x=>"'"+x.replaceAll("'","''")+"'";
+  assert.match(String(excess),/^-?[0-9]+(?:\.[0-9]+)?$/);
+  return "select luminar_media_internal.resolve_pilot_cost_overage("+[jobKey,costReviewId,resolutionId].map(quote).join(",")+","+excess+","+[evidenceSha,acceptanceSha].map(quote).join(",")+")";
+};
+const resolutionFor=(review,excess)=>({jobKey:review.jobKey,costReviewId:review.reviewId,
+  resolutionId:randomUUID(),excess,evidenceSha:sha256(randomUUID()),acceptanceSha:sha256(randomUUID())});
+const firstResolution=resolutionFor(reviewImage,200);
+assert.equal((await call(resolutionSql(firstResolution),"luminar-overage-service-denied")).code,"42501");
+for(const [name,changed] of [
+  ["unknown-job",{jobKey:"0".repeat(64)}],["wrong-review",{costReviewId:reviewB.reviewId}],
+  ["wrong-excess",{excess:199}],["zero",{excess:0}],["fraction",{excess:200.5}],
+  ["reuse-evidence",{evidenceSha:reviewImage.evidenceSha}],["same-digests",{evidenceSha:firstResolution.acceptanceSha}],
+  ["reuse-budget-approval",{acceptanceSha:read("select approval_sha256 from luminar_media_internal.pilot_budgets order by created_at limit 1")}],
+]){
+  assert.equal((await call(resolutionSql({...firstResolution,...changed}),"luminar-overage-"+name,true)).code,"22023",name);
+}
+assert.equal((await call(resolutionSql(resolutionFor(reviewB,1)),"luminar-overage-in-cap",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_resolutions"),"0");
+const acceptRace=await Promise.all([call(resolutionSql(firstResolution),"luminar-overage-first",true),call(resolutionSql(firstResolution),"luminar-overage-replay",true)]);
+assert.deepEqual(acceptRace.map(r=>r.value).sort(),["f","t"]);
+assert.equal((await call(resolutionSql({...firstResolution,evidenceSha:sha256(randomUUID())}),"luminar-overage-conflict",true)).code,"22023");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_resolutions"),"1");
+assert.equal(fixture(retentionSql(imgPurge)),imgPurge.receipt);
+assert.equal(inventory(shortImageRead).state,"purged");
+assert.equal(inventory(shortImageRead).rawBytes,0);
+assert.equal((await call(custodyLoadSql(shortImageRead),"luminar-retention-image-raw-unavailable",true)).code,"22023");
+assert.deepEqual(JSON.parse(fixture(custodyLoadSql(falImageRead))),imageCapture);
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_capture_retention_events where action='purge'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_fal_billing_captures where manifest is null and pages is null"),"2");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+console.log("Fal raw capture retention: default hold, exact releases, competing holds, expiry, reviewed settlement/overage, durable redacted tombstones, unrelated raw evidence and wallet intact.");
+
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap_accepted' and excess_micros=200"),"1");
+assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"2200");
+assert.equal(financialSnapshot(),beforeFinancialReview);
+// Reuse already claimed synthetic accounts only for local, nonconsumed
+// grants. The exact canonical Grok request is identical to the fixture;
+// no generation is performed and no customer reservation is changed.
+function carryPlan(index,prior){
+  const job=burstRows[index];
+  const plan=budgetPlan([{accountId:job.actor,jobKey:job.k,provider:videoBudgetJobs[0].provider,requestSha256:videoBudgetJobs[0].requestSha256}]);
+  plan.priorExposureMicros=prior;plan.budgetMicros=prior+2000;
+  return canonicalStudioPilotBudget(plan);
+}
+// Previous high-water was 7000, plus the accepted 200. No old approval
+// or resolution digest can authorize another batch, and no under-declaration.
+assert.equal((await call(budgetSql(carryPlan(0,7199)),"luminar-overage-understated",true)).code,"22023");
+assert.equal((await call(budgetSql(carryPlan(0,7200),firstResolution.acceptanceSha),"luminar-overage-approval-reuse",true)).code,"22023");
+assert.equal(fixture(budgetSql(carryPlan(0,7200))),"t");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets where recognized_overage_micros=200 and prior_exposure_micros=7200"),"1");
+// A later exact statement creates a new incident; the old resolution cannot
+// clear it, even though a fresh budget was issued between the two reviews.
+const lateReview=costReview(videoClaims[2].jobKey,videoBudgetJobs[2].provider,"ci-video-2",1300);
+assert.equal(fixture(costReviewSql(lateReview)),"t");
+assert.equal((await call(budgetSql(carryPlan(1,9500)),"luminar-overage-later-blocks",true)).code,"55000");
+const lateResolution=resolutionFor(lateReview,300);
+assert.equal((await call(resolutionSql({...lateResolution,acceptanceSha:firstResolution.acceptanceSha}),"luminar-overage-duplicate-acceptance",true)).code,"23505");
+assert.equal(fixture(resolutionSql(lateResolution)),"t");
+// 9200 includes the first 200; only the *new* 300 belongs in the floor.
+assert.equal((await call(budgetSql(carryPlan(1,9499)),"luminar-overage-late-understated",true)).code,"22023");
+assert.equal(fixture(budgetSql(carryPlan(1,9500))),"t");
+assert.equal(fixture(budgetSql(carryPlan(2,11500))),"t"); // no double counting
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets"),"5");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_budgets where recognized_overage_micros=500"),"2");
+assert.equal(read("select sum(excess_micros) from luminar_media_internal.pilot_cost_resolutions"),"500");
+assert.equal(read("select sum(reported_micros) from luminar_media_internal.pilot_cost_reviews"),"3500");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap'"),"0");
+assert.equal(read("select count(*) from luminar_media_internal.pilot_cost_review_status where cost_state='reviewed_over_cap_accepted'"),"2");
+assert.equal(read("select count(*) from luminar_media_internal.video_submission_grants where consumed_at is null"),"3");
+assert.equal(financialSnapshot().split(":").slice(0,3).join(":"),beforeFinancialReview.split(":").slice(0,3).join(":"));
+assert.equal(read("select sum(maximum_micros) from luminar_media_internal.pilot_budget_allocations"),"7000");
+console.log("Pilot overage resolution: independent evidence, exact replay, new excess re-blocks, prior exposure carries each excess once; three nonconsumed grants, no customer debit.");
+
+
 
 
 

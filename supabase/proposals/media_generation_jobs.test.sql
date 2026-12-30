@@ -228,6 +228,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'library denies registered but unsettled artifact');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'reserved','verified output pending capture still holds credits');
 select extensions.is((select count(*) from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50)),0::bigint,'library omits pending capture');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -567,6 +568,10 @@ select extensions.throws_ok($q$select public.list_shopee_media_account_recovery_
 reset role;
 select extensions.is(luminar_media_internal.set_recovery_execution_mode('legacy','disabled'),true,'fixture closes mode');
 -- Private library: authenticating as a workspace member never reveals another account's asset.
+select extensions.ok(not has_function_privilege('anon','public.list_shopee_media_creation_history(uuid,integer)','EXECUTE')
+ and not has_function_privilege('service_role','public.list_shopee_media_creation_history(uuid,integer)','EXECUTE')
+ and has_function_privilege('authenticated','public.list_shopee_media_creation_history(uuid,integer)','EXECUTE'),'creation history user JWT only');
+
 select extensions.ok(not has_schema_privilege('authenticated','luminar_media_internal','USAGE')
  and not has_function_privilege('authenticated','luminar_media_library.visible_assets(uuid,uuid,timestamptz,uuid,integer,text)','EXECUTE')
  and not has_function_privilege('anon','public.list_shopee_media_library(uuid,timestamptz,uuid,integer,text)','EXECUTE')
@@ -574,6 +579,16 @@ select extensions.ok(not has_schema_privilege('authenticated','luminar_media_int
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and status='succeeded' and format='image'),'own completed job visible');
+select extensions.is((select "assetId" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'fa200000-0000-4000-8000-000000000001'::uuid,'completed history points to exact authorized asset');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'captured','history confirms one captured receipt');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.failure_key')),'released','verified failure restores reserved credits');
+select extensions.is((select "creditState" from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.cancel_key')),'released','verified provider cancellation releases credits');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where status<>'succeeded' and "assetId" is not null),'all non-completed statuses hide asset');
+select extensions.ok((select count(*) from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',1))=1,'history bounded to requested count');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',21)$q$,'22023',null,'excessive history page denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000099',20)$q$,'42501',null,'workspace spoof rejected for history');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) h where to_jsonb(h) ?| array['benefit','prompt','provider','claimToken','reservationId','price','objectPath','userId']),'history excludes private worker and billing metadata');
 select extensions.is(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001')->>'assetId','fa200000-0000-4000-8000-000000000001','own captured artifact accessible');
 select extensions.ok(not (public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') ?| array['objectPath','claimToken','provider','requestId','signedUrl']),'descriptor excludes secrets and paths');
 select extensions.ok(exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'own settled artifact listed');
@@ -586,10 +601,38 @@ select extensions.throws_ok($q$select * from public.list_shopee_media_library('f
 select extensions.throws_ok($q$select * from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',now(),null,1)$q$,'22023',null,'partial cursor rejected');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',(select "registeredAt" from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'fa200000-0000-4000-8000-000000000001',50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'cursor excludes previously delivered asset');
 reset role;
+-- Extra receipt must not be presented as a verified charge. Only this
+-- rollback-only postgres fixture can introduce and remove the corrupt event.
+insert into public.workspace_hub_credit_ledger(workspace_id,hub_key,entry_type,amount_credits,reservation_id,idempotency_key)
+select j.workspace_id,'affiliate','capture',-j.price_credits,j.reservation_id,'fixture-duplicate-credit-receipt'
+from luminar_media_internal.jobs j where j.job_key='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and "creditState"='unverified' and "assetId" is null),'conflicting ledger receipt suppresses confirmed credit state and download');
+reset role;
+delete from public.workspace_hub_credit_ledger where idempotency_key='fixture-duplicate-credit-receipt';
+-- Deliberately corrupt metadata in the disposable fixture. The completed job
+-- remains visible, but its file is withheld by the shared library policy.
+update luminar_media_internal.assets set object_path='fixture-invalid-history-path'
+  where asset_id='fa200000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9' and status='succeeded' and "assetId" is null),'invalid private path hides asset without hiding job');
+reset role;
+update luminar_media_internal.assets a set object_path=j.workspace_id::text||'/'||j.user_id::text||'/'||j.job_key||'/'||a.sha256||'.png'
+  from luminar_media_internal.jobs j where a.job_key=j.job_key and a.asset_id='fa200000-0000-4000-8000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000002","session_id":"f3000000-0000-4000-8000-000000000002"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'same workspace other member cannot read A asset');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"='7e937aa4b383a6fe141cc07bc287797846b93bbf82f23c7218fa3003afb64ed9'),'same workspace member cannot see A history');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace member cannot see A asset ID in history');
+select extensions.ok(exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20) where "jobKey"=current_setting('luminar.test.cap_b1')),'member B sees own job in the shared workspace');
+select extensions.ok(not exists(select 1 from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000002',20) where "jobKey"=current_setting('luminar.test.cap_a2')),'member B cannot see A in second workspace');
+
+
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50) where "assetId"='fa200000-0000-4000-8000-000000000001'),'same workspace other member cannot list A asset');
 select extensions.ok(not exists(select 1 from public.list_shopee_media_library('f2000000-0000-4000-8000-000000000001',null,null,50,'imagens') where "assetId"='fa200000-0000-4000-8000-000000000001'),'filtered history cannot expose another member asset');
 reset role;
@@ -598,6 +641,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'expired session denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20)$q$,'42501',null,'history: expired session denied');
 reset role;
 update auth.sessions set not_after=null where id='f3000000-0000-4000-8000-000000000001';
 update public.workspace_members set role='analyst' where workspace_id='f2000000-0000-4000-8000-000000000001' and user_id='f1000000-0000-4000-8000-000000000001';
@@ -605,6 +649,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'analyst role denied');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20)$q$,'42501',null,'history: analyst role denied');
 reset role;
 update public.workspace_members set role='owner' where workspace_id='f2000000-0000-4000-8000-000000000001' and user_id='f1000000-0000-4000-8000-000000000001';
 set local role authenticated;
@@ -612,6 +657,7 @@ select set_config('request.jwt.claim.sub','f1000000-0000-4000-8000-000000000001'
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"f3000000-0000-4000-8000-000000000001"}',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f1000000-0000-4000-8000-000000000001","session_id":"invalid"}',true);
 select extensions.ok(public.get_shopee_media_library_asset('f2000000-0000-4000-8000-000000000001','fa200000-0000-4000-8000-000000000001') is null,'malformed session denied without exception');
+select extensions.throws_ok($q$select * from public.list_shopee_media_creation_history('f2000000-0000-4000-8000-000000000001',20)$q$,'42501',null,'history: malformed session denied without exception');
 reset role;
 
 
@@ -737,5 +783,102 @@ reset role;
 select extensions.is(luminar_media_delivery.recover_orphaned_slot('f1000000-0000-4000-8000-000000000001',1,'dd000000-0000-4000-8000-000000000001',encode(sha256(convert_to('dc000000-0000-4000-8000-000000000010','UTF8')),'hex'),repeat('a',64),'worker_terminated',current_setting('luminar.test_delivery_stopped')::timestamptz),'already_recovered','retry after resume still idempotent');
 select extensions.is((select count(*) from luminar_media_delivery.pause_events where user_id='f1000000-0000-4000-8000-000000000001'),2::bigint,'pause and resume audit events');
 select extensions.is((select requests from luminar_media_library.download_budget where user_id='f1000000-0000-4000-8000-000000000001'),12,'recovery does not change quota');
+-- Financial review remains a private operator-only, append-only proposal.
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_cost_reviews','SELECT'),false,'authenticated cannot read reviewed provider costs');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_cost_review_status','SELECT'),false,'service cannot read private financial report');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_cost_review(text,text,text,uuid,text,text,text,numeric)','EXECUTE'),false,'service cannot attest provider costs');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_cost_reviews set reported_micros=0$q$,'55000',null,'financial review update prohibited even by ordinary operator DML');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_cost_reviews$q$,'55000',null,'financial review deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_reviews$q$,'0A000',null,'financial review truncation blocked by resolution foreign key');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_reviews,luminar_media_internal.pilot_cost_resolutions$q$,'55000',null,'joint financial history truncation prohibited by append-only trigger');
+select extensions.is((select count(*) from luminar_media_internal.pilot_cost_reviews),0::bigint,'no synthetic expense inferred merely from settled customer credits');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_cost_resolutions','SELECT'),false,'authenticated cannot read financial resolutions');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.resolve_pilot_cost_overage(text,uuid,uuid,numeric,text,text)','EXECUTE'),false,'service cannot resolve provider cost incidents');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_cost_resolutions set excess_micros=1$q$,'55000',null,'financial resolution update prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_cost_resolutions$q$,'55000',null,'financial resolution deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_cost_resolutions$q$,'55000',null,'financial resolution truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_cost_resolutions),0::bigint,'no incident acceptance inferred from generation');
+-- Billing lookup authorization is private and cannot move any financial state.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_billing_read_authorizations'::regclass),'billing lookup RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_billing_read_authorizations','SELECT'),false,'no customer read of billing scope');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_read_authorizations','INSERT'),false,'no service issuance of billing read');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.pilot_fal_dispatch_binding(text,uuid)','EXECUTE'),false,'anonymous cannot inspect dispatch proof');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.prepare_pilot_fal_billing_read(uuid,text,uuid,text,text,text,text,timestamptz,timestamptz,timestamptz)','EXECUTE'),false,'only operator prepares billing read');
+select extensions.is(has_function_privilege('authenticated','luminar_media_internal.load_pilot_fal_billing_read(uuid,text,uuid,text,text)','EXECUTE'),false,'no public owner billing context');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_read_authorizations set scope_sha256=repeat('a',64)$q$,'55000',null,'scope attestation immutable');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_billing_read_authorizations$q$,'55000',null,'read authorization append-only');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_read_authorizations$q$,'0A000',null,'read authorization cannot truncate with dependent custody FK');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_read_authorizations cascade$q$,'55000',null,'read authorization cannot truncate even with cascade');
+select extensions.throws_ok($q$select luminar_media_internal.load_pilot_fal_billing_read('10000000-0000-4000-8000-000000000001',repeat('1',64),'10000000-0000-4000-8000-000000000002',repeat('a',20),repeat('b',64))$q$,'22023',null,'nonexistent authorization cannot resolve a context');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_read_authorizations),0::bigint,'no billing read auto-issued');
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_billing_scope_bindings'::regclass),'billing scope RLS enabled');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_scope_bindings','UPDATE'),false,'service cannot switch billing scope');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_billing_scope_bindings set scope_sha256=repeat('b',64)$q$,'55000',null,'billing scope immutable');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_scope_bindings),0::bigint,'no inferred billing scope');
+-- Original financial evidence is private, immutable, not a cost review.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_billing_captures'::regclass),'capture RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_billing_captures','SELECT'),false,'customer cannot read financial raw bytes');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_billing_captures','INSERT'),false,'service cannot retain raw billing evidence');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_billing_capture(uuid,text,uuid,text,text,text,text,jsonb)','EXECUTE'),false,'record only operator');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_billing_capture(uuid,text,uuid,text,text)','EXECUTE'),false,'no anonymous custody read');
+select extensions.ok(exists(select 1 from pg_trigger where tgrelid='luminar_media_internal.pilot_fal_billing_captures'::regclass and tgname='pilot_fal_capture_guard'),'capture row mutation guard enabled');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_billing_captures$q$,'55000',null,'raw capture deletion prohibited in disposable proposal');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures$q$,'0A000',null,'capture FK blocks truncation');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_billing_captures cascade$q$,'55000',null,'capture cascade truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_billing_captures),0::bigint,'no automatic custody');
+-- Per-capture controlled logical purge is private, opt-in and audited.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_capture_retention_events'::regclass),'retention event RLS enabled');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_capture_retention_events','INSERT'),false,'service cannot approve raw deletion');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_capture_retention_events','SELECT'),false,'customer cannot inspect private retention events');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.apply_pilot_fal_capture_retention(uuid,text,uuid,text,text,text,integer,text,text,text,text,text)','EXECUTE'),false,'retention operator only');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.inspect_pilot_fal_capture_retention(uuid,text,uuid,text,text)','EXECUTE'),false,'inventory operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_capture_retention_events set action='hold'$q$,'55000',null,'retention event update prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_capture_retention_events$q$,'55000',null,'retention event deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_capture_retention_events$q$,'55000',null,'retention event truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_capture_retention_events),0::bigint,'no automatic approval or purge');
+-- Identity candidates are private, append-only and not generated on admission.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_dispatch_identities'::regclass),'identity RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_dispatch_identities','SELECT'),false,'customer cannot read provider identity');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_dispatch_identities','INSERT'),false,'worker cannot manufacture identity');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_dispatch_identity(text,uuid,text,text,text,text)','EXECUTE'),false,'identity record only operator');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_dispatch_identity(uuid,text,uuid,text,text)','EXECUTE'),false,'identity lookup only operator');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_dispatch_identities set manifest='changed'$q$,'55000',null,'identity mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_dispatch_identities$q$,'55000',null,'identity deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_dispatch_identities$q$,'0A000',null,'identity FK blocks truncation');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_dispatch_identities cascade$q$,'55000',null,'identity cascade truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_dispatch_identities),0::bigint,'no automatic identity record');
+-- Independent account approvals are not public and cannot be fabricated by a worker.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_account_approvals'::regclass),'account approval RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_account_approvals','SELECT'),false,'customer cannot read provider approval');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_account_approvals','INSERT'),false,'worker cannot manufacture approval');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.record_pilot_fal_account_approval(text,uuid,text,text,text,text,text,text,text,text)','EXECUTE'),false,'approval record operator only');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.load_pilot_fal_account_approval(uuid,text,uuid,text,text)','EXECUTE'),false,'approval lookup operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_account_approvals set provider_account_sha256=repeat('a',64)$q$,'55000',null,'approval mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_account_approvals$q$,'55000',null,'approval deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_approvals$q$,'0A000',null,'approval FK blocks truncation');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_approvals cascade$q$,'55000',null,'approval cascade truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_account_approvals),0::bigint,'no automatic approval');
+-- Revocation is private, immutable and not automatically inferred.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_account_revocations'::regclass),'account revocation RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_account_revocations','SELECT'),false,'customer cannot read revocations');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_account_revocations','INSERT'),false,'worker cannot manufacture revocation');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.revoke_pilot_fal_account_approval(text,uuid,text,text,text,text,text,text)','EXECUTE'),false,'revocation operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_account_revocations set reason='credential_rotated'$q$,'55000',null,'revocation mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_account_revocations$q$,'55000',null,'revocation deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_account_revocations$q$,'55000',null,'revocation truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_account_revocations),0::bigint,'no automatic revocation');
+-- Permanent cross-job credential retirement.
+select extensions.ok((select relrowsecurity from pg_class where oid='luminar_media_internal.pilot_fal_credential_retirements'::regclass),'credential retirement RLS enabled');
+select extensions.is(has_table_privilege('authenticated','luminar_media_internal.pilot_fal_credential_retirements','SELECT'),false,'customer cannot read retirements');
+select extensions.is(has_table_privilege('service_role','luminar_media_internal.pilot_fal_credential_retirements','INSERT'),false,'service cannot retire credentials');
+select extensions.is(has_function_privilege('service_role','luminar_media_internal.retire_pilot_fal_credential(text,text,text,text)','EXECUTE'),false,'retirement operator only');
+select extensions.is(has_function_privilege('anon','luminar_media_internal.check_pilot_fal_credential_pair(text,text)','EXECUTE'),false,'pair check operator only');
+select extensions.throws_ok($q$update luminar_media_internal.pilot_fal_credential_retirements set reason='rotated'$q$,'55000',null,'retirement mutation prohibited');
+select extensions.throws_ok($q$delete from luminar_media_internal.pilot_fal_credential_retirements$q$,'55000',null,'retirement deletion prohibited');
+select extensions.throws_ok($q$truncate luminar_media_internal.pilot_fal_credential_retirements$q$,'55000',null,'retirement truncation prohibited');
+select extensions.is((select count(*) from luminar_media_internal.pilot_fal_credential_retirements),0::bigint,'no automatic retirement');
+select extensions.is(luminar_media_internal.check_pilot_fal_credential_pair(repeat('a',64),repeat('b',64)),true,'unretired pair passes local check only');
+select extensions.is(luminar_media_internal.check_pilot_fal_credential_pair(null,repeat('b',64)),false,'missing key fails closed');
+select extensions.is(luminar_media_internal.check_pilot_fal_credential_pair(repeat('a',64),repeat('a',64)),false,'same key fails closed');
 select * from extensions.finish();
 rollback;

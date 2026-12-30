@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { reserveShopeeAppRequest } from "@/lib/affiliate/shopee-app-quota";
-import { canonicalShopeeProductUrl, shopeeProductIdentitySchema, shopeeShortLinkSchema } from "@/lib/affiliate/shopee-link-contract";
+import { canonicalShopeeProductUrl, shopeeProductIdentitySchema, shopeeShortLinkSchema, shopeeBatchProductsSchema, SHOPEE_MAX_BATCH_LINKS, type ShopeeBatchLinkItem } from "@/lib/affiliate/shopee-link-contract";
 
 const SHOPEE_AFFILIATE_GRAPHQL_URL =
   "https://open-api.affiliate.shopee.com.br/graphql";
@@ -358,4 +358,73 @@ export async function generateShopeeAffiliateShortLink(
     "}"
   ].join("\n");
   return request(query, shortLinkResponseSchema, credentials);
+}
+
+
+// The official Explorer V2 describes one batch mutation and identifies each
+// response item by originUrl. We intentionally omit longLink/errorMessage:
+// neither unsanitized tracking URLs nor provider diagnostics leave this layer.
+export async function generateShopeeAffiliateBatchShortLinks(
+  identities: unknown,
+  credentials: ShopeeCredentials
+): Promise<{items:ShopeeBatchLinkItem[];total:number;successCount:number}> {
+  const parsed=shopeeBatchProductsSchema.safeParse(identities);
+  if (!parsed.success) throw new ShopeeAffiliateApiError("Lote de produtos inválido.");
+  if (!credentials || typeof credentials.appId!=="string" ||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(credentials.appId) ||
+      typeof credentials.secret!=="string" || !/^[!-~]{8,512}$/.test(credentials.secret)) {
+    throw new ShopeeAffiliateApiError("Credencial individual indisponível.",undefined,"configuration");
+  }
+  const urls=parsed.data.map(canonicalShopeeProductUrl);
+  const query=[
+    "mutation {",
+    "  generateBatchShortLink(input: { links: [",
+    ...urls.map(url=>"    { originUrl: "+JSON.stringify(url)+", subIds: [] },"),
+    "  ] }) {",
+    "    total successCount links { originUrl shortLink success }",
+    "  }",
+    "}"
+  ].join("\n");
+
+  const responseSchema=z.object({
+    generateBatchShortLink:z.object({
+      total:z.number().int().min(1).max(SHOPEE_MAX_BATCH_LINKS),
+      successCount:z.number().int().min(0).max(SHOPEE_MAX_BATCH_LINKS),
+      links:z.array(z.object({
+        originUrl:z.string().max(2048),shortLink:z.string().max(2048),success:z.boolean()
+      })).min(1).max(SHOPEE_MAX_BATCH_LINKS)
+    }).superRefine((batch,ctx)=>{
+      const expected=new Set(urls);
+      const seen=new Set<string>(), successful=new Set<string>();
+      let count=0;
+      const invalid=()=>ctx.addIssue({code:"custom",message:"Unexpected batch result"});
+      if (batch.total!==urls.length || batch.links.length!==urls.length) invalid();
+      for (const item of batch.links) {
+        if (!expected.has(item.originUrl) || seen.has(item.originUrl)) invalid();
+        seen.add(item.originUrl);
+        if (item.success) {
+          count++;
+          if (item.shortLink.trim()!==item.shortLink ||
+              !shopeeShortLinkSchema.safeParse(item.shortLink).success) invalid();
+          else {
+            const normalized=new URL(item.shortLink).pathname.replace(/\/$/,"");
+            if (successful.has(normalized)) invalid();
+            successful.add(normalized);
+          }
+        } else if (item.shortLink!=="") invalid();
+      }
+      if (seen.size!==expected.size || count!==batch.successCount) invalid();
+    })
+  });
+  // No retry, per-item fallback, or shared discovery key. A timeout/invalid
+  // response is uncertain and must not silently repeat a mutation.
+  const {generateBatchShortLink:batch}=await request(query,responseSchema,credentials);
+  const byOrigin=new Map(batch.links.map(item=>[item.originUrl,item]));
+  const items=parsed.data.map((product,index):ShopeeBatchLinkItem=>{
+    const item=byOrigin.get(urls[index])!;
+    return item.success
+      ? {...product,status:"success",url:item.shortLink}
+      : {...product,status:"error",message:"Não foi possível gerar o link deste produto."};
+  });
+  return {items,total:batch.total,successCount:batch.successCount};
 }

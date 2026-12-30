@@ -1,5 +1,9 @@
 # Testes de banco de dados
 
+### 2026-12-28 — Estúdio: recuperação observada pelo usuário e entrega dos três motores (PR #34)
+
+O harness descartável mantém o browser autenticado aberto durante o caso de perda de resposta após commit de liberação. O titular observa três estados duráveis via Atualizar; uma outra conta no mesmo workspace permanece sem jobs alheios. O teste distingue a mudança financeira executada pelo worker das leituras sem mutação e mantém o teste de revogação, download, cota e slots. O pipeline de vídeo usa JWT real para consultar o job com prova pendente (reserva, sem arquivo), dois concluídos (capturados, arquivo MP4 byte-idêntico com headers de attachment/no-store) e vídeo inválido (reserva retida, sem arquivo). A conta independente do pipeline FLUX usa JWT próprio para consultar e baixar JPEG recuperado; tentativa de outro titular negada. Fixtures de transporte e moderação continuam explícitas, sem fornecedor externo. CI local/disposable somente; não representa latência ou capacidade de fornecedor real, nem homologação de geração paga.
+
 ### 2026-12-22 — Estúdio: duas entregas em voo por conta (PR #23)
 
 - Base validada `0534c7edd1fb5209fa007c1f004f8dc4822d3e59`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118581) 693 unitários, 10 decoder, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118242) 724 pgTAP, HTTP 200/429/404 e 500 contas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118201); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965378200).

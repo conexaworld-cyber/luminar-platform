@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
-export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, other, workspace, asset, image, fixture }) {
+export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, other, workspace, asset, image, fixture, beginRecovery, finishRecovery }) {
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.env.LUMINAR_DISPOSABLE_DB,"yes");
   assert.equal(JSON.parse(readFileSync("supabase/config.jsonc","utf8")).project_id,"luminar-platform-ci");
@@ -34,7 +34,9 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
   const ledger=()=>fixture(`select a.balance_credits||':'||a.reserved_credits||':'||
     (select count(*) from public.workspace_hub_credit_ledger l where l.workspace_id=a.workspace_id)
     from public.workspace_hub_credit_accounts a where workspace_id='${workspace}' and hub_key='affiliate'`);
-  const before=ledger();
+  let expectedLedger=ledger();
+  assert.equal(typeof beginRecovery,"function");
+  assert.equal(typeof finishRecovery,"function");
   // The second user is a genuine active member with legal acceptances in the
   // owner's workspace; this still must not authorize a different owner's asset.
   fixture(`begin;
@@ -63,10 +65,10 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
       const page=await ctx.newPage();
       page.setDefaultTimeout(15000);
       await page.goto(site+"/login");
-      await page.locator("#email").fill(account.credentials.email);
-      await page.locator("#password").fill(account.credentials.password);
+      await page.getByLabel("E-mail",{exact:true}).fill(account.credentials.email);
+      await page.getByLabel("Senha",{exact:true}).fill(account.credentials.password);
       await page.locator('form button[type="submit"]:visible').last().click();
-      await page.waitForURL(url=>["/onboarding","/affiliate","/seller"].includes(url.pathname));
+      await page.waitForURL(url=>["/onboarding","/affiliate","/affiliate/official","/seller"].includes(url.pathname));
       await ctx.addCookies([{name:"luminar_affiliate_workspace",value:workspace,url:site}]);
       return page;
     };
@@ -116,6 +118,20 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     await denied(a,"/api/affiliate/studio/library/"+randomUUID());
     await denied(a,"/api/affiliate/studio/library/not-a-uuid");
 
+    step="owner direct download from official creation history";
+    await page.goto(site+"/affiliate/official?tab=estudio");
+    const history=page.locator(".studio-history");
+    const historyDownload=history.getByRole("link",{name:"Baixar Fone Bluetooth"});
+    await historyDownload.waitFor();
+    await history.getByText("Créditos cobrados",{exact:true}).waitFor();
+    assert.equal(await history.getByRole("link",{name:/Baixar /}).count(),1);
+    assert.equal(await historyDownload.getAttribute("href"),downloadPath);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const historyPending=page.waitForEvent("download");
+    await historyDownload.click();
+    const historyFile=await historyPending;
+    assert.deepEqual(readFileSync(await historyFile.path()),image);
+
     step="same workspace different account";
     const b=await context();
     const bp=await login(b,other);
@@ -123,6 +139,52 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     await bp.getByRole("heading",{name:"Nenhum arquivo disponível nesta página"}).waitFor();
     assert.equal(await bp.getByRole("link",{name:/Baixar /}).count(),0);
     await denied(b);
+    await bp.goto(site+"/affiliate/official?tab=estudio");
+    await bp.locator(".studio-history").getByText("Nenhuma criação de mídia encontrada.").waitFor();
+    assert.equal(await bp.locator(".studio-history").getByRole("link",{name:/Baixar /}).count(),0);
+    await denied(b);
+
+    step="live Studio recovery and private account refresh";
+    const foreignHistory=bp.locator(".studio-history");
+    const refresh=async(view)=>{
+      await view.getByRole("button",{name:"Atualizar",exact:true}).click();
+      await view.locator("button:enabled").filter({hasText:"Atualizar"}).waitFor();
+    };
+    const rowFor=(label)=>history.locator(".hist > div").filter({hasText:label});
+    const reserved=rowFor("Aguardando processamento");
+    await reserved.getByText("Créditos reservados",{exact:true}).waitFor();
+    assert.equal(await reserved.getByRole("link").count(),0);
+    assert.equal(await rowFor("Cancelada").count(),1);
+    assert.equal(ledger(),expectedLedger);
+    await beginRecovery();
+    assert.equal(ledger(),expectedLedger,"pre-dispatch denial must not settle the reservation");
+    await refresh(history);
+    const pendingRelease=rowFor("Finalizando liberação");
+    await pendingRelease.getByText("Créditos reservados",{exact:true}).waitFor();
+    assert.equal(await pendingRelease.getByRole("link").count(),0);
+    assert.equal(await reserved.count(),0);
+    await refresh(foreignHistory);
+    await foreignHistory.getByText("Nenhuma criação de mídia encontrada.").waitFor();
+    assert.equal(await foreignHistory.locator(".hist > div").count(),0);
+    assert.equal(ledger(),expectedLedger,"history reads must not settle the reservation");
+    await finishRecovery();
+    // The worker lost the commit ACK but replayed the exact receipt. Only
+    // the original reservation is released, never a second debit or job.
+    const [balance,held,entries]=expectedLedger.split(":").map(BigInt);
+    assert.equal(ledger(),[balance,held-30n,entries+1n].join(":"));
+    expectedLedger=ledger();
+    await Promise.all([refresh(history),refresh(foreignHistory)]);
+    await rowFor("Cancelada").getByText("Créditos liberados",{exact:true}).first().waitFor();
+    await history.getByRole("button",{name:"Atualizar",exact:true}).waitFor();
+    assert.equal(await rowFor("Cancelada").count(),2);
+    assert.equal(await rowFor("Cancelada").getByText("Créditos liberados",{exact:true}).count(),2);
+    assert.equal(await pendingRelease.count(),0);
+    assert.equal(await history.getByRole("link",{name:/Baixar /}).count(),1);
+    await foreignHistory.getByText("Nenhuma criação de mídia encontrada.").waitFor();
+    assert.equal(await foreignHistory.locator(".hist > div").count(),0);
+    assert.equal(ledger(),expectedLedger,"refresh after recovery must not mutate credits");
+    console.log("Studio recovery Chromium: reserved -> release pending -> cancelled; one release, owner-only history, no duplicate debit or provider call.");
+    await bp.goto(site+pagePath);
     // The two contexts are independent. A denied request does not affect A.
     assert.equal((await a.request.get(site+downloadPath)).status(),200);
     step="concurrent owner downloads and quota isolation";
@@ -180,7 +242,7 @@ export async function exerciseMediaLibraryBrowser({ api, apikey, secret, owner, 
     assert.equal(browserSessions,"1");
     fixture(`delete from auth.sessions where user_id='${owner.id}' and id not in (${owner.preservedSessions.map(id=>"'"+id+"'").join(",")})`);
     await denied(a);
-    assert.equal(ledger(),before,"library reads must not change wallet or ledger");
+    assert.equal(ledger(),expectedLedger,"library reads must not change wallet or ledger");
     console.log("Media library Chromium passed: owner login, byte-identical attachment, filters/reload, anonymous, same-workspace account, spoof, revoked membership and revoked session; zero credit mutation.");
   } catch {
     // Do not log credentials, tokens, cookies, HTML or private file paths.

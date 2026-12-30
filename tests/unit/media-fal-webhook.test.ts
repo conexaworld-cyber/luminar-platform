@@ -81,3 +81,12 @@ describe("fal signed receipt evidence (offline)",()=>{
     await expect(source()).rejects.toThrow();
   });
 });
+
+import {hashFalWebhookAccount} from "@/lib/affiliate/media-fal-webhook";
+it("verifies hashed approved account without storing raw account ID",async()=>{
+  const body=sample(),check=createFalWebhookVerifier({providerUserIdSha256:hashFalWebhookAccount(actor)!,loadKeys:async()=>[pair.publicKey],now:()=>NOW});
+  expect(await check(headers(body),body)).toEqual(await verifier()(headers(body),body));
+  expect(await check(headers(body,{user:"other"}),body)).toEqual({kind:"unverified"});
+  expect(hashFalWebhookAccount("bad:account")).toBeNull();
+  expect(()=>createFalWebhookVerifier({providerUserIdSha256:"wrong",loadKeys:async()=>[]})).toThrow();
+});

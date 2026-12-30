@@ -107,7 +107,12 @@ $$;
 revoke all on function luminar_shopee_internal.enroll_verified(uuid,uuid,uuid,text,text,text,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function luminar_shopee_internal.enroll_verified(uuid,uuid,uuid,text,text,text,timestamptz) to service_role;
 
-create function public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz)
+-- PostgREST resolves JSON object keys against named function arguments. Keep
+-- this thin invoker's names identical to the server action payload.
+create function public.enroll_verified_shopee_affiliate(
+  p_workspace_id uuid, p_actor_id uuid, p_session_id uuid, p_affiliate_id text,
+  p_app_id text, p_secret text, p_provider_verified_at timestamptz
+)
 returns uuid language sql security invoker set search_path=''
 as $$ select luminar_shopee_internal.enroll_verified($1,$2,$3,$4,$5,$6,$7); $$;
 revoke all on function public.enroll_verified_shopee_affiliate(uuid,uuid,uuid,text,text,text,timestamptz) from public,anon,authenticated,service_role;

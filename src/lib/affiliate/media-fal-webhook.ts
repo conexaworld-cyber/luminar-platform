@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 
+import { strictJson } from "./media-fal-billing-evidence";
+
 const JWKS_URL = "https://rest.fal.ai/.well-known/jwks.json";
 const MAX_JWKS = 32 * 1024;
 const MAX_BODY = 256 * 1024;
@@ -78,10 +80,15 @@ export function createFalWebhookKeySource(fetcher: typeof fetch, now = Date.now)
 // moderation, success or absence of output. No URL, payload, credit mutation,
 // binding or retry. A separate trusted review must correlate an unbound ID
 // with its exact durable dispatch; replay protection must be durable at ingress.
+export function hashFalWebhookAccount(raw:unknown):string|null {
+  return typeof raw==="string"&&id.test(raw)?hash(JSON.stringify(["fal-webhook-account-v1",raw])):null;
+}
 export function createFalWebhookVerifier(config: Readonly<{
-  providerUserId: string; loadKeys: KeySource; now?: () => number;
-}>) {
-  if (!id.test(config.providerUserId)) throw new Error("Invalid fal account identity");
+  loadKeys: KeySource; now?: () => number;
+}> & (Readonly<{providerUserId:string;providerUserIdSha256?:never}>|Readonly<{providerUserId?:never;providerUserIdSha256:string}>)) {
+  const expected=config.providerUserId!==undefined?hashFalWebhookAccount(config.providerUserId):config.providerUserIdSha256;
+  if (!expected||!/^[a-f0-9]{64}$/.test(expected)||
+      (config.providerUserId!==undefined&&config.providerUserIdSha256!==undefined)) throw new Error("Invalid fal account identity");
   const now = config.now ?? Date.now;
   return async (headers: Headers, raw: Uint8Array): Promise<Result> => {
     if (!(raw instanceof Uint8Array) || !raw.byteLength || raw.byteLength > MAX_BODY) return unverified();
@@ -89,7 +96,7 @@ export function createFalWebhookVerifier(config: Readonly<{
     const user = headers.get("x-fal-webhook-user-id") ?? "";
     const timestamp = headers.get("x-fal-webhook-timestamp") ?? "";
     const signature = headers.get("x-fal-webhook-signature") ?? "";
-    if (!id.test(requestId) || user !== config.providerUserId ||
+    if (!id.test(requestId) || hashFalWebhookAccount(user) !== expected ||
         !/^[0-9]{10}$/.test(timestamp) || !/^[a-fA-F0-9]{128}$/.test(signature) ||
         Math.abs(Math.floor(now()/1000)-Number(timestamp)) > 300) return unverified();
     // Copy before awaiting keys, so mutable buffers cannot change the proof.
@@ -101,7 +108,7 @@ export function createFalWebhookVerifier(config: Readonly<{
       if (!keys.length || keys.length > 16 ||
           !keys.some(key=>key.type==="public" && key.asymmetricKeyType==="ed25519" &&
             verify(null,Buffer.from(message,"utf8"),key,Buffer.from(signature,"hex")))) return unverified();
-      const event = asRecord(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body)));
+      const event = asRecord(strictJson(new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(body)));
       if (!event || event.request_id !== requestId || (event.status !== "OK" && event.status !== "ERROR")) return unverified();
       // gateway_request_id may differ after a provider retry; the queue's
       // original request_id is the only ID that can be reviewed.

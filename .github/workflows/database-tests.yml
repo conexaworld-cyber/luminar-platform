@@ -73,21 +73,21 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/shopee_affiliate_enrollment.sql supabase/proposals/shopee_affiliate_enrollment.test.sql; } > supabase/tests/shopee_affiliate_enrollment_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/shopee_affiliate_enrollment.sql supabase/proposals/shopee_link_history.sql supabase/proposals/shopee_link_management.sql supabase/proposals/shopee_affiliate_enrollment.test.sql; } > supabase/tests/shopee_affiliate_enrollment_proposal.generated.test.sql
 
       - name: Assemble rollback-only media jobs proposal test
         shell: bash
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/media_generation_jobs.sql supabase/proposals/media_generation_queue.sql supabase/proposals/media_generation_registry.sql supabase/proposals/media_generation_storage.sql supabase/proposals/media_generation_settlement.sql supabase/proposals/media_generation_library.sql supabase/proposals/media_generation_recovery.sql supabase/proposals/media_recovery_admission.sql supabase/proposals/media_generation_jobs.test.sql; } > supabase/tests/media_generation_jobs_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/media_generation_jobs.sql supabase/proposals/media_generation_queue.sql supabase/proposals/media_generation_registry.sql supabase/proposals/media_pilot_budget.sql supabase/proposals/media_generation_storage.sql supabase/proposals/media_generation_settlement.sql supabase/proposals/media_generation_library.sql supabase/proposals/media_generation_recovery.sql supabase/proposals/media_recovery_admission.sql supabase/proposals/media_generation_jobs.test.sql; } > supabase/tests/media_generation_jobs_proposal.generated.test.sql
 
       - name: Assemble rollback-only Garimpo cache proposal test
         shell: bash
         run: |
           set -euo pipefail
           test "$(node -p 'JSON.parse(require("fs").readFileSync("supabase/config.jsonc","utf8")).project_id')" = "luminar-platform-ci"
-          { printf 'begin;\n'; cat supabase/proposals/garimpo_catalog_cache.sql supabase/proposals/garimpo_catalog_cache.test.sql; } > supabase/tests/garimpo_catalog_cache_proposal.generated.test.sql
+          { printf 'begin;\n'; cat supabase/proposals/garimpo_catalog_cache.sql supabase/proposals/garimpo_catalog_cache_cleanup.sql supabase/proposals/garimpo_catalog_cache.test.sql; } > supabase/tests/garimpo_catalog_cache_proposal.generated.test.sql
 
       - name: Assemble Shopee AppID quota test against committed migration
         shell: bash
@@ -103,6 +103,11 @@ jobs:
         env:
           LUMINAR_DISPOSABLE_DB: "yes"
         run: node supabase/ci/shopee-app-quota.mjs
+
+      - name: Exercise personal Shopee enrollment and links through disposable Auth, Vault and REST
+        env:
+          LUMINAR_DISPOSABLE_DB: "yes"
+        run: node supabase/ci/shopee-enrollment-session.mjs
 
       - name: Exercise Seller CRUD and Affiliate favorites through local Auth, REST and Chromium
         env:

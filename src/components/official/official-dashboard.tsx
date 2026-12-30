@@ -4,7 +4,10 @@ import Link from "next/link";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { OfficialWalletCard, WalletAvatar, WalletIcon, walletBalanceLabel, walletDisplayBalance } from "./official-wallet-card";
+import { OfficialStudio } from "./official-studio";
 import { OfficialProducts } from "./official-products";
+import { OfficialManualLinkDialog } from "./official-manual-link-dialog";
+import { readStudioCreationHistory } from "@/app/actions/studio-creation-history";
 import { signOutAccount } from "@/app/actions/auth-session";
 import { useWorkspaceShellAccount } from "@/components/workspace-session-provider";
 import { painelSymbolsMarkup } from "./painelSymbols-markup";
@@ -20,14 +23,14 @@ const groups = [
 export type Tab = typeof groups[number]["items"][number][0];
 const icon = (name: string) => <svg className="i" aria-hidden="true"><use href={"#i-" + name} /></svg>;
 
-export function OfficialDashboard({ released, initialTab }: { released: boolean; initialTab: Tab }) {
+export function OfficialDashboard({ released, initialTab, linksEnabled }: { released: boolean; initialTab: Tab; linksEnabled: boolean }) {
   const account = useWorkspaceShellAccount();
   const topbarRef = useRef<HTMLElement>(null);
   const walletRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletNote, setWalletNote] = useState("");
-  const [headerNote, setHeaderNote] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
   useEffect(() => {
     if (!walletOpen) return;
     function outside(event: PointerEvent) {
@@ -52,9 +55,11 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
     if (topbarRef.current) return attachOfficialTopbarMotion(topbarRef.current);
   }, []);
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [studioProduct, setStudioProduct] = useState("");
+  const [studioRevision, setStudioRevision] = useState(0);
   const items = groups.flatMap(group => [...group.items]);
   const title = items.find(item => item[0] === tab)?.[1] ?? "Início";
-  const navigate = (id: Tab) => { setTab(id); setHeaderNote(""); window.scrollTo({ top: 0, behavior: "auto" }); };
+  const navigate = (id: Tab) => { setTab(id); window.scrollTo({ top: 0, behavior: "auto" }); };
   const navLink = (item: typeof items[number], mobile = false) => <a key={item[0]} href={"#" + item[0]} aria-current={tab === item[0] ? "page" : undefined} onClick={event => { event.preventDefault(); navigate(item[0]); }}>{icon(item[2])}<span>{mobile ? item[1].replace("Minha carteira", "Carteira").replace("Meus canais", "Canais") : item[1]}</span></a>;
   return <div className="official-painel">
     <style>{officialTopbarCss}</style>
@@ -74,10 +79,10 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
             siteLink={<Link href="/"><WalletIcon name="external" />Ver site</Link>}
             signOut={account && <form action={signOutAccount}><button type="submit"><WalletIcon name="exit" />Sair</button></form>} />
         </div>
-        <button className="btn btn-or btn-sm topbar-action" id="open-link" type="button" aria-label="Gerar link" onClick={() => setHeaderNote("A geração de links individuais ainda não está liberada. Nenhum link foi criado.")}>{icon("link")}<span>Gerar link</span></button>
+        <button className="btn btn-or btn-sm topbar-action" id="open-link" type="button" aria-label="Gerar link" aria-haspopup="dialog" aria-controls="manual-link-dialog" aria-expanded={manualOpen} onClick={() => setManualOpen(true)}>{icon("link")}<span>Gerar link</span></button>
       </div></header>
       {mode(true)}
-      {headerNote && <p className="sub" role="status">{headerNote}</p>}
+      <OfficialManualLinkDialog open={manualOpen} enabled={linksEnabled && released && !!account} onClose={()=>setManualOpen(false)} />
       <main className="page">
         {tab === "inicio" ? <>
           <section className="hero"><div><h1>Boas-vindas à <em>Luminar</em></h1><p>Gestão e criação de conteúdo para quem vende e divulga.</p><div className="acts"><button className="btn btn-or" type="button" disabled>Criar canal {icon("arrow")}</button><button className="btn btn-ln" type="button" onClick={() => navigate("produtos")}>Ver produtos</button></div></div>
@@ -87,8 +92,8 @@ export function OfficialDashboard({ released, initialTab }: { released: boolean;
           <section className="grid g2"><div className="card card-pad"><div className="card-h"><h2 className="h2">Primeiros passos</h2></div><div className="steps"><button className="step" type="button" onClick={() => navigate("produtos")}><span className="dot">{icon("check")}</span><span><b>Escolha um produto</b><span>Pesquise ofertas da Shopee.</span></span></button></div></div><div className="card card-pad"><div className="card-h"><h2 className="h2">Marketplaces que mais pagam</h2></div><p className="sub">Ainda não há dados de comissões por marketplace para esta conta.</p></div></section>
           <section className="card card-pad"><div className="card-h"><div><h2 className="h2">Produtos quentes</h2><p className="sub">Pesquise ofertas oficiais, sem recomendações fictícias.</p></div><button type="button" className="btn btn-ln" onClick={() => navigate("produtos")}>Ver produtos</button></div></section>
           <section className="invite"><div><h2>Indique e ganhe</h2><p>Programa de indicação ainda indisponível.</p></div><button className="btn" disabled>Saiba como {icon("arrow")}</button></section>
-        </> : tab === "produtos" ? null : tab === "estudio" ? <><div className="page-head"><h1>Estúdio</h1></div><div className="card card-pad"><p className="sub">O Estúdio existente continua disponível com os gates originais. A integração ao novo visual está pendente.</p><a className="btn btn-ln" href="/affiliate/studio">Abrir Estúdio</a></div></> : <><div className="page-head"><h1>{title}</h1></div><section className="card card-pad"><p className="sub">Este recurso ainda não possui uma fonte de dados validada. Nenhum valor será exibido como real.</p></section></>}
-        <OfficialProducts released={released && !!account} active={tab === "produtos"} />
+        </> : tab === "produtos" ? null : tab === "estudio" ? <OfficialStudio key={studioRevision + ":" + Boolean(released && account)} released={released && !!account} initialProductName={released && account ? studioProduct : ""} loadHistory={account ? readStudioCreationHistory : undefined} /> : <><div className="page-head"><h1>{title}</h1></div><section className="card card-pad"><p className="sub">Este recurso ainda não possui uma fonte de dados validada. Nenhum valor será exibido como real.</p></section></>}
+        <OfficialProducts released={released && !!account} linksEnabled={linksEnabled && !!account} active={tab === "produtos"} onStudio={name => { setStudioProduct(name); setStudioRevision(value => value + 1); navigate("estudio"); }} />
       </main>
     </div>
     <nav className="bottom" aria-label="Menu principal">{items.map(item => navLink(item, true))}</nav>

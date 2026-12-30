@@ -12,7 +12,7 @@ import { createAccountVideoPilot, createVideoSubmissionRpc } from "@/lib/affilia
 import { createExternalVideoRecoveryWorker } from "@/lib/affiliate/media-external-video-recovery";
 import { createMediaInspector, inspectMediaBytes, MEDIA_POLICY_VERSION } from "@/lib/affiliate/media-inspection";
 import { createMediaRecoveryRpc } from "@/lib/affiliate/media-recovery-rpc";
-import { createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
+import { createPrivateMediaLibrary, createPrivateMediaStore, MEDIA_BUCKET } from "@/lib/affiliate/media-private-storage";
 
 const sha=(bytes:Uint8Array)=>createHash("sha256").update(bytes).digest("hex");
 const claimSchema=z.object({jobKey:z.string().regex(/^[a-f0-9]{64}$/),claimToken:z.string().uuid(),actionKey:z.string()}).passthrough();
@@ -36,6 +36,12 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
     const anon=get("PUBLISHABLE_KEY")||get("ANON_KEY")!;
     expect(Boolean(service&&anon)).toBe(true);
     const userId=z.string().uuid().parse(process.env.LUMINAR_VIDEO_PIPELINE_USER);
+    const workspace=z.string().uuid().parse(process.env.LUMINAR_VIDEO_PIPELINE_WORKSPACE);
+    const ownerToken=z.string().min(1).parse(process.env.LUMINAR_VIDEO_PIPELINE_OWNER_TOKEN);
+    const otherToken=z.string().min(1).parse(process.env.LUMINAR_VIDEO_PIPELINE_OTHER_TOKEN);
+    expect(ownerToken===otherToken).toBe(false);
+    const library=createPrivateMediaLibrary({projectUrl:base,publishableKey:anon,serviceCredential:service,accessToken:ownerToken});
+    const foreignLibrary=createPrivateMediaLibrary({projectUrl:base,publishableKey:anon,serviceCredential:service,accessToken:otherToken});
     const claims=configSchema.parse(JSON.parse(process.env.LUMINAR_VIDEO_PIPELINE_CLAIMS??"null"));
     expect(new Set(claims.map(c=>c.jobKey)).size).toBe(3);
     expect(claims.map(c=>c.actionKey)).toEqual(["affiliate.shopee.video.grok_lite.generate","affiliate.shopee.video.minimax.generate","affiliate.shopee.video.grok_lite.generate"]);
@@ -176,12 +182,16 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
           const outcome=await lost(c.jobKey);
           expect(outcome,"fixture stages: "+stages.join(",")+"; mock GETs="+fetcher.mock.calls.length).toEqual({kind:"deferred",reason:"record_unconfirmed"});
           expect(await rpc.load(c.jobKey)).toMatchObject({kind:"settle",job:{status:"capture_pending",revision:3}});
+          expect((await library.listHistory(workspace)).find(row=>row.jobKey===c.jobKey)).toMatchObject(
+            {status:"capture_pending",creditState:"reserved",assetId:null});
         }
         const worker=createExternalVideoRecoveryWorker(config);
         if(index===2){
           expect(await worker(c.jobKey)).toEqual({kind:"deferred",reason:"result_unknown"});
           expect(await rpc.load(c.jobKey)).toMatchObject({kind:"verify",context:{status:"dispatching",revision:2}});
           expect(await rpcCall("get_shopee_media_asset_context",{p_key:c.jobKey,p_claim:c.claimToken})).toBeNull();
+          expect((await library.listHistory(workspace)).find(row=>row.jobKey===c.jobKey)).toMatchObject(
+            {status:"dispatching",creditState:"reserved",assetId:null});
         }else{
           expect(await worker(c.jobKey),"fixture stages: "+stages.join(",")).toEqual({kind:"confirmed",status:"succeeded"});
           expect(await worker(c.jobKey)).toEqual({kind:"confirmed",status:"succeeded"});
@@ -196,6 +206,17 @@ describe.skipIf(!enabled)("offline full video pipeline on disposable Supabase",(
           const anonResponse=await fetch(base+"/storage/v1/object/authenticated/"+path,{redirect:"error",headers:{apikey:anon},signal:AbortSignal.timeout(10000)});
           expect(anonResponse.ok).toBe(false);
           await anonResponse.body?.cancel();
+          // The same authenticated adapter used by Studio downloads must
+          // deliver the exact recovered MP4, not just its registry metadata.
+          const item=(await library.listHistory(workspace)).find(row=>row.jobKey===c.jobKey);
+          expect(item).toMatchObject({format:"video",status:"succeeded",creditState:"captured"});
+          const assetId=z.string().uuid().parse(item?.assetId);
+          const attachment=await library.download(workspace,assetId);
+          expect(attachment.headers.get("content-type")).toBe("video/mp4");
+          expect(attachment.headers.get("cache-control")).toBe("private, no-store");
+          expect(attachment.headers.get("content-disposition")).toBe('attachment; filename="luminar-'+assetId+'.mp4"');
+          expect(new Uint8Array(await attachment.arrayBuffer())).toEqual(valid);
+          await expect(foreignLibrary.download(workspace,assetId)).rejects.toThrow("Private media unavailable");
         }
         expect(fetcher).toHaveBeenCalledTimes(p===grok?2:3);
         console.log("Offline video pipeline: "+p+", "+(index===2?"short rejected":"8s fixture verified")+", bytes="+bytes.length+", local_ms="+Math.round(performance.now()-started));

@@ -1,6 +1,7 @@
 import type { ShopeeGarimpoSearchResult } from "@/app/actions/shopee-garimpo";
 import { catalogIdentity } from "@/lib/affiliate/shopee-catalog-merge";
 import type { NormalizedAffiliateOffer } from "@/lib/affiliate/offer-contract";
+import { garimpoLinkRequestSchema,type GarimpoLinkRequest } from "@/lib/affiliate/shopee-garimpo-link-request";
 
 export type CatalogPage = Extract<ShopeeGarimpoSearchResult, { status: "success" }>;
 export type CatalogProduct = CatalogPage["products"][number];
@@ -74,4 +75,15 @@ export function trustedShopeeImage(value: string | null): string | null {
     const domain = ["susercontent.com", "shopee.com.br", "shopee.io"].some(host => url.hostname === host || url.hostname.endsWith("." + host));
     return url.protocol === "https:" && domain && !url.username && !url.password && !url.port ? url.href : null;
   } catch { return null; }
+}
+
+/** The client selection is local to this displayed page. Only numeric official
+ * product identities are sent, never URLs, attribution, title or price. */
+export function garimpoSelectionRequest(rows:CatalogProduct[],ids:ReadonlySet<string>,mode:GarimpoLinkRequest["mode"]):GarimpoLinkRequest|null {
+  const products=rows.filter(row=>row.normalizedOffer.marketplaceId==="shopee" &&
+    row.normalizedOffer.source.channel==="official_api" && ids.has(catalogIdentity(row)??""))
+    .map(row=>({shopId:row.normalizedOffer.shop.externalId,itemId:row.normalizedOffer.product.externalId}));
+  if (products.length!==ids.size) return null;
+  const parsed=garimpoLinkRequestSchema.safeParse({mode,products});
+  return parsed.success ? parsed.data:null;
 }

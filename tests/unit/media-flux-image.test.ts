@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe,expect,it,vi } from "vitest";
-import { createSyntheticFluxImageSubmit,createSimulatedFluxImagePilot,createFluxImagePoll,describeFluxImageRequest,FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
+import { createPreparedFluxImagePilot,createSyntheticFluxImageSubmit,createSimulatedFluxImagePilot,createFluxImagePoll,describeFluxImageRequest,FLUX_IMAGE_PROVIDER } from "@/lib/affiliate/media-flux-image";
 import { verifyMediaOutcome, type MediaVerificationContext } from "@/lib/affiliate/media-outcome-verifier";
 
 const claim={jobKey:"a".repeat(64),revision:2,claimToken:"4228f369-9a78-4238-81b9-b47f6087a35f",
@@ -139,5 +139,96 @@ describe("FLUX disposable admission",()=>{
       p_request_sha:describeFluxImageRequest(claim).requestSha256});
     expect(await pilot(claim)).toEqual({kind:"deferred",reason:"not_admitted"});
     expect(fixture).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Prepared FLUX homologation transport (no live ports)",()=>{
+  const scope={jobKey:claim.jobKey,claimToken:claim.claimToken,userId:c.userId};
+  const projectRef="a".repeat(20),billingScopeSha256="c".repeat(64),falKey="fixture-id:fixture-secret";
+  const config={mode:"approved-pilot" as const,scope,projectRef,billingScopeSha256,falKey};
+  const reply=(body=JSON.stringify({request_id:c.requestId}),url="https://queue.fal.run/fal-ai/flux/schnell",type="application/json")=>{
+    const r=new Response(body,{headers:{"content-type":type}});
+    Object.defineProperty(r,"url",{value:url});return r;
+  };
+  function prepared(){
+    const authorize=vi.fn(async(_intent:unknown,_signal:AbortSignal)=>{void _intent;void _signal;return true;});
+    const recordReceipt=vi.fn(async(_receipt:unknown,_signal:AbortSignal)=>{void _receipt;void _signal;return true;});
+    const transport=vi.fn(async(_request:Request)=>{void _request;return reply();});
+    const pilot=createPreparedFluxImagePilot({...config,authorize,recordReceipt,transport});
+    return {pilot,authorize,recordReceipt,transport};
+  }
+  it("binds credential ID digest, project, billing scope, user, job and body before exact POST, then records raw response digest",async()=>{
+    const f=prepared();
+    expect(await f.pilot(claim)).toEqual({kind:"bound",provider:FLUX_IMAGE_PROVIDER,requestId:c.requestId});
+    const intended={...scope,...describeFluxImageRequest(claim),projectRef,billingScopeSha256,generationKeyIdSha256:createHash("sha256").update("fixture-id").digest("hex")};
+    expect(f.authorize).toHaveBeenCalledWith(intended,expect.any(AbortSignal));
+    const req=f.transport.mock.calls[0][0];
+    expect(req.url).toBe("https://queue.fal.run/fal-ai/flux/schnell");
+    expect(req.method).toBe("POST");expect(req.redirect).toBe("error");expect(req.credentials).toBe("omit");
+    expect(req.headers.get("Authorization")).toBe("Key "+falKey);
+    expect(req.headers.get("X-Fal-No-Retry")).toBe("1");
+    expect(createHash("sha256").update(await req.text()).digest("hex")).toBe(intended.requestSha256);
+    expect(f.recordReceipt).toHaveBeenCalledWith({...intended,requestId:c.requestId,responseSha256:createHash("sha256").update(JSON.stringify({request_id:c.requestId})).digest("hex")},expect.any(AbortSignal));
+    expect(f.authorize.mock.invocationCallOrder[0]).toBeLessThan(f.transport.mock.invocationCallOrder[0]);
+    expect(f.transport.mock.invocationCallOrder[0]).toBeLessThan(f.recordReceipt.mock.invocationCallOrder[0]);
+    expect(JSON.stringify(f.authorize.mock.calls[0][0])).not.toContain(falKey);
+  });
+  it("blocks disabled, expired, foreign and malformed credentials or denial before transport",async()=>{
+    const f=prepared();
+    expect(await createPreparedFluxImagePilot({mode:"disabled"})(claim)).toEqual({kind:"disabled"});
+    for(const raw of [{...claim,claimToken:c.requestId},{...claim,claimExpiresAt:"2000-01-01T00:00:00Z"}])
+      expect(await f.pilot(raw)).toEqual({kind:"deferred",reason:"invalid_claim"});
+    for(const key of ["","no-colon","id:secret:extra","id:secret\n"]){
+      const pilot=createPreparedFluxImagePilot({...config,falKey:key,authorize:f.authorize,recordReceipt:f.recordReceipt,transport:f.transport});
+      expect(await pilot(claim)).toEqual({kind:"deferred",reason:"credential_unavailable"});
+    }
+    expect(f.authorize).not.toHaveBeenCalled();
+    f.authorize.mockResolvedValueOnce(false);expect(await f.pilot(claim)).toEqual({kind:"deferred",reason:"not_admitted"});
+    f.authorize.mockRejectedValueOnce(Error("lost grant ACK"));expect(await f.pilot(claim)).toEqual({kind:"deferred",reason:"admission_unconfirmed"});
+    expect(f.transport).not.toHaveBeenCalled();
+  });
+  it("rejects unknown origin, malformed JSON, duplicate request IDs, MIME mismatch and provider failure without retry",async()=>{
+    for(const r of [reply(undefined,"https://evil.invalid"),reply('{"request_id":"'+c.requestId+'","request_id":"'+c.requestId+'"}'),
+      reply("not JSON"),reply(undefined,undefined,"text/html"),new Response("",{status:429})]){
+      const f=prepared();f.transport.mockResolvedValueOnce(r);
+      expect(await f.pilot(claim)).toEqual({kind:"deferred",reason:"submission_unconfirmed"});
+      expect(f.transport).toHaveBeenCalledOnce();expect(f.recordReceipt).not.toHaveBeenCalled();
+    }
+  });
+  it("a non-confirmed receipt never reports bound; subsequent admission denial prevents resend",async()=>{
+    const f=prepared();f.recordReceipt.mockResolvedValueOnce(false);
+    expect(await f.pilot(claim)).toEqual({kind:"deferred",reason:"receipt_unconfirmed"});
+    f.authorize.mockResolvedValueOnce(false);
+    expect(await f.pilot(claim)).toEqual({kind:"deferred",reason:"not_admitted"});
+    expect(f.transport).toHaveBeenCalledOnce();
+  });
+  it("does not submit if the approved claim expired while consuming the grant",async()=>{
+    vi.useFakeTimers();try{
+      const f=prepared();
+      const expiring={...claim,claimExpiresAt:new Date(Date.now()+1000).toISOString()};
+      f.authorize.mockImplementationOnce(async()=>{vi.setSystemTime(Date.now()+2000);return true;});
+      expect(await f.pilot(expiring)).toEqual({kind:"deferred",reason:"submission_unconfirmed"});
+      expect(f.transport).not.toHaveBeenCalled();
+    }finally{vi.useRealTimers();}
+  });
+  it("holds a timed-out provider reply and a late response never records receipt",async()=>{
+    vi.useFakeTimers();try{
+      const f=prepared();let complete:(x:Response)=>void=()=>{};
+      f.transport.mockImplementationOnce(()=>new Promise<Response>(resolve=>{complete=resolve;}));
+      const pending=f.pilot(claim);await vi.advanceTimersByTimeAsync(5001);
+      expect(await pending).toEqual({kind:"deferred",reason:"submission_unconfirmed"});
+      complete(reply());await Promise.resolve();await Promise.resolve();
+      expect(f.recordReceipt).not.toHaveBeenCalled();
+      expect(f.transport).toHaveBeenCalledOnce();
+    }finally{vi.useRealTimers();}
+  });
+  it("bounds a lost grant acknowledgement and prevents a late resolution from submitting",async()=>{
+    vi.useFakeTimers();try{
+      const f=prepared();let complete:(x:boolean)=>void=()=>{};
+      f.authorize.mockImplementationOnce(()=>new Promise<boolean>(resolve=>{complete=resolve;}));
+      const pending=f.pilot(claim);await vi.advanceTimersByTimeAsync(5001);
+      expect(await pending).toEqual({kind:"deferred",reason:"admission_unconfirmed"});
+      complete(true);await Promise.resolve();expect(f.transport).not.toHaveBeenCalled();
+    }finally{vi.useRealTimers();}
   });
 });

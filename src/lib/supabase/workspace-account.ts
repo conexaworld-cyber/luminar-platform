@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
 import { hasCurrentLegalAcceptances } from "@/lib/legal/legal-documents";
 import { isAuthFeatureEnabled } from "@/lib/supabase/config";
@@ -7,10 +8,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type WorkspaceShellAccount = {
   displayName: string;
+  scopeKey: string;
 };
 
 /**
- * Returns a minimal display-only account for the Seller/Affiliate shell.
+ * Returns a minimal account presentation and server-derived UI scope for the Seller/Affiliate shell.
  * When real Auth is enabled, the server revalidates the user and current legal
  * acknowledgements before rendering any workspace route.
  */
@@ -48,5 +50,9 @@ export async function getWorkspaceShellAccount(): Promise<WorkspaceShellAccount 
       ? rawName.trim().slice(0, 80)
       : user.email?.trim() || "Conta";
 
-  return { displayName };
+  // The scope only keys the client subtree; it is not an authorization token.
+  // Never derive it from mutable or non-unique profile names or emails.
+  if (typeof user.id !== "string" || !user.id) redirect("/login?auth=unavailable");
+  const scopeKey = createHash("sha256").update("luminar:workspace-shell:v1:" + user.id).digest("hex");
+  return { displayName, scopeKey };
 }

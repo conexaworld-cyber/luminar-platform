@@ -1,5 +1,35 @@
 # Tenant Row-Level Security Policy Matrix
 
+### 2026-12-29 — Estúdio: identidade fal pré-despacho (PR #34, proposta)
+
+| Objeto privado | RLS / acesso | Regra |
+| --- | --- | --- |
+| pilot_fal_dispatch_identities | RLS, nenhum grant anon/authenticated/service_role | Um manifesto imutável por alocação, hash único, claim hash e tempos de grant |
+| record_pilot_fal_dispatch_identity / load_pilot_fal_dispatch_identity | SECURITY INVOKER, current_user/session_user postgres, nenhum RPC público | Registro pré-consumo com lock job; leitura exige referência vigente e consumo dentro da janela, com comprovante de despacho |
+
+Somente proposta descartável; retenção, purga, rotação, criptografia e revisão de acesso real pendentes.
+
+### 2026-12-29 — Estúdio: custódia de faturamento fal (PR #34, proposta)
+
+| Objeto privado | RLS / acesso | Regra |
+| --- | --- | --- |
+| pilot_fal_billing_captures | RLS, nenhum grant anon/authenticated/service_role | Um envelope por autorização, FK read_id, bytes e hashes exatos; remoção lógica somente por ciclo auditado |
+| record_pilot_fal_billing_capture / load_pilot_fal_billing_capture | SECURITY INVOKER, exclusivamente postgres, nenhum RPC público | Registro exige contexto vigente, hash/limites/identidade/cadeia; leitura histórica por referência exata |
+
+Somente banco descartável. Custódia não autentica fonte; retenção/purga, criptografia/cópias/logs e revisão de acesso real pendentes.
+
+
+### 2026-12-29 — Estúdio: vínculo de leitura financeira fal (PR #34, proposta)
+
+| Objeto privado | RLS / acesso | Regra |
+| --- | --- | --- |
+| pilot_fal_billing_scope_bindings | RLS, nenhum grant anon/authenticated/service_role | Um escopo e identidade exata por job, append-only |
+| pilot_fal_billing_read_authorizations | RLS, nenhum grant anon/authenticated/service_role | FK escopo/job, autorização independente com janela e validade, append-only |
+| pilot_fal_dispatch_binding / prepare_pilot_fal_billing_read / load_pilot_fal_billing_read | SECURITY INVOKER, postgres exclusivamente, nenhum RPC público | Verifica dono, projeto, grant consumido, request e recibo/conciliação; load revalida contexto e prazo, sem efeito no ledger |
+
+Escopo e aprovação são atestações, não autenticação externa. CI em banco descartável; nenhuma instalação hospedada.
+
+
 ### 2026-12-22 — Estúdio: duas entregas em voo por conta (PR #23)
 
 - Base validada `0534c7edd1fb5209fa007c1f004f8dc4822d3e59`: [Quality](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118581) 693 unitários, 10 decoder, 50 E2E; [Database Tests](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118242) 724 pgTAP, HTTP 200/429/404 e 500 contas; [OpenDesign](https://github.com/conexaworld-cyber/luminar-platform/actions/runs/51153118201); [evidência](https://github.com/conexaworld-cyber/luminar-platform/pull/23#issuecomment-7965378200).
@@ -261,3 +291,20 @@ A reserva não aceita quantidade de créditos do cliente. O PostgreSQL calcula o
 ### Recuperação de entrega privada — Sprint de Retomada
 
 Recuperação de entrega privada (proposta): pausa e retomada por revisão somente pelo dono do banco, incidente atestado com digests e histórico append-only, liberação da vaga exata sem bloquear outras contas; sem TTL, sem RPC administrativo público, sem créditos. Validação isolada prevista em pgTAP e corrida de duas conexões com 500 contas sintéticas. Ver ADR-MEDIA-LIBRARY-DOWNLOAD-BUDGET.md. Capacidade real, retenção e comprovação de término seguem pendentes.
+
+### Aprovação de associação fal — proposta isolada
+
+`luminar_media_internal.pilot_fal_account_approvals`: RLS habilitada, sem policies/grants para anon/authenticated/service_role, sem Data API; funções SECURITY INVOKER com search_path vazio e current/session_user=postgres; FK por job ao registro de identidade e digest único. UPDATE/DELETE/TRUNCATE bloqueados na proposta descartável; replay idêntico somente antes do consumo local. Lookup requer referência e autorização financeira ainda vigente, sem efeito em grant ou ledger. Hash do identificador externo não é anonimização. Retenção/purga/revogação devem ser definidas antes da migração real.
+
+### Revogação da aprovação fal — proposta isolada
+
+`luminar_media_internal.pilot_fal_account_revocations`: PK/FK por job de aprovação, RLS sem policy e ACL revogada de anon/authenticated/service_role. `revoke_pilot_fal_account_approval` invoker/search_path vazio somente current/session_user=postgres, lock do job, contexto exato e digest canônico, replay igual converge e conflito falha. UPDATE/DELETE/TRUNCATE bloqueados; a aprovação permanece histórica, mas registro/lookup ativo rejeitam revogação. Não afeta outro titular ou estado financeiro, não revoga chave no fornecedor.
+
+### Aposentadoria de credencial fal — proposta isolada
+
+`pilot_fal_credential_retirements`: RLS sem policies, ACL revogada de anon/authenticated/service_role; funções invoker/search_path vazio e current/session_user=postgres. PK hash do ID, motivo fechado, digest de evidência e evento, timestamp do banco, append-only. Sem FK por job: bloqueia em ambos os papéis e em qualquer job local, não é lock de execução global. Positivo só indica ausência de aposentadoria local. Não revoga no provedor nem remove histórico.
+
+
+### Retenção de captura fal — proposta isolada
+
+`pilot_fal_capture_retention_events`: RLS sem policies, privilégios explícitos revogados de anon/authenticated/service_role, FK RESTRICT da captura, PK (read_id,revision), digests únicos, eventos append-only. Inventário e transição SECURITY INVOKER/search_path vazio, current/session_user postgres. A captura usa trigger por linha para permitir somente avanço de revisão com evento correspondente; DELETE/TRUNCATE continuam bloqueados, conteúdo nulo após purge não pode retornar. Hold inicial e política explícita, read expirado, liquidação e revisão financeira resolvida antes de purge. Não equivale a limpeza física/backup nem aprovação de retenção real.

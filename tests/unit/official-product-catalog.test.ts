@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogRequest, offerCardValues, officialCatalogRows, trustedShopeeImage, type CatalogProduct, type CatalogPage } from "@/components/official/product-catalog";
+import { catalogRequest, offerCardValues, officialCatalogRows, trustedShopeeImage, garimpoSelectionRequest, type CatalogProduct, type CatalogPage } from "@/components/official/product-catalog";
 import { normalizeShopeeAffiliateOffer } from "@/lib/affiliate/shopee-offer-adapter";
 import type { ShopeeAffiliateProduct } from "@/lib/shopee-affiliate-api";
 
@@ -46,5 +46,22 @@ describe("official product catalog adapter", () => {
     expect(catalogRequest("fone",2,previous)).toEqual({keyword:"fone",page:2,pageSize:10,searchSort:2});
     expect(catalogRequest("",2,previous)).toEqual({featured:true,page:2,pageSize:10});
     expect(catalogRequest("fone",1,previous,true)).toEqual({keyword:"fone",page:1,pageSize:10,searchSort:2});
+  });
+});
+
+describe("official Garimpo selection",()=>{
+  it("passes only canonical product IDs from displayed rows",()=>{
+    const products=[row(),row({itemId:"124"})];
+    expect(garimpoSelectionRequest(products,new Set(["456:123","456:124"]),"batch")).toEqual({mode:"batch",products:[{shopId:"456",itemId:"123"},{shopId:"456",itemId:"124"}]});
+    expect(garimpoSelectionRequest(products,new Set(["456:124"]),"single")).toEqual({mode:"single",products:[{shopId:"456",itemId:"124"}]});
+  });
+  it("rejects stale, duplicate, non-official or excessive selection",()=>{
+    const official=row();
+    const partner={...official,normalizedOffer:{...official.normalizedOffer,source:{...official.normalizedOffer.source,channel:"approved_partner_api" as const}}};
+    expect(garimpoSelectionRequest([official],new Set(["456:999"]),"batch")).toBeNull();
+    expect(garimpoSelectionRequest([official,official],new Set(["456:123"]),"batch")).toBeNull();
+    expect(garimpoSelectionRequest([partner],new Set(["456:123"]),"single")).toBeNull();
+    const rows=Array.from({length:51},(_,i)=>row({itemId:String(i+1)}));
+    expect(garimpoSelectionRequest(rows,new Set(rows.map((_,i)=>"456:"+String(i+1))),"batch")).toBeNull();
   });
 });

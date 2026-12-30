@@ -10,9 +10,9 @@ const LEGACY_REF = "iyckoxyjjnsuaykcjzee";
 const AMBIENT = [
   "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL", "SUPABASE_SECRET_KEY",
   "SUPABASE_SERVICE_ROLE_KEY", "XAI_API_KEY", "GROK_API_KEY", "FAL_KEY",
-  "FAL_API_KEY",
+  "FAL_API_KEY", "FAL_BILLING_KEY",
 ];
-const SECRET_FIELDS = ["SUPABASE_SECRET_KEY", "GROK_KEY", "FAL_KEY"];
+const SECRET_FIELDS = ["SUPABASE_SECRET_KEY", "GROK_KEY", "FAL_KEY", "FAL_BILLING_KEY"];
 const looksProvided = (value) =>
   typeof value === "string" && value.length > 0 && !/\s/.test(value) &&
   !/^(fixture|dummy|placeholder|example|changeme|replace|your[-_]|<)/i.test(value);

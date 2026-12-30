@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "studio:preflight": "node scripts/studio-pilot-preflight.mjs",
-    "test:studio-preflight": "node --test scripts/studio-pilot-preflight.test.mjs"
+    "test:studio-preflight": "node --test scripts/studio-pilot-preflight.test.mjs scripts/studio-pilot-budget.test.mjs",
+    "studio:budget-review": "node scripts/studio-pilot-budget.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
