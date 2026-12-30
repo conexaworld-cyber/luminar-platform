@@ -16,9 +16,9 @@ test.beforeAll(async()=>{
       Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{
         if(!f.allowClipboard) throw new Error("denied"); f.copies.push(text);
       }}});
-      function App(){const [open,setOpen]=useState(false);return <>
+      function App(){const [open,setOpen]=useState(false);const [enabled,setEnabled]=useState(window.fixtureEnabled);f.setEnabled=setEnabled;return <>
         <button onClick={()=>setOpen(true)}>Abrir gerador</button>
-        <OfficialManualLinkDialog open={open} enabled={window.fixtureEnabled} onClose={()=>setOpen(false)}/>
+        <OfficialManualLinkDialog open={open} enabled={enabled} onClose={()=>setOpen(false)}/>
       </>;}
       createRoot(document.getElementById("fixture")).render(<App/>);
     `,resolveDir:process.cwd(),loader:"tsx"},
@@ -89,4 +89,19 @@ test("closing and reopening while pending prevents duplicate and discards late r
   await expect(dialog.getByRole("button",{name:"Gerar link"})).toBeEnabled();
   await expect(dialog.locator(".out")).toHaveCount(0);
   expect((await state(page)).calls).toHaveLength(1);
+});
+
+
+test("permission regrant opens a fresh manual dialog without past links",async({page})=>{
+  const dialog=await mount(page,true);
+  await dialog.getByLabel("Endereço do produto").fill("https://shopee.com.br/product/123/456");
+  await dialog.getByRole("button",{name:"Gerar link"}).click();
+  await expect(dialog.getByText("https://s.shopee.com.br/fixture",{exact:true})).toBeVisible();
+  await page.evaluate(()=>{(window as unknown as {fixture:{setEnabled:(enabled:boolean)=>void}}).fixture.setEnabled(false);});
+  await expect(dialog.getByText("https://s.shopee.com.br/fixture",{exact:true})).toHaveCount(0);
+  await expect(dialog.getByLabel("Endereço do produto")).toHaveValue("");
+  await page.evaluate(()=>{(window as unknown as {fixture:{setEnabled:(enabled:boolean)=>void}}).fixture.setEnabled(true);});
+  await expect(dialog.getByLabel("Endereço do produto")).toHaveValue("");
+  await expect(dialog.getByText("https://s.shopee.com.br/fixture",{exact:true})).toHaveCount(0);
+  expect((await state(page)).calls.length).toBe(1);
 });

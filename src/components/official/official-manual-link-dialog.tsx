@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { generateManualShopeeAffiliateLink } from "@/app/actions/shopee-garimpo-links";
 import { garimpoLinkFeedback } from "@/lib/affiliate/shopee-garimpo-link-request";
 import { manualShopeeInvalidUrlMessage, parseManualShopeeProductUrl } from "@/lib/affiliate/shopee-manual-link";
@@ -10,7 +10,13 @@ const unavailable = "A geração de links de afiliado ainda não está liberada 
 const uncertain = "Não foi possível confirmar a geração. Verifique antes de tentar novamente.";
 const invalidate = (epoch:{current:number}) => {epoch.current++;};
 
-export function OfficialManualLinkDialog({open,enabled,onClose}:{open:boolean;enabled:boolean;onClose:()=>void}) {
+type ManualLinkProps = {open:boolean;enabled:boolean;onClose:()=>void};
+
+export function OfficialManualLinkDialog(props:ManualLinkProps) {
+  return <ScopedManualLinkDialog key={String(props.enabled)} {...props} />;
+}
+
+function ScopedManualLinkDialog({open,enabled,onClose}:ManualLinkProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const epoch = useRef(0);
@@ -19,14 +25,14 @@ export function OfficialManualLinkDialog({open,enabled,onClose}:{open:boolean;en
   const [marketplace,setMarketplace] = useState("Shopee");
   const [note,setNote] = useState("");
   const [result,setResult] = useState("");
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const node=dialog.current;
     if (!open || !node) return;
     node.showModal();
     return ()=>{invalidate(epoch); if(node.open) node.close();};
   },[open]);
   // A permission change invalidates an in-flight response as well.
-  useEffect(()=>{return ()=>{invalidate(epoch);};},[enabled]);
+  useLayoutEffect(()=>{return ()=>{invalidate(epoch);};},[enabled]);
 
   function close() {
     epoch.current++;

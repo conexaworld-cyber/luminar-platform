@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authEnabled: vi.fn(),
@@ -20,6 +21,8 @@ vi.mock("@/lib/legal/legal-documents", () => ({
 }));
 
 import { getWorkspaceShellAccount } from "@/lib/supabase/workspace-account";
+import AffiliateLayout from "@/app/affiliate/layout";
+import SellerLayout from "@/app/seller/layout";
 
 function configureSupabase() {
   const client = {
@@ -33,6 +36,7 @@ function configureSupabase() {
 }
 
 describe("workspace account guard", () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authEnabled.mockReturnValue(false);
@@ -50,12 +54,13 @@ describe("workspace account guard", () => {
     expect(mocks.createClient).not.toHaveBeenCalled();
   });
 
-  it("returns only a display label for a confirmed user with current legal acknowledgements", async () => {
+  it("returns a display label and opaque UI scope for a confirmed user with current legal acknowledgements", async () => {
     mocks.authEnabled.mockReturnValue(true);
     configureSupabase();
     mocks.getUser.mockResolvedValue({
       data: {
         user: {
+          id: "synthetic-account-a",
           email: "seller@example.com",
           email_confirmed_at: "2026-12-18T12:00:00.000Z",
           user_metadata: { full_name: "  Conta Luminar  " }
@@ -65,7 +70,7 @@ describe("workspace account guard", () => {
     });
 
     await expect(getWorkspaceShellAccount()).resolves.toEqual({
-      displayName: "Conta Luminar"
+      displayName: "Conta Luminar", scopeKey: expect.stringMatching(/^[a-f0-9]{64}$/)
     });
     expect(mocks.hasCurrentLegalAcceptances).toHaveBeenCalledTimes(1);
     expect(mocks.signOut).not.toHaveBeenCalled();
@@ -77,6 +82,7 @@ describe("workspace account guard", () => {
     mocks.getUser.mockResolvedValue({
       data: {
         user: {
+          id: "synthetic-account-a",
           email: "seller@example.com",
           email_confirmed_at: "2026-12-18T12:00:00.000Z",
           user_metadata: {}
@@ -86,8 +92,40 @@ describe("workspace account guard", () => {
     });
 
     await expect(getWorkspaceShellAccount()).resolves.toEqual({
-      displayName: "seller@example.com"
+      displayName: "seller@example.com", scopeKey: expect.stringMatching(/^[a-f0-9]{64}$/)
     });
+  });
+
+  it("keeps scope stable for one account and separates identical display names", async () => {
+    mocks.authEnabled.mockReturnValue(true);
+    configureSupabase();
+    const user = { id: "synthetic-account-a", email_confirmed_at: "2026-12-18T12:00:00.000Z", user_metadata: { full_name: "Same Name" } };
+    mocks.getUser.mockResolvedValue({ data: { user }, error: null });
+    const first = await getWorkspaceShellAccount();
+    expect(first?.scopeKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(await getWorkspaceShellAccount()).toEqual(first);
+    mocks.getUser.mockResolvedValue({ data: { user: { ...user,id:"synthetic-account-b" } }, error: null });
+    const second = await getWorkspaceShellAccount();
+    expect(second?.displayName).toBe(first?.displayName);
+    expect(second?.scopeKey).not.toBe(first?.scopeKey);
+  });
+
+  it("keys both protected layout subtrees without exposing the account scope as display data", async () => {
+    vi.stubGlobal("React",React);
+    mocks.authEnabled.mockReturnValue(true);
+    configureSupabase();
+    const user = { id:"synthetic-account-a", email_confirmed_at:"2026-12-18T12:00:00.000Z",user_metadata:{full_name:"Same Name"} };
+    mocks.getUser.mockResolvedValue({data:{user},error:null});
+    for (const Layout of [AffiliateLayout,SellerLayout]) {
+      mocks.getUser.mockResolvedValue({data:{user},error:null});
+      const first = await Layout({children:null});
+      mocks.getUser.mockResolvedValue({data:{user:{...user,id:"synthetic-account-b"}},error:null});
+      const second = await Layout({children:null});
+      expect(first.props.account).toEqual({displayName:"Same Name"});
+      expect(second.props.account).toEqual(first.props.account);
+      expect(first.key).toMatch(/^[a-f0-9]{64}$/);
+      expect(second.key).not.toBe(first.key);
+    }
   });
 
   it("clears an unconfirmed session locally and redirects to login", async () => {
@@ -96,6 +134,7 @@ describe("workspace account guard", () => {
     mocks.getUser.mockResolvedValue({
       data: {
         user: {
+          id: "synthetic-account-a",
           email: "seller@example.com",
           email_confirmed_at: null,
           user_metadata: {}
@@ -117,6 +156,7 @@ describe("workspace account guard", () => {
     mocks.getUser.mockResolvedValue({
       data: {
         user: {
+          id: "synthetic-account-a",
           email: "seller@example.com",
           email_confirmed_at: "2026-12-18T12:00:00.000Z",
           user_metadata: {}

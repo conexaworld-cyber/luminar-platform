@@ -18,7 +18,10 @@ test.beforeAll(async()=>{
         writeText:async text=>{if(!state.allowClipboard) throw new Error("denied");state.copies.push(text);}
       }});
       const root=createRoot(document.getElementById("fixture"));
-      state.setActive=active=>root.render(<OfficialProducts released active={active} linksEnabled={window.__linksEnabled}/>);
+      state.active=true;state.released=true;state.enabled=window.__linksEnabled;
+      const render=()=>root.render(<OfficialProducts released={state.released} active={state.active} linksEnabled={state.enabled}/>);
+      state.setActive=active=>{state.active=active;render();};
+      state.setPermissions=(released,enabled)=>{state.released=released;state.enabled=enabled;render();};
       state.setActive(true);
     `,resolveDir:process.cwd(),loader:"tsx"},
     bundle:true,write:false,platform:"browser",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'},
@@ -101,5 +104,34 @@ test("pending request disables repeat clicks and a response after tab exit is no
   await page.evaluate(()=>{(window as unknown as {__linksFixture:{release:()=>void}}).__linksFixture.release();});
   await page.evaluate(()=>{(window as unknown as {__linksFixture:{setActive:(active:boolean)=>void}}).__linksFixture.setActive(true);});
   await expect(button).toBeEnabled();
+  expect(await page.evaluate(()=> (window as unknown as {__linksFixture:{copies:string[]}}).__linksFixture.copies)).toEqual([]);
+});
+
+
+test("revocation removes old link output and regrant starts fresh",async({page})=>{
+  await mount(page,true);
+  await page.getByRole("button",{name:"Pegar link"}).first().click();
+  const field=page.getByRole("textbox",{name:"Links gerados"});
+  await expect(field).toHaveValue("https://s.shopee.com.br/fixture-456");
+  await page.evaluate(()=>{(window as unknown as {__linksFixture:{setPermissions:(r:boolean,e:boolean)=>void}}).__linksFixture.setPermissions(false,false);});
+  await expect(page.getByText("Busca oficial indisponível neste ambiente.")).toBeVisible();
+  await expect(field).toHaveCount(0);
+  await expect(page.locator(".pgrid .prod")).toHaveCount(0);
+  await page.evaluate(()=>{(window as unknown as {__linksFixture:{setPermissions:(r:boolean,e:boolean)=>void}}).__linksFixture.setPermissions(true,true);});
+  await expect(page.locator(".pgrid .prod")).toHaveCount(2);
+  await expect(field).toHaveCount(0);
+  expect(await page.evaluate(()=> (window as unknown as {__linksFixture:{calls:unknown[]}}).__linksFixture.calls.length)).toBe(1);
+});
+
+test("late link response after permission change cannot copy into new scope",async({page})=>{
+  await mount(page,true);
+  await page.evaluate(()=>{const s=(window as unknown as {__linksFixture:{hold:boolean;allowClipboard:boolean}}).__linksFixture;s.hold=true;s.allowClipboard=true;});
+  await page.getByRole("button",{name:"Pegar link"}).first().click();
+  await expect.poll(()=>page.evaluate(()=> (window as unknown as {__linksFixture:{calls:unknown[]}}).__linksFixture.calls.length)).toBe(1);
+  await page.evaluate(()=>{(window as unknown as {__linksFixture:{setPermissions:(r:boolean,e:boolean)=>void}}).__linksFixture.setPermissions(true,false);});
+  await expect(page.getByRole("button",{name:"Pegar link"}).first()).toBeEnabled();
+  await page.evaluate(()=>{(window as unknown as {__linksFixture:{release:()=>void}}).__linksFixture.release();});
+  await page.getByRole("button",{name:"Pegar link"}).first().click();
+  await expect(page.getByText("A geração de links individuais ainda não está liberada.",{exact:false})).toBeVisible();
   expect(await page.evaluate(()=> (window as unknown as {__linksFixture:{copies:string[]}}).__linksFixture.copies)).toEqual([]);
 });

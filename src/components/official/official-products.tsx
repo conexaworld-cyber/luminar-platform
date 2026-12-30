@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { generateGarimpoAffiliateLinks } from "@/app/actions/shopee-garimpo-links";
 import { garimpoLinkFeedback, type GarimpoLinkRequest } from "@/lib/affiliate/shopee-garimpo-link-request";
 import { SHOPEE_MAX_BATCH_LINKS } from "@/lib/affiliate/shopee-link-contract";
@@ -28,7 +28,14 @@ function ProductCard({ product, selected, select, announce, busy }: { product: C
   </article>;
 }
 
-export function OfficialProducts({ released, active, linksEnabled, onStudio }: { released: boolean; active: boolean; linksEnabled: boolean; onStudio?: (name: string) => void }) {
+type OfficialProductsProps = { released: boolean; active: boolean; linksEnabled: boolean; onStudio?: (name: string) => void };
+
+export function OfficialProducts(props: OfficialProductsProps) {
+  // Revocation/regrant must start with fresh catalog, selection and link state.
+  return <ScopedOfficialProducts key={String(props.released) + ":" + String(props.linksEnabled)} {...props} />;
+}
+
+function ScopedOfficialProducts({ released, active, linksEnabled, onStudio }: OfficialProductsProps) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -50,7 +57,7 @@ export function OfficialProducts({ released, active, linksEnabled, onStudio }: {
   const linkInFlight=useRef(false);
   const linkScope=useRef(0);
   // Ignore late results after leaving this view or changing release state.
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const epoch=++linkScope.current;
     const timer=window.setTimeout(()=>{
       if (linkScope.current===epoch) {setCopyFallback("");setNotice("");}

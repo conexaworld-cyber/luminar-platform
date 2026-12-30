@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function SellerLayout({ children }: Readonly<{ children: ReactNode }>) {
   const account = await getWorkspaceShellAccount();
   return (
-    <WorkspaceSessionProvider account={account}>
+    <WorkspaceSessionProvider key={account?.scopeKey ?? "preview"} account={account ? { displayName: account.displayName } : null}>
       {children}
     </WorkspaceSessionProvider>
   );
